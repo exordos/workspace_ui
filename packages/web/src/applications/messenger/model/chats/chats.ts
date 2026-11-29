@@ -5,6 +5,8 @@ import {
   type WorkspaceRuntimeContextGetter,
 } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
+import { selectWorkspaceStreamConversationUiKind } from "./messenger-conversation-ui-kind.lib";
+import { isWorkspaceSelfChat } from "./messenger-self-chat.lib";
 import {
   selectMessengerFolders,
   getMessengerStoreForOwner,
@@ -163,6 +165,21 @@ export function useChatsCatalog<T>(select: (catalog: ChatsCatalogSnapshot) => T)
       state.ownerKey === workspaceRuntimeOwnerKey(runtime)
         ? readCatalog(state)
         : PENDING_CHATS_CATALOG,
+    );
+  });
+}
+
+// The app icon tracks any unread personal message, including muted traffic.
+export function selectHasUnreadPersonalDm(
+  catalog: Pick<ChatsCatalogSnapshot, "streamIds" | "streamsById">,
+): boolean {
+  return catalog.streamIds.some((streamUuid) => {
+    const stream = catalog.streamsById[streamUuid];
+    return (
+      stream != null &&
+      stream.unreadCount > 0 &&
+      selectWorkspaceStreamConversationUiKind(stream) === "directPrivate" &&
+      !isWorkspaceSelfChat(stream, stream.userUuid)
     );
   });
 }
