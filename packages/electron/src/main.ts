@@ -5,6 +5,7 @@ import {
   autoUpdater as nativeAutoUpdater,
   BrowserWindow,
   clipboard,
+  dialog,
   Menu,
   Tray,
   nativeImage,
@@ -24,6 +25,8 @@ import {
   getUserDataDirName,
   pickLegacyUserDataDirName,
 } from "./app-identity.lib";
+import { createAppUpdateDialogFlow, getAppUpdateLabels } from "./app-update-dialog.lib";
+import type { AppUpdateNotice } from "./app-update-dialog.lib";
 import {
   createDeepLinkDelivery,
   parseExternalDeepLink,
@@ -46,7 +49,7 @@ import { registerWorkspaceDownloadCoordinator } from "./workspace-downloads";
 declare const __ELECTRON_DISABLE_AUTO_UPDATE__: boolean;
 
 const IS_DEV = !app.isPackaged;
-const IS_AUTO_UPDATE_DISABLED = __ELECTRON_DISABLE_AUTO_UPDATE__;
+const APP_UPDATES_ENABLED = !IS_DEV && !__ELECTRON_DISABLE_AUTO_UPDATE__;
 const DEV_SERVER_URL = "http://localhost:5173";
 const PRELOAD_PATH = path.join(__dirname, "preload.js");
 const RESOURCES_PATH = path.join(__dirname, "..", "resources");
@@ -100,6 +103,7 @@ let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 /** True while `app.quit()` is in progress — allows the window to close instead of hiding to tray. */
 let isQuitting = false;
+let updateInstallPending = false; // Can be cleared if installation fails before the app quits.
 /** Set when the user hides to tray; cleared on the next `show` event. */
 let hadTrayHideSinceLastShow = false;
 /** Linux: run GTK frame resync on the next `show` after tray hide (fixes native drag offset). */
@@ -449,11 +453,16 @@ function createWindow(): void {
   mainWindow.on("focus", () => {
     mainWindow?.flashFrame(false);
     sendWindowActivity(true);
+    appUpdateDialogFlow.showPendingDialog();
   });
   mainWindow.on("blur", () => sendWindowActivity(false));
   mainWindow.on("minimize", () => sendWindowActivity(false));
-  mainWindow.on("show", () => sendWindowActivity(mainWindow?.isFocused() ?? false));
-  mainWindow.on("restore", () => sendWindowActivity(mainWindow?.isFocused() ?? false));
+  const resumeWindowActivity = () => {
+    sendWindowActivity(mainWindow?.isFocused() ?? false);
+    appUpdateDialogFlow.showPendingDialog();
+  };
+  mainWindow.on("show", resumeWindowActivity);
+  mainWindow.on("restore", resumeWindowActivity);
   mainWindow.webContents.on("did-finish-load", () => {
     sendWindowActivity(mainWindow?.isFocused() ?? false);
   });
@@ -648,6 +657,7 @@ function updateTrayMenu(): void {
       label: labels.mail,
       click: () => dispatchInternalNavigation(TRAY_NAV_ROUTES.mail),
     },
+    ...(process.platform === "darwin" ? [] : getAppUpdateMenuItems()),
     { type: "separator" },
     {
       label: labels.quit,
@@ -803,6 +813,7 @@ function quitApplication(): void {
 
 app.on("before-quit", () => {
   isQuitting = true;
+  updateInstallPending = false;
   jitsiCallWindow?.close();
 });
 
@@ -846,7 +857,7 @@ app.whenReady().then(() => {
     devServerUrl: DEV_SERVER_URL,
     getMainWebContents: () => mainWindow?.webContents ?? null,
   });
-  if (!IS_AUTO_UPDATE_DISABLED) {
+  if (APP_UPDATES_ENABLED) {
     configureAutoUpdater();
   }
   if (!mainWindow) createWindow();
@@ -875,6 +886,7 @@ function buildNativeMenu(): void {
             label: app.name,
             submenu: [
               { role: "about" as const },
+              ...getAppUpdateMenuItems(),
               { type: "separator" as const },
               { role: "services" as const },
               { type: "separator" as const },
@@ -1299,15 +1311,13 @@ function registerIpcHandlers(): void {
 
   // Updater (skipped when built with ELECTRON_DISABLE_AUTO_UPDATE=1)
   ipcMain.on("updater:check", () => {
-    if (IS_DEV || IS_AUTO_UPDATE_DISABLED) return;
-    autoUpdater.checkForUpdates().catch(() => {});
+    if (!APP_UPDATES_ENABLED || isQuitting) return;
+    if (appUpdateStatus) sendAppUpdateStatus(appUpdateStatus);
+    void appUpdateDialogFlow.checkForUpdate("renderer");
   });
   ipcMain.on("updater:install", () => {
-    if (IS_DEV || IS_AUTO_UPDATE_DISABLED) return;
-    // electron-updater closes windows before Electron emits app.before-quit.
-    // Mark this as a real quit so the tray close guard does not hide the window.
-    isQuitting = true;
-    autoUpdater.quitAndInstall(false, true);
+    if (!APP_UPDATES_ENABLED || isQuitting) return;
+    appUpdateDialogFlow.installFromRenderer();
   });
 }
 
@@ -1386,9 +1396,121 @@ function endCallOsState(source: Electron.WebContents): void {
 // Auto-updater
 // ---------------------------------------------------------------------------
 
-function configureAutoUpdater(): void {
-  if (IS_DEV || IS_AUTO_UPDATE_DISABLED) return;
+let appUpdateStatus: { status: string; [key: string]: unknown } | null = null;
 
+const appUpdateDialogFlow = createAppUpdateDialogFlow({
+  check: checkForAppUpdate,
+  install: installAppUpdate,
+  show: showAppUpdateDialog,
+});
+
+/** Exposes the command only in builds that have an updater. */
+function getAppUpdateMenuItems(): Electron.MenuItemConstructorOptions[] {
+  if (!APP_UPDATES_ENABLED) return [];
+  return [
+    {
+      id: "check-for-updates",
+      label: getAppUpdateLabels(app.getLocale()).check,
+      click: () => {
+        if (isQuitting) return;
+        void appUpdateDialogFlow.checkForUpdate("menu");
+        focusMainWindow();
+      },
+    },
+  ];
+}
+
+/** A scheduled recheck only downloads again if the staged version has changed. */
+async function checkForAppUpdate(readyVersion: string | undefined) {
+  if (!readyVersion) return autoUpdater.checkForUpdates();
+
+  autoUpdater.autoDownload = false;
+  try {
+    const result = await autoUpdater.checkForUpdates();
+    if (!result?.isUpdateAvailable || result.updateInfo.version === readyVersion) return result;
+    const downloadPromise = autoUpdater.downloadUpdate(result.cancellationToken);
+    return { ...result, downloadPromise };
+  } finally {
+    autoUpdater.autoDownload = true;
+  }
+}
+
+/** Attaches to an active main window, so a background check never steals focus. */
+function showAppUpdateDialog(notice: AppUpdateNotice, signal: AbortSignal) {
+  const window = mainWindow;
+  if (isQuitting || !window?.isVisible() || window.isMinimized() || !window.isFocused()) return;
+
+  const labels = getAppUpdateLabels(app.getLocale());
+  if (notice.kind === "offer") {
+    return dialog
+      .showMessageBox(window, {
+        type: "info",
+        title: labels.title,
+        message: labels.available(notice.version),
+        detail: notice.ready ? undefined : labels.downloading,
+        buttons: [notice.ready ? labels.install : labels.update, labels.later],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true,
+        signal,
+      })
+      .then(({ response }) => response === 0);
+  }
+
+  return dialog
+    .showMessageBox(window, {
+      type: notice.kind === "error" ? "warning" : "info",
+      title: labels.title,
+      message: notice.kind === "error" ? labels.error : labels.upToDate,
+      buttons: [labels.ok],
+      defaultId: 0,
+      cancelId: 0,
+      signal,
+    })
+    .then(() => false);
+}
+
+/** Bypasses the hide-to-tray guard for both installation entry points. */
+function installAppUpdate(): void {
+  if (isQuitting) return;
+  updateInstallPending = true;
+  isQuitting = true;
+  try {
+    autoUpdater.quitAndInstall(false, true);
+  } catch (error) {
+    handleAppUpdateError(error);
+  }
+}
+
+/** Reports updater state to the existing About panel and update indicator. */
+function sendAppUpdateStatus(data: NonNullable<typeof appUpdateStatus>): void {
+  appUpdateStatus = data;
+  mainWindow?.webContents.send("updater:status", data);
+}
+
+/** Marks the update installable on both the native dialog and the About panel. */
+function reportAppUpdateReady(version: string): void {
+  sendAppUpdateStatus({ status: "ready", version });
+  appUpdateDialogFlow.ready(version);
+}
+
+/** Restores regular close behavior after an installer error if the app is still running. */
+function handleAppUpdateError(error: unknown): void {
+  if (updateInstallPending) {
+    updateInstallPending = false;
+    isQuitting = false;
+  }
+  setProgressBar(-1);
+  if (!appUpdateDialogFlow.failed()) {
+    sendAppUpdateStatus({
+      status: "error",
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/** Connects the update feed and installer events to the desktop UI. */
+function configureAutoUpdater(): void {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   const isLinuxPackageUpdate =
@@ -1403,25 +1525,35 @@ function configureAutoUpdater(): void {
     });
   }
 
-  function send(channel: string, data?: Record<string, unknown>) {
-    mainWindow?.webContents.send(channel, data);
+  let macStagingVersion: string | null = null;
+  if (process.platform === "darwin") {
+    // electron-updater serves the downloaded zip to Squirrel.Mac before it can be installed.
+    nativeAutoUpdater.on("update-downloaded", () => {
+      if (!macStagingVersion) return;
+      const version = macStagingVersion;
+      macStagingVersion = null;
+      reportAppUpdateReady(version);
+    });
   }
 
   autoUpdater.on("checking-for-update", () => {
-    send("updater:status", { status: "checking" });
+    if (appUpdateStatus?.status !== "ready") sendAppUpdateStatus({ status: "checking" });
   });
 
   autoUpdater.on("update-available", (info) => {
-    send("updater:status", { status: "available", version: info.version });
+    if (appUpdateStatus?.status !== "ready" || appUpdateStatus.version !== info.version) {
+      sendAppUpdateStatus({ status: "available", version: info.version });
+    }
+    appUpdateDialogFlow.available(info.version);
   });
 
   autoUpdater.on("update-not-available", () => {
-    send("updater:status", { status: "up-to-date" });
+    sendAppUpdateStatus({ status: "up-to-date" });
   });
 
   autoUpdater.on("download-progress", (progress) => {
     setProgressBar(progress.percent / 100);
-    send("updater:status", {
+    sendAppUpdateStatus({
       status: "downloading",
       percent: Math.round(progress.percent),
       transferred: progress.transferred,
@@ -1431,17 +1563,21 @@ function configureAutoUpdater(): void {
 
   autoUpdater.on("update-downloaded", (info) => {
     setProgressBar(-1);
-    send("updater:status", { status: "ready", version: info.version });
+    if (process.platform === "darwin") {
+      macStagingVersion = info.version;
+    } else {
+      reportAppUpdateReady(info.version);
+    }
   });
 
   autoUpdater.on("error", (err) => {
-    setProgressBar(-1);
-    send("updater:status", { status: "error", message: err.message });
+    macStagingVersion = null;
+    handleAppUpdateError(err);
   });
 
   const CHECK_INTERVAL_MS = 60 * 60 * 1000;
-  autoUpdater.checkForUpdates().catch(() => {});
+  void appUpdateDialogFlow.checkForUpdate();
   setInterval(() => {
-    autoUpdater.checkForUpdates().catch(() => {});
+    if (!isQuitting) void appUpdateDialogFlow.checkForUpdate();
   }, CHECK_INTERVAL_MS);
 }

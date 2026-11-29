@@ -13,7 +13,11 @@ const mainSource = readFileSync(new URL("../src/main.ts", import.meta.url), "utf
 test("update installation bypasses the hide-to-tray close guard", () => {
   assert.match(
     mainSource,
-    /ipcMain\.on\("updater:install",[\s\S]*?isQuitting = true;\s*autoUpdater\.quitAndInstall\(false, true\);/,
+    /ipcMain\.on\("updater:install", \(\) => \{\s*if \(!APP_UPDATES_ENABLED \|\| isQuitting\) return;\s*appUpdateDialogFlow\.installFromRenderer\(\);/,
+  );
+  assert.match(
+    mainSource,
+    /function installAppUpdate\(\)[\s\S]*?isQuitting = true;\s*try \{\s*autoUpdater\.quitAndInstall\(false, true\);/,
   );
 });
 
