@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { adaptMessengerFolder } from "~/applications/messenger/model/chats/messenger-catalog-adapters.lib";
@@ -114,7 +115,8 @@ function renderSidebar(input: {
 describe("WorkspaceSidebar search mode", () => {
   it.each(["Engineering", "#Release plan"])(
     "requests composer focus when opening %s with Enter",
-    (title) => {
+    async (title) => {
+      const user = userEvent.setup();
       const engineering = stream("stream-a", "Engineering", [
         { ...topic("stream-a", "topic-release", "Release plan"), isDefault: true },
       ]);
@@ -142,7 +144,8 @@ describe("WorkspaceSidebar search mode", () => {
           <LocationProbe />
         </>,
       );
-      fireEvent.keyDown(screen.getByRole("link", { name: title }), { key: "Enter" });
+      screen.getByRole("link", { name: title }).focus();
+      await user.keyboard("{Enter}");
       expect(JSON.parse(screen.getByTestId("location").textContent ?? "{}")).toEqual({
         pathname: engineering.topics[0]?.route,
         state: { focusComposer: true },
@@ -156,7 +159,8 @@ describe("WorkspaceSidebar search mode", () => {
     { encrypted: false, hasDefault: true, pointer: true },
   ])(
     "keeps the stream route when the composer cannot open directly or the row is clicked: %o",
-    ({ encrypted, hasDefault, pointer }) => {
+    async ({ encrypted, hasDefault, pointer }) => {
+      const user = userEvent.setup();
       const engineering = {
         ...stream("stream-a", "Engineering", [
           { ...topic("stream-a", "topic-default", "General"), isDefault: hasDefault },
@@ -182,9 +186,41 @@ describe("WorkspaceSidebar search mode", () => {
         </>,
       );
       const link = screen.getByRole("link", { name: "Engineering" });
-      if (pointer) fireEvent.click(link);
-      else fireEvent.keyDown(link, { key: "Enter" });
+      if (pointer) await user.click(link);
+      else {
+        link.focus();
+        await user.keyboard("{Enter}");
+      }
       expect(screen.getByTestId("location")).toHaveTextContent(engineering.route);
+    },
+  );
+
+  it.each(["ctrlKey", "metaKey", "altKey", "shiftKey"] as const)(
+    "leaves %s activation to the browser",
+    (modifier) => {
+      const engineering = stream("stream-a", "Engineering", [
+        { ...topic("stream-a", "topic-default", "General"), isDefault: true },
+      ]);
+      useSidebarConfigStore.getState().setSearchQuery("Engineering");
+      renderSidebar({ streams: [engineering], selectedFolderSystemType: "all" });
+      const link = screen.getByRole("link", { name: "Engineering" });
+      const event = new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        detail: 0,
+        [modifier]: true,
+      });
+      let preventedByLink = false;
+      window.addEventListener(
+        "click",
+        (clickEvent) => {
+          preventedByLink = clickEvent.defaultPrevented;
+          clickEvent.preventDefault();
+        },
+        { once: true },
+      );
+      fireEvent(link, event);
+      expect(preventedByLink).toBe(false);
     },
   );
 
