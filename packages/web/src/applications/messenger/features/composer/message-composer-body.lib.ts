@@ -164,12 +164,14 @@ export function serializeWorkspaceComposerMentions(
   if (visibleTexts.length === 0) return value;
 
   const visibleTextPattern = visibleTexts.map(escapeRegExp).join("|");
+  // Keep @names in existing Workspace link labels intact when editing.
+  const workspaceLink = /\[(?:\\.|[^\]\\\r\n])*\]\(urn:[^)\r\n]+\)/.source;
   const mentionPattern = new RegExp(
-    `(^|[^\\p{L}\\p{N}_.-])@(${visibleTextPattern})(?![\\p{L}\\p{N}_.-])`,
+    `${workspaceLink}|(^|[^\\p{L}\\p{N}_.-])@(${visibleTextPattern})(?![\\p{L}\\p{N}_.-])`,
     "gu",
   );
-  return value.replace(mentionPattern, (match, prefix: string, visibleText: string) => {
-    const mention = mentionsByVisibleText.get(visibleText);
+  return value.replace(mentionPattern, (match, prefix: string, visibleText?: string) => {
+    const mention = visibleText == null ? undefined : mentionsByVisibleText.get(visibleText);
     return mention == null
       ? match
       : `${prefix}${buildWorkspaceUserMention(mention.displayName, mention.userUuid)}`;

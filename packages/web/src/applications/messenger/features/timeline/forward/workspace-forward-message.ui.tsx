@@ -2,6 +2,9 @@ import * as Dialog from "@radix-ui/react-dialog";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chatCommands } from "~/applications/messenger/model/chats/chat-commands";
 import { readActiveChats, useChatsCatalog } from "~/applications/messenger/model/chats/chats";
+import { subscribeRealChatKeyChanges } from "~/applications/messenger/model/crypto/chat-crypto-resources.lib";
+import { decryptRealChatMessage } from "~/applications/messenger/model/crypto/chat-crypto-runtime.lib";
+import { acquireChatCryptoSession } from "~/applications/messenger/model/crypto/chat-crypto-session.lib";
 import {
   loadKnownMessages,
   messageCommands,
@@ -10,6 +13,7 @@ import {
   readActiveMessageIndex,
   useMessageIndex,
 } from "~/applications/messenger/model/messages/messages-consumers";
+import { getMessengerMessageContentKey } from "~/applications/messenger/model/messages/messenger-message-content.lib";
 import type {
   MessengerStream,
   MessengerTopic,
@@ -41,7 +45,6 @@ import {
   buildWorkspaceForwardMarkdown,
   buildWorkspaceForwardStreamOptions,
   buildWorkspaceForwardTopicOptions,
-  resolveWorkspaceForwardMessages,
   resolveWorkspaceForwardTarget,
 } from "./workspace-forward-message.lib";
 import { useWorkspaceForwardMessageStore } from "./workspace-forward-message.model";
@@ -410,85 +413,152 @@ export const WorkspaceForwardMessageDialog: React.FC = () => {
       submitAbortControllerRef.current = abortController;
 
       async function submitForward() {
+        let unsubscribeKeys: (() => void) | undefined;
+        let keysCurrent = true;
+        const { signal } = abortController;
+        const isCurrent = () =>
+          !signal.aborted && isRuntimeStillCurrent(ownerKey, runtimeGeneration);
         try {
           useWorkspaceForwardMessageStore.getState().setSubmitting(true);
           useWorkspaceForwardMessageStore.getState().setError(null);
-          const messages = resolveWorkspaceForwardMessages({
-            messageUuids,
-            messages: readActiveMessageIndex().messagesById,
-          });
-          if (messages.length === 0) {
+          const { messagesById } = readActiveMessageIndex();
+          const messages = messageUuids
+            .map((uuid) => messagesById[uuid])
+            .filter((message) => message != null);
+          if (messages.length === 0 || messages.length !== messageUuids.length) {
             throw new Error(t("message.forwardError"));
           }
           const messengerState = readActiveChats();
-          const markdown = buildWorkspaceForwardMarkdown({
-            messages,
-            selectedText,
-            wroteLabel: t("message.replyQuoteWrote"),
-            resolveAuthorLabel: (authorUuid) => {
-              const user = readActiveUser(authorUuid);
-              return user == null ? authorUuid : selectUserDisplayName(user, authorUuid);
-            },
-            resolveSourceLabel: (message) => {
-              const stream = messengerState.streamsById[message.streamUuid];
-              const topic = messengerState.topicsById[message.topicUuid];
-              const streamLabel = stream?.name.trim() || message.streamUuid;
-              if (stream?.isPrivate && stream.directUserUuid != null) {
-                const directUser = readActiveUser(stream.directUserUuid);
-                return selectUserDisplayName(directUser, streamLabel);
-              }
-              const topicLabel = topic == null ? "" : resolveTopicDisplayInfo(topic.name).label;
-              return topicLabel.length === 0 || topic?.isDefault === true
-                ? streamLabel
-                : `${streamLabel} · ${topicLabel}`;
-            },
-            resolveSourceKind: (message) => {
-              const stream = messengerState.streamsById[message.streamUuid];
-              return stream?.isPrivate && stream.directUserUuid != null ? "direct" : "channel";
-            },
-          });
-          if (markdown == null) {
-            throw new Error(t("message.forwardError"));
+          function buildMarkdown(decryptedSnapshots?: ReadonlyMap<MessengerUuid, string>) {
+            const markdown = buildWorkspaceForwardMarkdown({
+              messages,
+              selectedText,
+              decryptedSnapshots,
+              resolveAuthorLabel: (authorUuid) => {
+                const user = readActiveUser(authorUuid);
+                return user == null ? authorUuid : selectUserDisplayName(user, authorUuid);
+              },
+              resolveSourceLabel: (message) => {
+                const stream = messengerState.streamsById[message.streamUuid];
+                const topic = messengerState.topicsById[message.topicUuid];
+                const streamLabel = stream?.name.trim() || message.streamUuid;
+                if (stream?.isPrivate && stream.directUserUuid != null) {
+                  const directUser = readActiveUser(stream.directUserUuid);
+                  return selectUserDisplayName(directUser, streamLabel);
+                }
+                const topicLabel = topic == null ? "" : resolveTopicDisplayInfo(topic.name).label;
+                return topicLabel.length === 0 || topic?.isDefault === true
+                  ? streamLabel
+                  : `${streamLabel} · ${topicLabel}`;
+              },
+              resolveSourceKind: (message) => {
+                const stream = messengerState.streamsById[message.streamUuid];
+                return stream?.isPrivate && stream.directUserUuid != null ? "direct" : "channel";
+              },
+            });
+            if (markdown == null) {
+              throw new Error(t("message.forwardError"));
+            }
+            if (!isWorkspaceMessageWithinLimit(markdown)) {
+              throw new Error(t("composer.messageTooLong"));
+            }
+            return markdown;
           }
-          if (!isWorkspaceMessageWithinLimit(markdown)) {
-            throw new Error(t("composer.messageTooLong"));
-          }
-          const resolvedTarget = await resolveWorkspaceForwardTarget({
+          const encryptedSources = messages.filter((message) => message.payload.kind === "e2ee");
+          // Validate an ordinary forward before creating a new direct chat.
+          const ordinaryMarkdown = encryptedSources.length === 0 ? buildMarkdown() : undefined;
+          const { streamUuid, topicUuid } = await resolveWorkspaceForwardTarget({
             target,
             runtimeContext: submitRuntimeContext,
             streams: messengerState.streamIds
-              .map((streamUuid) => messengerState.streamsById[streamUuid])
+              .map((uuid) => messengerState.streamsById[uuid])
               .filter(isStream),
             topics: messengerState.topicIds
-              .map((topicUuid) => messengerState.topicsById[topicUuid])
+              .map((uuid) => messengerState.topicsById[uuid])
               .filter(isTopic),
-            // Direct в Workspace - это private stream с default topic, а не старый numeric route.
             createWorkspaceDirectStream: (options) =>
-              chatCommands.openDirectForRuntime({
-                ...options,
-                signal: abortController.signal,
+              chatCommands.openDirectForRuntime({ ...options, signal }),
+          });
+          if (!isCurrent()) return;
+
+          const sourceKeys = encryptedSources.map(
+            (source) => [source.uuid, getMessengerMessageContentKey(source)] as const,
+          );
+          const sourcesCurrent = () => {
+            const index = readActiveMessageIndex();
+            return (
+              isCurrent() &&
+              keysCurrent &&
+              index.ownerKey === ownerKey &&
+              sourceKeys.every(([uuid, key]) => {
+                const latest = index.messagesById[uuid];
+                return latest != null && getMessengerMessageContentKey(latest) === key;
+              })
+            );
+          };
+          const assertSourcesCurrent = () => {
+            if (!sourcesCurrent()) throw new Error(t("e2ee.cryptoUnavailable"));
+          };
+
+          if (readActiveChats().streamsById[streamUuid]?.encryption === true) {
+            if (encryptedSources.length > 0) {
+              unsubscribeKeys = subscribeRealChatKeyChanges((change) => {
+                if (
+                  change == null ||
+                  (change.ownerKey === ownerKey &&
+                    encryptedSources.some(
+                      ({ payload, streamUuid }) =>
+                        payload.kind === "e2ee" &&
+                        streamUuid === change.streamUuid &&
+                        payload.keyUuid === change.keyUuid,
+                    ))
+                )
+                  keysCurrent = false;
+              });
+            }
+            const snapshots = await Promise.all(
+              encryptedSources.map(async (source) => {
+                const plaintext = await decryptRealChatMessage(
+                  submitRuntimeContext,
+                  source,
+                  sourcesCurrent,
+                );
+                if (plaintext == null) throw new Error(t("e2ee.cryptoUnavailable"));
+                return [source.uuid, plaintext] as const;
               }),
-          });
-          if (
-            abortController.signal.aborted ||
-            !isRuntimeStillCurrent(ownerKey, runtimeGeneration)
-          ) {
-            return;
+            );
+            assertSourcesCurrent();
+            const text = ordinaryMarkdown ?? buildMarkdown(new Map(snapshots));
+            const lease = acquireChatCryptoSession(submitRuntimeContext, streamUuid);
+            signal.addEventListener("abort", lease.release, { once: true });
+            try {
+              const session = await lease.promise;
+              assertSourcesCurrent();
+              const keyUuid = session.getState().sendKeyUuid;
+              if (keyUuid == null) throw new Error(t("e2ee.cryptoUnavailable"));
+              await session.send({
+                text,
+                topicUuid,
+                includeStreamConversation: false,
+                expectedKeyUuid: keyUuid,
+                onEncryptedPayload: assertSourcesCurrent,
+              });
+            } finally {
+              signal.removeEventListener("abort", lease.release);
+              lease.release();
+            }
+          } else {
+            if (sourceKeys.length > 0) assertSourcesCurrent();
+            await messageCommands.send({
+              runtimeContext: submitRuntimeContext,
+              signal,
+              streamUuid,
+              topicUuid,
+              markdown: ordinaryMarkdown ?? buildMarkdown(),
+              includeStreamConversation: false,
+            });
           }
-          await messageCommands.send({
-            runtimeContext: submitRuntimeContext,
-            signal: abortController.signal,
-            streamUuid: resolvedTarget.streamUuid,
-            topicUuid: resolvedTarget.topicUuid,
-            markdown,
-            includeStreamConversation: false,
-          });
-          if (
-            abortController.signal.aborted ||
-            !isRuntimeStillCurrent(ownerKey, runtimeGeneration)
-          ) {
-            return;
-          }
+          if (!isCurrent()) return;
           const successCallback = useWorkspaceForwardMessageStore.getState().onSuccess;
           useWorkspaceForwardMessageStore.getState().reset();
           try {
@@ -499,14 +569,10 @@ export const WorkspaceForwardMessageDialog: React.FC = () => {
             });
           }
         } catch (submitError) {
-          if (
-            abortController.signal.aborted ||
-            !isRuntimeStillCurrent(ownerKey, runtimeGeneration)
-          ) {
-            return;
-          }
+          if (!isCurrent()) return;
           useWorkspaceForwardMessageStore.getState().setError(errorMessage(submitError));
         } finally {
+          unsubscribeKeys?.();
           if (submitAbortControllerRef.current === abortController) {
             useWorkspaceForwardMessageStore.getState().setSubmitting(false);
             submitAbortControllerRef.current = null;

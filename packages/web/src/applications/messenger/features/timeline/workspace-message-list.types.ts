@@ -25,11 +25,13 @@ export type WorkspaceMessageConversationReference = Extract<
 export interface WorkspaceMessageMediaGalleryItem {
   messageUuid: MessengerUuid;
   file: WorkspaceMessageFileReference;
+  encryptedSource?: { streamUuid: MessengerUuid; keyUuid: MessengerUuid };
 }
 
 export interface WorkspaceMessageMediaGalleryOpenRequest {
   items: readonly WorkspaceMessageMediaGalleryItem[];
   startIndex: number;
+  subscribeInvalidation?: (invalidate: () => void) => () => void;
 }
 
 export interface WorkspaceMessageListActions {

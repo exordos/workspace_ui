@@ -351,7 +351,10 @@ export const WorkspaceMessageBubbleMenu = React.memo(function WorkspaceMessageBu
         icon: "forward",
         label: t("message.forward"),
         onSelect: () => {
-          onForwardMessage(message.uuid, getSelectedText());
+          onForwardMessage(
+            message.uuid,
+            message.payload.kind === "e2ee" ? undefined : getSelectedText(),
+          );
           closeMenu();
         },
       });

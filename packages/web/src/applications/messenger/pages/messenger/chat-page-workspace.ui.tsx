@@ -582,6 +582,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
   const [composerEditMessageUuid, setComposerEditMessageUuid] = useState<string | null>(null);
   const composerEditAttemptRef = useRef(0);
   const encryptedEditSourceRef = useRef<MessengerMessage | null>(null);
+  const encryptedEditQuoteSourcesRef = useRef<MessengerMessage[]>([]);
   const [composerEditAttachments, setComposerEditAttachments] = useState<
     WorkspaceComposerExistingAttachment[]
   >([]);
@@ -639,12 +640,12 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
   const [encryptedComposerState, setEncryptedComposerState] =
     useState<WorkspaceEncryptedComposerState | null>(null);
   const encryptedComposerStateRef = useRef(encryptedComposerState);
-  const pendingEncryptedReplySourceRef = useRef<MessengerMessage | null>(null);
+  const pendingEncryptedReplySourcesRef = useRef<readonly MessengerMessage[]>([]);
   const cancelEncryptedReplies = useCallback(() => {
     encryptedReplyQueueEpochRef.current += 1;
     encryptedReplyQueueRef.current = Promise.resolve();
     encryptedReplyAttemptRef.current += 1;
-    pendingEncryptedReplySourceRef.current = null;
+    pendingEncryptedReplySourcesRef.current = [];
   }, []);
   const [encryptedTabFocusSuppressed, setEncryptedTabFocusSuppressed] = useState(false);
   const updateEncryptedComposerState = useCallback(
@@ -869,6 +870,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       composerEditAttemptRef.current += 1;
       if (encryptedEditSourceRef.current == null) return;
       encryptedEditSourceRef.current = null;
+      encryptedEditQuoteSourcesRef.current = [];
       setComposerEditSession(null);
       setComposerEditMessageUuid(null);
       setComposerEditAttachments([]);
@@ -889,10 +891,13 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
         change == null ||
         (change.kind === "removed" &&
           change.ownerKey === ownerKey &&
-          references.some(
+          (references.some(
             (reference) =>
               reference.streamUuid === change.streamUuid && reference.keyUuid === change.keyUuid,
-          ))
+          ) ||
+            encryptedEditQuoteSourcesRef.current.some((quote) =>
+              isEncryptedReplySourceAffectedByKeyChange(quote, ownerKey, change),
+            )))
       )
         clear();
     });
@@ -902,6 +907,10 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       const latest = selectKnownMessage(messages, source.uuid);
       if (
         messages.ownerKey !== ownerKey ||
+        encryptedEditQuoteSourcesRef.current.some(
+          (quote) =>
+            !isEncryptedReplySourceCurrent(quote, selectKnownMessage(messages, quote.uuid)),
+        ) ||
         latest?.payload.kind !== source.payload.kind ||
         (latest.payload.kind !== "e2ee" && latest.payload.kind !== "markdown") ||
         (source.payload.kind !== "e2ee" && source.payload.kind !== "markdown") ||
@@ -947,10 +956,9 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
   useEffect(() => {
     if (encryptedComposerScopeKey == null) return;
     const invalidate = (affected: (source: MessengerMessage) => boolean) => {
-      const pending = pendingEncryptedReplySourceRef.current;
-      if (pending != null && affected(pending)) {
+      if (pendingEncryptedReplySourcesRef.current.some(affected)) {
         encryptedReplyAttemptRef.current += 1;
-        pendingEncryptedReplySourceRef.current = null;
+        pendingEncryptedReplySourcesRef.current = [];
       }
       updateEncryptedComposerState((current) => {
         if (current == null) return null;
@@ -1728,14 +1736,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     pollAttemptRef.current = null;
   }, [conversationId, ownerKey, runtimeContext?.runtimeGeneration]);
 
-  const encryptedComposerCapabilities = useMemo<MessageComposerCapabilities>(
-    () => ({
-      ...workspaceComposerCapabilities,
-      mentions: { mode: "unsupported", unsupportedText: t("e2ee.mentionsUnsupported") },
-    }),
-    [workspaceComposerCapabilities],
-  );
-
   const handleRequestSecretKey = useCallback(
     async (messageUuid: string, reference: WorkspaceSecretUrnReference, allowUsableKey = false) => {
       const message = selectKnownMessage(readActiveMessageIndex(), messageUuid);
@@ -2249,6 +2249,8 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       const isUiActionCurrent = captureWorkspaceChatUiAction();
       const payload = message.payload;
       encryptedEditSourceRef.current = null;
+      const encryptedQuoteSources: MessengerMessage[] = [];
+      encryptedEditQuoteSourcesRef.current = encryptedQuoteSources;
       setRestoredWorkspaceReplySession(null);
       setComposerEditSession(null);
       setComposerEditMessageUuid(null);
@@ -2291,15 +2293,22 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
         if (markdown == null || hasWorkspaceForwardSnapshot(parseWorkspaceMessageBody(markdown)))
           throw new Error(t("message.editUnavailable"));
         const editContent = extractWorkspaceComposerEditContent(markdown);
-        const result =
-          payload.kind === "e2ee"
-            ? { status: "ready" as const, restored: null }
-            : await workspaceReplyEditRestoreController.restore({
-                markdown: editContent.markdown,
-                runtimeContext,
-                createIdentity: () => createWorkspaceReplyTabIdentity(),
-              });
+        const result = await workspaceReplyEditRestoreController.restore({
+          markdown: editContent.markdown,
+          runtimeContext,
+          createIdentity: () => createWorkspaceReplyTabIdentity(),
+          ...(payload.kind === "e2ee"
+            ? {
+                resolveEncryptedQuoteContent: (quote) => {
+                  if (!isCurrent()) return Promise.resolve(null);
+                  encryptedQuoteSources.push(quote);
+                  return decryptRealChatMessage(runtimeContext, quote, isCurrent);
+                },
+              }
+            : {}),
+        });
         if (result.status === "stale" || !isCurrent()) return;
+        if (result.restored == null) encryptedEditQuoteSourcesRef.current = [];
         const restoreSecrets = (content: string) =>
           payload.kind === "e2ee"
             ? Promise.resolve(content)
@@ -2467,98 +2476,131 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
   );
 
   const handleEncryptedReplyMessage = useCallback(
-    async (messageUuid: string, selectedText?: string, add = false) => {
+    async (input: string | readonly string[], selectedText?: string, add = false) => {
+      const multiple = typeof input !== "string";
       if (
         runtimeContext == null ||
         ownerKey == null ||
         encryptedComposerScopeKey == null ||
         selection.status !== "conversation" ||
+        (multiple && selection.kind !== "topic") ||
         (effectiveRoute?.kind !== "stream" && effectiveRoute?.kind !== "topic")
       )
-        return;
+        return false;
       const messages = readActiveMessageIndex();
-      const source = selectKnownMessage(messages, messageUuid);
-      if (
-        messages.ownerKey !== ownerKey ||
-        source == null ||
-        (source.payload.kind !== "e2ee" && source.payload.kind !== "markdown") ||
-        source.projectId !== runtimeContext.projectId ||
-        source.streamUuid !== selection.streamUuid ||
-        (selection.kind === "topic" && source.topicUuid !== selection.topicUuid)
-      )
-        return;
-      composerEditAttemptRef.current += 1;
-      encryptedEditSourceRef.current = null;
-      setComposerEditSession(null);
-      setComposerEditMessageUuid(null);
-      setComposerEditAttachments([]);
-      setRestoredWorkspaceReplySession(null);
-      const payload = source.payload;
-      pendingEncryptedReplySourceRef.current = source;
+      if (messages.ownerKey !== ownerKey) return false;
+      const sources: MessengerMessage[] = [];
+      for (const messageUuid of typeof input === "string" ? [input] : input) {
+        const source = selectKnownMessage(messages, messageUuid);
+        if (
+          source == null ||
+          (source.payload.kind !== "e2ee" && source.payload.kind !== "markdown") ||
+          source.projectId !== runtimeContext.projectId ||
+          source.streamUuid !== selection.streamUuid ||
+          (selection.kind === "topic" && source.topicUuid !== selection.topicUuid)
+        )
+          return false;
+        sources.push(source);
+      }
+      const firstSource = sources[0];
+      if (firstSource == null) return false;
+      pendingEncryptedReplySourcesRef.current = sources;
       const attempt = ++encryptedReplyAttemptRef.current;
+      const editAttempt = composerEditAttemptRef.current;
       const isUiActionCurrent = captureWorkspaceChatUiAction();
       const isCurrent = () => {
         const latestRuntime = useWorkspaceAuthStore.getState().getCurrentRuntimeContext();
         const latestMessages = readActiveMessageIndex();
-        const latest = selectKnownMessage(latestMessages, messageUuid);
         const catalog = readActiveChats();
         return (
           isUiActionCurrent() &&
           encryptedReplyAttemptRef.current === attempt &&
+          composerEditAttemptRef.current === editAttempt &&
           latestRuntime != null &&
           workspaceRuntimeOwnerKey(latestRuntime) === ownerKey &&
           latestRuntime.runtimeGeneration === runtimeContext.runtimeGeneration &&
           latestMessages.ownerKey === ownerKey &&
           catalog.ownerKey === ownerKey &&
-          catalog.streamsById[source.streamUuid]?.encryption === true &&
-          isEncryptedReplySourceCurrent(source, latest)
+          catalog.streamsById[firstSource.streamUuid]?.encryption === true &&
+          sources.every((source) =>
+            isEncryptedReplySourceCurrent(source, selectKnownMessage(latestMessages, source.uuid)),
+          )
         );
       };
-      let plaintext: string | null;
+
+      let resolved: (string | null)[];
       try {
-        plaintext =
-          payload.kind === "markdown"
-            ? payload.content
-            : await decryptRealChatMessage(runtimeContext, source, isCurrent);
+        resolved = await Promise.all(
+          sources.map((source) =>
+            source.payload.kind === "markdown"
+              ? Promise.resolve(source.payload.content)
+              : decryptRealChatMessage(runtimeContext, source, isCurrent),
+          ),
+        );
       } catch {
-        return;
+        return false;
+      } finally {
+        if (encryptedReplyAttemptRef.current === attempt)
+          pendingEncryptedReplySourcesRef.current = [];
       }
-      if (plaintext == null || plaintext.trim().length === 0 || !isCurrent()) return;
-      pendingEncryptedReplySourceRef.current = null;
-      const identity = createWorkspaceReplyTabIdentity();
-      const targetConversationId = conversationIdForTopic(source.streamUuid, source.topicUuid);
-      const senderName = resolveAuthorLabel(source.authorUuid) ?? t("message.replyTo");
+      if (!isCurrent() || resolved.some((plaintext) => !plaintext?.trim())) return false;
+      const entries = sources.map((source, index) => ({
+        source,
+        identity: createWorkspaceReplyTabIdentity(),
+        quote: {
+          messageUuid: source.uuid,
+          senderUuid: source.authorUuid,
+          senderName: resolveAuthorLabel(source.authorUuid) ?? t("message.replyTo"),
+          quotedContent: resolved[index] ?? "",
+          ...(selectedText == null || selectedText.trim().length === 0 ? {} : { selectedText }),
+        },
+      }));
+      const first = entries[0];
+      if (first == null) return false;
+      if (isRestoredWorkspaceReplyEdit && (add || multiple)) {
+        encryptedEditQuoteSourcesRef.current.push(...sources);
+        setRestoredWorkspaceReplySession((current) =>
+          current == null ? current : (appendWorkspaceReplyTabs(current, entries) ?? current),
+        );
+        setWorkspaceReplyTabFocusKeySuppressed(false);
+        return true;
+      }
+      const targetConversationId = conversationIdForTopic(
+        firstSource.streamUuid,
+        firstSource.topicUuid,
+      );
       if (selection.kind === "stream") {
         // The route remounts the page. Pass only the reference, then decrypt again in the topic.
         const handoff = stageWorkspaceReplyHandoff({
           ownerKey,
           runtimeGeneration: runtimeContext.runtimeGeneration,
           conversationId: targetConversationId,
-          intentId: identity.id,
-          identity,
-          quote: {
-            messageUuid: source.uuid,
-            senderUuid: source.authorUuid,
-            senderName,
-            quotedContent: t("e2ee.lockedTitle"),
-            ...(selectedText == null || selectedText.trim().length === 0 ? {} : { selectedText }),
-          },
+          intentId: first.identity.id,
+          identity: first.identity,
+          quote: { ...first.quote, quotedContent: t("e2ee.lockedTitle") },
         });
-        if (handoff == null) return;
+        if (handoff == null) return false;
         try {
           await navigate(
             workspaceMessengerTopicRoute({
               orgId: runtimeContext.organizationId,
               projectId: runtimeContext.projectId,
-              streamUuid: source.streamUuid,
-              topicUuid: source.topicUuid,
+              streamUuid: firstSource.streamUuid,
+              topicUuid: firstSource.topicUuid,
             }),
           );
         } catch {
           clearWorkspaceReplyHandoff(handoff.intentId);
+          return false;
         }
-        return;
+        return true;
       }
+      composerEditAttemptRef.current += 1;
+      encryptedEditSourceRef.current = null;
+      setComposerEditSession(null);
+      setComposerEditMessageUuid(null);
+      setComposerEditAttachments([]);
+      setRestoredWorkspaceReplySession(null);
       setEncryptedTabFocusSuppressed(false);
       // Decrypted quotes and answers stay in page memory and never enter durable drafts.
       updateEncryptedComposerState((current) => {
@@ -2567,26 +2609,26 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
           current.conversationId === targetConversationId;
         const session = valid ? current.replySession : EMPTY_WORKSPACE_REPLY_SESSION;
         const text = valid ? current.text : "";
-        const quote = {
-          messageUuid: source.uuid,
-          senderUuid: source.authorUuid,
-          senderName,
-          quotedContent: plaintext,
-          ...(selectedText == null || selectedText.trim().length === 0 ? {} : { selectedText }),
-        };
-        const replySession = add
-          ? addWorkspaceReplyTab(session, quote, identity)
-          : replyToWorkspaceReply(session, quote, identity, text);
+        const replySession =
+          multiple || add
+            ? appendWorkspaceReplyTabs(session, entries, multiple ? text : "")
+            : replyToWorkspaceReply(session, first.quote, first.identity, text);
+        if (replySession == null) return current;
         const activeId = replySession.activeTabId;
+        const addedSources = multiple
+          ? Object.fromEntries(entries.map(({ identity, source }) => [identity.id, source]))
+          : activeId == null
+            ? {}
+            : { [activeId]: firstSource };
         return {
           scopeKey: encryptedComposerScopeKey,
           conversationId: targetConversationId,
           text: session.tabs.length === 0 ? "" : text,
           replySession,
-          sources:
-            activeId == null ? {} : { ...(valid ? current.sources : {}), [activeId]: source },
+          sources: { ...(valid ? current.sources : {}), ...addedSources },
         };
       });
+      return true;
     },
     [
       captureWorkspaceChatUiAction,
@@ -2594,6 +2636,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       createWorkspaceReplyTabIdentity,
       effectiveRoute?.kind,
       encryptedComposerScopeKey,
+      isRestoredWorkspaceReplyEdit,
       navigate,
       ownerKey,
       resolveAuthorLabel,
@@ -2747,6 +2790,23 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     (reason: MessageComposerReplyClearReason = "manual") => {
       invalidateWorkspaceReplyHandoffClaim();
       if (isRestoredWorkspaceReplyEdit) {
+        cancelEncryptedReplies();
+        encryptedEditQuoteSourcesRef.current = [];
+        const active = workspaceReplySession.tabs.find(
+          (tab) => tab.id === workspaceReplySession.activeTabId,
+        );
+        if (encryptedEditSourceRef.current?.payload.kind === "e2ee" && active != null) {
+          setComposerEditSession((current) =>
+            current == null
+              ? current
+              : {
+                  ...current,
+                  initialMarkdown: active.answer,
+                  sessionKey: `reply:${active.id}`,
+                  preserveWorkspaceReplyContext: false,
+                },
+          );
+        }
         setRestoredWorkspaceReplySession(null);
         setWorkspaceReplyTabFocusKeySuppressed(false);
         return;
@@ -2790,11 +2850,13 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       setWorkspaceReplyTabFocusKeySuppressed(false);
     },
     [
+      cancelEncryptedReplies,
       conversationId,
       invalidateWorkspaceReplyHandoffClaim,
       isRestoredWorkspaceReplyEdit,
       ownerKey,
       updateWorkspaceComposerDraft,
+      workspaceReplySession,
     ],
   );
 
@@ -2817,6 +2879,17 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     (tabId: string) => {
       invalidateWorkspaceReplyHandoffClaim();
       if (isRestoredWorkspaceReplyEdit) {
+        if (
+          workspaceReplySession.tabs.length === 1 &&
+          workspaceReplySession.activeTabId === tabId
+        ) {
+          handleClearReply();
+          return;
+        }
+        const remaining = workspaceReplySession.tabs.filter((tab) => tab.id !== tabId);
+        encryptedEditQuoteSourcesRef.current = encryptedEditQuoteSourcesRef.current.filter(
+          (source) => remaining.some((tab) => tab.messageUuid === source.uuid),
+        );
         setRestoredWorkspaceReplySession((current) =>
           current == null ? current : removeWorkspaceReplyTab(current, tabId),
         );
@@ -2838,9 +2911,11 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       });
     },
     [
+      handleClearReply,
       invalidateWorkspaceReplyHandoffClaim,
       isRestoredWorkspaceReplyEdit,
       updateWorkspaceComposerDraft,
+      workspaceReplySession,
     ],
   );
 
@@ -3336,14 +3411,16 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
   }, [handleEditMessage, routeMessages, stream?.encryption]);
 
   const handleCancelEdit = useCallback(() => {
+    cancelEncryptedReplies();
     composerEditAttemptRef.current += 1;
     encryptedEditSourceRef.current = null;
+    encryptedEditQuoteSourcesRef.current = [];
     invalidateWorkspaceReplyHandoffClaim();
     setRestoredWorkspaceReplySession(null);
     setComposerEditSession(null);
     setComposerEditMessageUuid(null);
     setComposerEditAttachments([]);
-  }, [invalidateWorkspaceReplyHandoffClaim]);
+  }, [cancelEncryptedReplies, invalidateWorkspaceReplyHandoffClaim]);
 
   const handleRemoveComposerAttachment = useCallback(
     (localId: string, removeUploadedAttachment: (localId: string) => void) => {
@@ -3835,8 +3912,9 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     anchorRouteRequest != null ||
     (messageNavigationIntent != null && messageNavigationIntent.phase !== "superseded");
 
-  const encryptedReplySession =
-    currentEncryptedComposer?.replySession ?? EMPTY_WORKSPACE_REPLY_SESSION;
+  const encryptedReplySession = isRestoredWorkspaceReplyEdit
+    ? workspaceReplySession
+    : (currentEncryptedComposer?.replySession ?? EMPTY_WORKSPACE_REPLY_SESSION);
   const activeReplySession =
     stream?.encryption === true ? encryptedReplySession : workspaceReplySession;
   const resolvedComposerTarget = resolveSendTarget();
@@ -3871,6 +3949,19 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       return;
     }
 
+    const clearAppliedSelection = () =>
+      setSelectedMessageUuids(
+        (current) => new Set([...current].filter((uuid) => !selectedMessageUuids.has(uuid))),
+      );
+    if (stream?.encryption === true) {
+      setActionError(null);
+      cancelEncryptedReplies();
+      void handleEncryptedReplyMessage(messageUuids).then((applied) => {
+        if (applied) clearAppliedSelection();
+      });
+      return;
+    }
+
     const quotes: WorkspaceReplyQuote[] = [];
     for (const messageUuid of messageUuids) {
       const target = resolveWorkspaceReplyTarget(messageUuid);
@@ -3892,7 +3983,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
           appendWorkspaceReplyTabs(current ?? EMPTY_WORKSPACE_REPLY_SESSION, entries) ?? current,
       );
       setWorkspaceReplyTabFocusKeySuppressed(false);
-      setSelectedMessageUuids(new Set());
+      clearAppliedSelection();
       return;
     }
 
@@ -3901,7 +3992,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       const nextReplySession = appendWorkspaceReplyTabs(
         content.replySession,
         entries,
-        hasExistingReplyTabs ? "" : content.text,
+        content.text,
       );
       if (nextReplySession == null) return null;
       return {
@@ -3917,14 +4008,17 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     setComposerEditAttachments([]);
     setRestoredWorkspaceReplySession(null);
     setWorkspaceReplyTabFocusKeySuppressed(false);
-    setSelectedMessageUuids(new Set());
+    clearAppliedSelection();
   }, [
+    cancelEncryptedReplies,
     createWorkspaceReplyTabIdentity,
+    handleEncryptedReplyMessage,
     invalidateWorkspaceReplyHandoffClaim,
     isRestoredWorkspaceReplyEdit,
     replyTargetReady,
     resolveWorkspaceReplyTarget,
     selectedMessageUuids,
+    stream?.encryption,
     updateWorkspaceComposerDraft,
     workspaceReplySession,
   ]);
@@ -4090,10 +4184,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
           quoteFormat: "workspace",
           permalinkUrl: null,
         };
-  const encryptedReplyBody =
-    encryptedReplySession.tabs.length === 0
-      ? undefined
-      : buildWorkspaceReplyMarkdown(encryptedReplySession.tabs);
   const handleEncryptedComposerValueChange = useCallback(
     (text: string) => {
       if (encryptedComposerScopeKey == null || conversationId == null) return;
@@ -4210,18 +4300,36 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
         editSession={effectiveComposerEditSession}
         onSubmitEdit={controlledProps?.onSubmitEdit ?? handleSubmitEdit}
         onCancelEdit={handleCancelEdit}
-        capabilities={encryptedComposerCapabilities}
+        capabilities={workspaceComposerCapabilities}
+        encrypted
+        mentionContext={composerMentionContext}
         disabled={isTopicClosed || !encryptedChatAvailable}
         initialValue={encryptedReplyTab?.answer ?? currentEncryptedComposer?.text ?? ""}
         draftSessionKey={`${encryptedComposerScopeKey}:${conversationId}:${encryptedReplyTab?.id ?? "draft"}`}
-        onValueChange={handleEncryptedComposerValueChange}
+        onValueChange={
+          isRestoredWorkspaceReplyEdit
+            ? handleWorkspaceComposerValueChange
+            : handleEncryptedComposerValueChange
+        }
         leadingContent={
           encryptedReplySession.tabs.length > 1 ? (
             <WorkspaceReplyTabs
               session={encryptedReplySession}
-              onSelect={handleEncryptedSelectTab}
-              onRemove={handleEncryptedRemoveTab}
-              onReorder={handleEncryptedReorderTab}
+              onSelect={
+                isRestoredWorkspaceReplyEdit
+                  ? handleSelectWorkspaceReplyTab
+                  : handleEncryptedSelectTab
+              }
+              onRemove={
+                isRestoredWorkspaceReplyEdit
+                  ? handleRemoveWorkspaceReplyTab
+                  : handleEncryptedRemoveTab
+              }
+              onReorder={
+                isRestoredWorkspaceReplyEdit
+                  ? handleReorderWorkspaceReplyTab
+                  : handleEncryptedReorderTab
+              }
             />
           ) : null
         }
@@ -4229,10 +4337,20 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
           (tab) => tab.answer.trim().length > 0,
         )}
         replyQuote={encryptedReplyQuote}
-        outgoingBodyOverride={encryptedReplyBody}
-        onClearReply={handleClearEncryptedReply}
+        workspaceReplyTabs={
+          encryptedReplySession.tabs.length === 0 ? undefined : encryptedReplySession.tabs
+        }
+        onClearReply={isRestoredWorkspaceReplyEdit ? handleClearReply : handleClearEncryptedReply}
         navigationFocusKey={navigationFocusKey}
-        focusKey={encryptedTabFocusSuppressed ? null : encryptedReplyTab?.id}
+        focusKey={
+          (
+            isRestoredWorkspaceReplyEdit
+              ? workspaceReplyTabFocusKeySuppressed
+              : encryptedTabFocusSuppressed
+          )
+            ? null
+            : encryptedReplyTab?.id
+        }
         optimisticClearOnSend
         aiMessagesContext={[]}
         joinedTop={composerJoinedTop}
@@ -4248,15 +4366,22 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       encryptedReplyQuote,
       encryptedReplySession,
       handleEncryptedSelectTab,
+      handleSelectWorkspaceReplyTab,
       handleEncryptedRemoveTab,
+      handleRemoveWorkspaceReplyTab,
       handleEncryptedReorderTab,
-      encryptedReplyBody,
+      handleReorderWorkspaceReplyTab,
       encryptedReplyTab?.id,
       encryptedTabFocusSuppressed,
+      isRestoredWorkspaceReplyEdit,
+      workspaceReplyTabFocusKeySuppressed,
       handleEncryptedComposerValueChange,
+      handleWorkspaceComposerValueChange,
       handleClearEncryptedReply,
+      handleClearReply,
       handleSend,
-      encryptedComposerCapabilities,
+      workspaceComposerCapabilities,
+      composerMentionContext,
       encryptedChatAvailable,
       isTopicClosed,
       composerJoinedTop,

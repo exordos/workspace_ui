@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getMessengerMessageContentKey } from "~/applications/messenger/model/messages/messenger-message-content.lib";
 import type { MessengerMessage } from "~/applications/messenger/model/messenger.types";
 import { collectWorkspaceMessageMediaGallery } from "./workspace-message-list-media.lib";
 
@@ -31,6 +32,37 @@ function createWorkspaceMessage(overrides: MessageOverrides): MessengerMessage {
 }
 
 describe("collectWorkspaceMessageMediaGallery", () => {
+  it("includes only current decrypted media from the prepared window", () => {
+    const fileUuid = "11111111-1111-4111-8111-111111111111";
+    const message: MessengerMessage = {
+      ...createWorkspaceMessage({ markdown: "" }),
+      payload: { kind: "e2ee", keyUuid: "key", content: "ciphertext" },
+    };
+    const presentations = new Map([
+      [
+        getMessengerMessageContentKey(message),
+        {
+          status: "ready" as const,
+          kind: "markdown" as const,
+          markdown: `![photo.png](urn:image:${fileUuid}?name=photo.png)`,
+          retry: () => undefined,
+        },
+      ],
+    ]);
+    expect(collectWorkspaceMessageMediaGallery([message], { presentations }).items).toEqual([
+      expect.objectContaining({
+        file: expect.objectContaining({ fileUuid }),
+        encryptedSource: { streamUuid: message.streamUuid, keyUuid: "key" },
+      }),
+    ]);
+    const changed: MessengerMessage = {
+      ...message,
+      payload: { kind: "e2ee", keyUuid: "key", content: "updated ciphertext" },
+    };
+    expect(collectWorkspaceMessageMediaGallery([changed], { presentations }).items).toEqual([]);
+    expect(collectWorkspaceMessageMediaGallery([message]).items).toEqual([]);
+  });
+
   it("collects images and videos in message and document order", () => {
     const imageUuid = "11111111-1111-4111-8111-111111111111";
     const videoUuid = "22222222-2222-4222-8222-222222222222";

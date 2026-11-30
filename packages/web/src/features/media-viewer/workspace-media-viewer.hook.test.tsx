@@ -69,6 +69,50 @@ describe("useWorkspaceMediaViewer", () => {
     vi.restoreAllMocks();
   });
 
+  it("closes an invalidated gallery and aborts loads for its pending items", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:selected-image");
+    const pending = createDeferred<WorkspaceMediaViewerResource>();
+    const loadResource = vi.fn((file: WorkspaceMessageFileReference, _signal: AbortSignal) =>
+      file.fileUuid === IMAGE_FILE.fileUuid ? Promise.resolve(resource(file)) : pending.promise,
+    );
+    const unsubscribe = vi.fn();
+    const subscribeInvalidation = vi.fn((_invalidate: () => void) => unsubscribe);
+    const { result } = renderHook(() =>
+      useWorkspaceMediaViewer({
+        scope: { ownerKey: "owner", runtimeGeneration: 1, conversationId: "conversation" },
+        enabled: true,
+        loadResource,
+        runAction: (action) => action(new AbortController().signal),
+        onDownload: vi.fn(),
+        deriveDownloadFileName: ({ fileNameHint, fileUuid }) => fileNameHint ?? fileUuid,
+        onOpenStart: vi.fn(),
+        onRuntimeUnavailable: vi.fn(),
+        onUnsupported: vi.fn(),
+        onLoadError: vi.fn(),
+      }),
+    );
+    act(() =>
+      result.current.openWorkspaceMedia(IMAGE_FILE, {
+        items: [{ file: IMAGE_FILE }, { file: VIDEO_FILE }],
+        startIndex: 0,
+        subscribeInvalidation,
+      }),
+    );
+    await waitFor(() => expect(useMediaViewerStore.getState().isOpen).toBe(true));
+    act(() => useMediaViewerStore.getState().next());
+    await waitFor(() => expect(loadResource).toHaveBeenCalledTimes(2));
+    const signal = loadResource.mock.calls[1]?.[1];
+    act(() => subscribeInvalidation.mock.calls[0]?.[0]());
+    expect(signal?.aborted).toBe(true);
+    expect(useMediaViewerStore.getState().isOpen).toBe(false);
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    await act(async () => {
+      pending.resolve(resource(VIDEO_FILE));
+      await pending.promise;
+    });
+    expect(useMediaViewerStore.getState().items).toEqual([]);
+  });
+
   it("loads an unselected video only after viewer navigation", async () => {
     vi.spyOn(URL, "createObjectURL")
       .mockReturnValueOnce("blob:selected-image")
