@@ -8,6 +8,7 @@ import type {
   WorkspaceMessageFileReference,
   WorkspaceMessageMentionResolver,
 } from "~/shared/lib/workspace-message-render/workspace-message-document.types";
+import type { WorkspaceReplyTab } from "./reply/workspace-reply.types";
 import type { RefObject, ReactNode } from "react";
 
 interface ReplyQuoteBase {
@@ -157,6 +158,8 @@ export interface MessageComposerProps {
    * Fully assembled outgoing body supplied by the parent, for example for Workspace multi-reply.
    */
   outgoingBodyOverride?: string;
+  /** Assemble quote references and serialize the editable answer in each tab. */
+  workspaceReplyTabs?: readonly WorkspaceReplyTab[];
   /** Allows sending with an empty active draft when the external outgoing body has content. */
   allowEmptyActiveValueSend?: boolean;
   /** Focus the textarea when this key changes, unless the composer is unavailable or editing. */
@@ -181,6 +184,8 @@ export interface MessageComposerProps {
   /** Active message edit session routed from chat page. */
   editSession?: ComposerEditSession | null;
   capabilities?: MessageComposerCapabilities;
+  /** The composer belongs to an end-to-end encrypted conversation. */
+  encrypted?: boolean;
   /** Uses the chat key lifecycle; omitted where partial encryption is unavailable. */
   secretFragments?: { canRotate: boolean };
   /** Workspace-native mention resolver used by local preview render. */

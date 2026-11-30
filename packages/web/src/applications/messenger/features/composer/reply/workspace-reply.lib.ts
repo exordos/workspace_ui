@@ -189,7 +189,7 @@ export function reorderWorkspaceReplyTab(
 
 export function buildWorkspaceReplyMarkdown(
   tabs: readonly WorkspaceReplyTab[],
-  _options?: { wroteLabel?: string },
+  options?: { wroteLabel?: string; serializeAnswer?: (answer: string) => string },
 ): string {
   const normalizedSession = normalizeWorkspaceReplySession({
     tabs: [...tabs],
@@ -204,7 +204,7 @@ export function buildWorkspaceReplyMarkdown(
         ...(selectedText == null || selectedText.trim().length === 0 ? {} : { selectedText }),
       });
       if (quoteReference == null) return [];
-      const answer = tab.answer.trim();
+      const answer = (options?.serializeAnswer?.(tab.answer) ?? tab.answer).trim();
       return [answer.length > 0 ? `${quoteReference}\n\n${answer}` : quoteReference];
     })
     .join("\n\n")

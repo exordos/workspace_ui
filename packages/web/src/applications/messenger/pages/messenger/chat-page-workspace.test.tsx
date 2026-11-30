@@ -1590,6 +1590,164 @@ describe("ChatPage Workspace route", () => {
     },
   );
 
+  it.each(["new message", "quoted reply", "edit", "edit of a quoted reply"])(
+    "keeps the selected mention inside the encrypted body for a %s",
+    async (scenario) => {
+      const isEdit = scenario.startsWith("edit");
+      const isReply = scenario.includes("reply");
+      const { message, send, edit } = seedEncryptedReplyComposer("ready", isEdit);
+      const existingMention = `[Alice Stone @Bob Reed](urn:user:${USER_UUID})`;
+      const quote = isReply
+        ? `[Bob Reed](urn:quote:${isEdit ? SECOND_MESSAGE_UUID : MESSAGE_UUID})\n\n`
+        : "";
+      const original = isEdit ? `${quote}${existingMention} and ` : "Hello ";
+      vi.mocked(decryptRealChatMessage).mockResolvedValue(
+        isEdit ? original : "Confidential quoted message",
+      );
+      renderWorkspaceChatPageWithShellContexts(
+        `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
+      );
+      await screen.findByRole("textbox");
+      if (isEdit) {
+        act(() => captured.messageListProps?.onEditMessage?.(message.uuid));
+        await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue(original));
+      } else if (isReply) {
+        act(() => captured.messageListProps?.onReplyMessage?.(message.uuid));
+        await screen.findByText("Confidential quoted message");
+      }
+
+      const textbox = screen.getByRole("textbox");
+      const query = `${original}@bob`;
+      fireEvent.change(textbox, { target: { value: query, selectionStart: query.length } });
+      fireEvent.mouseDown(await screen.findByRole("option", { name: /Bob Reed/ }));
+      expect(textbox).toHaveValue(`${original}@Bob Reed `);
+      fireEvent.click(
+        screen.getByRole("button", { name: t(isEdit ? "common.save" : "chat.sendPlaceholder") }),
+      );
+
+      const mention = `[Bob Reed](urn:user:${USER_B_UUID})`;
+      if (isEdit) {
+        await waitFor(() =>
+          expect(edit).toHaveBeenCalledWith(
+            message,
+            `${original}${mention} `,
+            expect.any(AbortSignal),
+          ),
+        );
+      } else {
+        await waitFor(() =>
+          expect(send).toHaveBeenCalledWith(
+            expect.objectContaining({ text: `${quote}${original}${mention}` }),
+          ),
+        );
+      }
+      expect(captured.sendMessengerMessage).not.toHaveBeenCalled();
+      expect(captured.editMessengerMessage).not.toHaveBeenCalled();
+    },
+  );
+
+  it("opens the selected profile from a decrypted message", async () => {
+    seedEncryptedReplyComposer();
+    captured.renderRealMessageList = true;
+    vi.mocked(decryptRealChatMessageResult).mockResolvedValueOnce({
+      status: "ready",
+      plaintext: `Hello [Bob Reed](urn:user:${USER_B_UUID})`,
+    });
+    const openWorkspaceUserProfile = vi.fn();
+    renderWorkspaceChatPageWithShellContexts(
+      `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
+      { openWorkspaceUserProfile },
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "@Bob Reed" }));
+    expect(openWorkspaceUserProfile).toHaveBeenCalledExactlyOnceWith(USER_B_UUID);
+  });
+
+  it.each(["adding", "clearing"])(
+    "keeps edited answers when %s encrypted quotes",
+    async (action) => {
+      const { message, edit } = seedEncryptedReplyComposer("ready", true);
+      const first = {
+        ...createSecondMessage(),
+        payload: { kind: "e2ee" as const, keyUuid: "first-key", content: "first-ciphertext" },
+      };
+      const second = {
+        ...createThirdMessage(),
+        payload: { kind: "e2ee" as const, keyUuid: "second-key", content: "second-ciphertext" },
+      };
+      const added = { ...second, uuid: "99999999-9999-4999-8999-999999999994" };
+      replaceTestConversationWindow(message.conversationId, [message, first, second, added]);
+      const firstQuote = `[Bob Reed](urn:quote:${first.uuid})`;
+      const secondQuote = `[Bob Reed](urn:quote:${second.uuid})`;
+      vi.mocked(decryptRealChatMessage).mockImplementation((_runtime, source) => {
+        if (source.uuid === message.uuid)
+          return Promise.resolve(
+            `${firstQuote}\n\nFirst answer\n\n${secondQuote}\n\nSecond answer`,
+          );
+        return Promise.resolve(
+          source.uuid === first.uuid ? "First quoted text" : "Second quoted text",
+        );
+      });
+      renderWorkspaceChatPageWithShellContexts(
+        `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
+      );
+      await screen.findByRole("textbox");
+      act(() => captured.messageListProps?.onEditMessage?.(message.uuid));
+      await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue("First answer"));
+      expect(screen.getByText("First quoted text")).toBeInTheDocument();
+      const tabs = screen.getAllByRole("tab");
+      expect(tabs).toHaveLength(2);
+      fireEvent.click(tabs[1]!);
+      const textbox = screen.getByRole("textbox");
+      await waitFor(() => expect(textbox).toHaveValue("Second answer"));
+      fireEvent.change(textbox, { target: { value: "Updated second answer" } });
+      let expected = "Updated second answer";
+      if (action === "adding") {
+        act(() => captured.messageListProps?.onAddReplyMessage?.(added.uuid));
+        await waitFor(() => {
+          expect(screen.getAllByRole("tab")).toHaveLength(3);
+          expect(screen.getByRole("textbox")).toHaveValue("");
+        });
+        expected = `${firstQuote}\n\nFirst answer\n\n${secondQuote}\n\n${expected}\n\n[Bob Reed](urn:quote:${added.uuid})`;
+      } else {
+        const chrome = textbox
+          .closest('[role="form"]')
+          ?.querySelector<HTMLElement>("[data-composer-reply-chrome]");
+        if (!chrome) throw new Error("Missing reply controls");
+        fireEvent.click(within(chrome).getByRole("button", { name: t("common.cancel") }));
+        expect(screen.getByRole("textbox")).toHaveValue(expected);
+      }
+      fireEvent.click(screen.getByRole("button", { name: t("common.save") }));
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(message, expected, expect.any(AbortSignal)),
+      );
+    },
+  );
+
+  it("quotes all selected encrypted messages in one reply", async () => {
+    const { message } = seedEncryptedReplyComposer();
+    const second = {
+      ...createSecondMessage(),
+      payload: { kind: "e2ee" as const, keyUuid: "second-key", content: "second-ciphertext" },
+    };
+    replaceTestConversationWindow(message.conversationId, [message, second]);
+    vi.mocked(decryptRealChatMessage).mockImplementation((_runtime, source) =>
+      Promise.resolve(source.uuid === message.uuid ? "First quote" : "Second quote"),
+    );
+    renderWorkspaceChatPageWithShellContexts(
+      `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
+    );
+    await screen.findByRole("textbox");
+    act(() => {
+      captured.messageListProps?.onToggleMessageSelection?.(message.uuid);
+      captured.messageListProps?.onToggleMessageSelection?.(second.uuid);
+    });
+    act(() => captured.messageListProps?.onReplySelectedMessages?.());
+    expect(await screen.findByText("Second quote")).toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(captured.messageListProps?.selectedMessageUuids?.size).toBe(0);
+  });
+
   it("retains a failed encrypted edit for retry and restores the draft on cancel", async () => {
     const { message, edit } = seedEncryptedReplyComposer("ready", true);
     edit.mockRejectedValueOnce(new Error("Save failed"));

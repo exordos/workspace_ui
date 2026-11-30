@@ -38,6 +38,7 @@ import {
   removeWorkspaceComposerImageAlias,
   resolveTomorrowMorningTimestamp,
   serializeWorkspaceComposerImageAliases,
+  serializeWorkspaceComposerMentions,
   stripWorkspaceComposerImageAliases,
 } from "./message-composer-body.lib";
 import {
@@ -107,6 +108,7 @@ import {
 import { FormattingToolbar } from "./message-composer-toolbar.ui";
 import { useMessageComposerUpload } from "./message-composer-upload.hook";
 import { MessageComposerWriteBody } from "./message-composer-write-body.ui";
+import { buildWorkspaceReplyMarkdown } from "./reply/workspace-reply.lib";
 import type { WorkspaceComposerMention } from "./message-composer-body.lib";
 import type { ComposerSendNewlineMode } from "./message-composer-input-commands.lib";
 import type { ComposerSuggestion } from "./message-composer-mention-dropdown.types";
@@ -507,6 +509,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
   onClearReply,
   leadingContent,
   outgoingBodyOverride,
+  workspaceReplyTabs,
   allowEmptyActiveValueSend = false,
   focusKey,
   navigationFocusKey,
@@ -517,6 +520,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
   onEditLastMessage,
   editSession,
   capabilities,
+  encrypted = false,
   secretFragments,
   resolveMention,
   onLoadWorkspaceFilePreview,
@@ -864,8 +868,15 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
     latestFilesRef.current = files;
   }, [files]);
   const outgoingBody = useMemo(() => {
-    if ((!isEditing || preservesWorkspaceReplyContext) && outgoingBodyOverride != null) {
-      return serializeWorkspaceComposerImageAliases(outgoingBodyOverride, imageAliases);
+    if (!isEditing || preservesWorkspaceReplyContext) {
+      const replyBody =
+        workspaceReplyTabs == null
+          ? outgoingBodyOverride
+          : buildWorkspaceReplyMarkdown(workspaceReplyTabs, {
+              serializeAnswer: (answer) =>
+                serializeWorkspaceComposerMentions(answer, workspaceComposerMentions),
+            });
+      if (replyBody != null) return serializeWorkspaceComposerImageAliases(replyBody, imageAliases);
     }
     return buildOutgoingMessageBody(
       value,
@@ -880,12 +891,12 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
     preservesWorkspaceReplyContext,
     value,
     workspaceComposerMentions,
+    workspaceReplyTabs,
     imageAliases,
   ]);
+  const externalReplyBody = workspaceReplyTabs == null ? outgoingBodyOverride : outgoingBody;
   const canSendWithEmptyActiveValue =
-    allowEmptyActiveValueSend &&
-    outgoingBodyOverride != null &&
-    outgoingBodyOverride.trim().length > 0;
+    allowEmptyActiveValueSend && externalReplyBody != null && externalReplyBody.trim().length > 0;
   const previewOutgoingBody = useMemo(() => {
     if (!controlledAttachmentsEnabled) return outgoingBody;
     const readyMarkdown = (attachments ?? []).flatMap((attachment) =>
@@ -1054,8 +1065,8 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
     (user: MentionSuggestion) => {
       const mention = workspaceComposerMentionsByUserUuid.get(user.userUuid);
       if (mention == null) return;
-      // Picking someone here is the only signal that they matter to this author.
-      recordMentionPick(user.userUuid);
+      // Keep encrypted picks out of the durable suggestion history.
+      if (!encrypted) recordMentionPick(user.userUuid);
       const insertion = insertWorkspaceMention(
         value,
         mentionStartPos,
@@ -1071,6 +1082,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
       });
     },
     [
+      encrypted,
       mentionStartPos,
       resetMentionState,
       resetWorkspaceReferenceState,
@@ -1219,9 +1231,12 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
         onSubmitEdit == null
       )
         return;
+      const editableBody = encrypted
+        ? serializeWorkspaceComposerMentions(value, workspaceComposerMentions)
+        : value;
       const content = preservesWorkspaceReplyContext
         ? outgoingBody
-        : serializeWorkspaceComposerImageAliases(value, imageAliases);
+        : serializeWorkspaceComposerImageAliases(editableBody, imageAliases);
       if (content.trim().length === 0 && (attachments?.length ?? 0) === 0) return;
       editSubmitInFlightRef.current = true;
       setSendInFlight(true);
@@ -2279,7 +2294,10 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
               sendInFlight ||
               attachmentsBlockSend ||
               containsDraftSticker ||
-              (isEditing && value.trim().length === 0 && (attachments?.length ?? 0) === 0)
+              (isEditing &&
+                value.trim().length === 0 &&
+                !(preservesWorkspaceReplyContext && canSendWithEmptyActiveValue) &&
+                (attachments?.length ?? 0) === 0)
             }
             className="flex h-10 w-10 flex-shrink-0 items-center justify-center self-end rounded-xl bg-composer-send text-on-accent transition-opacity hover:opacity-90 disabled:opacity-50"
             aria-label={isEditing ? t("common.save") : t("chat.sendPlaceholder")}

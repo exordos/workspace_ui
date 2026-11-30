@@ -33,7 +33,6 @@ describe("workspace forward message lib contract", () => {
 
     expect(mod.normalizeSelectedForwardText).toEqual(expect.any(Function));
     expect(mod.uniqueForwardMessageUuids).toEqual(expect.any(Function));
-    expect(mod.resolveWorkspaceForwardMessages).toEqual(expect.any(Function));
     expect(mod.buildWorkspaceForwardMarkdown).toEqual(expect.any(Function));
     expect(mod.buildWorkspaceForwardStreamOptions).toEqual(expect.any(Function));
     expect(mod.buildWorkspaceForwardTopicOptions).toEqual(expect.any(Function));
@@ -154,7 +153,6 @@ describe("workspace forward message lib contract", () => {
       messages: [createForwardMessage()],
       resolveAuthorLabel: vi.fn(() => "Alice [Admin]"),
       resolveSourceLabel: vi.fn(() => SOURCE_LABEL),
-      wroteLabel: "said",
     });
 
     const match = /^\[Alice \\\[Admin\\\]\]\((.+)\)$/.exec(markdown ?? "");

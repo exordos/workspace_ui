@@ -1726,7 +1726,6 @@
   "e2ee": {
     "keyUpdatedNotice": "The security key has changed. Request the key from the channel owner to read new messages",
     "requestUpdatedKey": "Request key",
-    "mentionsUnsupported": "Mentions are not available in encrypted chats yet.",
     "cryptoOperationFailed": "Could not complete the encrypted chat operation. Please try again.",
     "requestKeyFailed": "Could not send the key request. Please try again.",
     "grantKeyFailed": "Could not send the key to the participant. Please try again.",
