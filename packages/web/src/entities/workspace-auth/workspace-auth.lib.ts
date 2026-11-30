@@ -1,8 +1,11 @@
-import { useWorkspaceComposerDraftStore } from "~/entities/composer-draft/composer-draft.model";
-import { workspaceRuntimeOwnerKey } from "~/entities/workspace-runtime/workspace-runtime.lib";
-import type { WorkspaceRuntimeOwner } from "~/entities/workspace-runtime/workspace-runtime.types";
+import {
+  isWorkspaceRuntimeRequestContextCurrent,
+  workspaceRuntimeOwnerKey,
+} from "~/platform/sessions/workspace-runtime.lib";
+import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
 import { getServerSettings } from "~/shared/api/messenger-client";
 import type { WorkspaceMessengerServerSettingsDto } from "~/shared/api/messenger.types";
+import type { WorkspaceClientOptions } from "~/shared/api/workspace-client";
 import {
   DEFAULT_IAM_TOKEN_URL,
   decodeWorkspaceIamClaims,
@@ -20,12 +23,11 @@ import { env } from "~/shared/lib/env";
 import { guard } from "~/shared/lib/guards";
 import { createLogger } from "~/shared/lib/logger";
 import { buildOrgRouteIdFromOrigin } from "~/shared/lib/org-route";
-import { deleteWorkspaceExternalAccountOwnerCache } from "~/shared/lib/workspace-external-account-cache-db";
-import { deleteWorkspaceMessengerOwnerCache } from "~/shared/lib/workspace-messenger-cache-db";
 import { workspaceOrgOriginFromLoginServerUrlInput } from "~/shared/lib/workspace-org-origin.lib";
-import { deleteWorkspaceUserOwnerCache } from "~/shared/lib/workspace-user-cache-db";
-import { useWorkspaceAuthStore } from "./workspace-auth.model";
+import { buildWorkspaceSessionRequestOptions } from "./workspace-auth-request-options.lib";
+import { useWorkspaceAuthStore, workspaceAuthSessionIncarnation } from "./workspace-auth.model";
 import { recordSuccessfulWorkspaceOrganization } from "./workspace-organization-history.lib";
+import type { WorkspaceRequestOptionsOverrides } from "./workspace-auth-request-options.lib";
 import type {
   WorkspaceAuthProfile,
   WorkspaceAuthSession,
@@ -36,11 +38,12 @@ const TOKEN_REFRESH_SKEW_MS = 60_000;
 const TERMINAL_REFRESH_FAILURE_WINDOW_MS = 60_000;
 const TERMINAL_REFRESH_FAILURE_THRESHOLD = 3;
 const authLogger = createLogger("auth:workspace");
-const pendingWorkspaceSessionRefreshes = new Map<
-  string,
-  { session: WorkspaceAuthSession; promise: Promise<WorkspaceAuthSession> }
->();
-const pendingWorkspaceSessionRemovals = new Map<string, Promise<void>>();
+interface PendingWorkspaceSessionRefresh {
+  session: WorkspaceAuthSession;
+  controller: AbortController;
+  promise: Promise<WorkspaceAuthSession>;
+}
+const pendingWorkspaceSessionRefreshes = new Map<string, PendingWorkspaceSessionRefresh>();
 const pendingWorkspaceReauthorizations = new Map<string, object>();
 const terminalRefreshFailureAttemptsByAccountId = new Map<
   string,
@@ -49,6 +52,20 @@ const terminalRefreshFailureAttemptsByAccountId = new Map<
 let instanceIdFallbackCounter = 0;
 
 type WorkspaceSessionRemovalReason = "explicit-logout" | "owner-mismatch";
+
+// App supplies cleanup for resources owned outside auth and receives the removal's write guard.
+type WorkspaceSessionCleanup = (ownerKey: string, isWriteCurrent: () => boolean) => Promise<void>;
+
+let applicationSessionCleanup: { cleanup: WorkspaceSessionCleanup } | undefined;
+
+// Install the application cleanup, with a disposer that only removes its own registration.
+export function registerWorkspaceSessionCleanup(cleanup: WorkspaceSessionCleanup): () => void {
+  const registration = { cleanup };
+  applicationSessionCleanup = registration;
+  return () => {
+    if (applicationSessionCleanup === registration) applicationSessionCleanup = undefined;
+  };
+}
 
 interface WorkspaceRefreshRecoveryDecision {
   requireReauthorization: boolean;
@@ -346,6 +363,7 @@ function assertWorkspaceLoginCurrent(
   const state = useWorkspaceAuthStore.getState();
   const currentSession = state.getCurrentSession();
   if (
+    state.runtimeSuspended ||
     signal?.aborted === true ||
     state.sessionSelectionGeneration !== initialSelectionGeneration ||
     currentSession?.accountId !== initialSession?.accountId ||
@@ -397,110 +415,96 @@ function findWorkspaceReauthAccount(accountId: string): WorkspaceReauthRequiredA
     .reauthRequiredAccounts.find((account) => account.accountId === accountId);
 }
 
-function hasSameWorkspaceCredentials(
-  session: WorkspaceAuthSession,
-  current: WorkspaceAuthSession | undefined,
-): boolean {
+// A credential request cannot write on behalf of a later login, even with the same owner key.
+function isWorkspaceCredentialCurrent(session: WorkspaceAuthSession): boolean {
+  const current = useWorkspaceAuthStore.getState().getRuntimeContextForOwner(session);
   return (
-    current?.instanceId === session.instanceId &&
-    session.credentialsRevision === current.credentialsRevision &&
-    session.accessToken === current.accessToken &&
-    session.refreshToken === current.refreshToken
+    current != null &&
+    workspaceAuthSessionIncarnation(current) === workspaceAuthSessionIncarnation(session) &&
+    isWorkspaceRuntimeRequestContextCurrent(session, () => current)
   );
 }
 
-function isWorkspaceRefreshCurrent(session: WorkspaceAuthSession): boolean {
-  return (
-    !pendingWorkspaceSessionRemovals.has(session.accountId) &&
-    hasSameWorkspaceCredentials(session, findWorkspaceSession(session.accountId))
-  );
-}
-
-async function cleanupWorkspaceMessengerOwnerCache(session: WorkspaceRuntimeOwner): Promise<void> {
-  const ownerKey = workspaceRuntimeOwnerKey(session);
-  try {
-    await useWorkspaceComposerDraftStore.getState().disposeOwner(ownerKey);
-  } catch (error) {
-    authLogger.warn("Workspace composer draft disposal failed during session removal", {
-      accountId: session.accountId,
-      errorName: error instanceof Error ? error.name : typeof error,
-    });
+useWorkspaceAuthStore.subscribe((state, previous) => {
+  for (const refresh of pendingWorkspaceSessionRefreshes.values()) {
+    if (!isWorkspaceCredentialCurrent(refresh.session)) refresh.controller.abort();
   }
-  try {
-    await deleteWorkspaceMessengerOwnerCache(ownerKey);
-  } catch (error) {
-    authLogger.warn("Workspace messenger cache cleanup failed during session removal", {
-      accountId: session.accountId,
-      errorName: error instanceof Error ? error.name : typeof error,
-    });
+  if (state.sessions === previous.sessions) return;
+  for (const old of previous.sessions) {
+    const current = state.getRuntimeContextForOwner(old);
+    if (
+      current == null ||
+      workspaceAuthSessionIncarnation(current) !== workspaceAuthSessionIncarnation(old)
+    )
+      resetTerminalRefreshFailureAttempts(old.accountId);
   }
-}
+});
 
-async function cleanupWorkspaceUserOwnerCache(session: WorkspaceRuntimeOwner): Promise<void> {
-  const ownerKey = workspaceRuntimeOwnerKey(session);
-  try {
-    await deleteWorkspaceUserOwnerCache(ownerKey);
-  } catch (error) {
-    authLogger.warn("Workspace user cache cleanup failed during session removal", {
-      accountId: session.accountId,
-      errorName: error instanceof Error ? error.name : typeof error,
-    });
-  }
-}
-
-async function cleanupWorkspaceExternalAccountOwnerCache(
-  session: WorkspaceRuntimeOwner,
+// Application cleanup failures do not undo the synchronous session removal.
+async function cleanupWorkspaceApplicationSession(
+  ownerKey: string,
+  isWriteCurrent: () => boolean,
 ): Promise<void> {
-  const ownerKey = workspaceRuntimeOwnerKey(session);
+  if (!isWriteCurrent()) return;
   try {
-    await deleteWorkspaceExternalAccountOwnerCache(ownerKey);
+    await applicationSessionCleanup?.cleanup(ownerKey, isWriteCurrent);
   } catch (error) {
-    authLogger.warn("Workspace external account cache cleanup failed during session removal", {
-      accountId: session.accountId,
+    authLogger.warn("Application cleanup failed during Workspace session removal", {
       errorName: error instanceof Error ? error.name : typeof error,
     });
   }
 }
 
-async function cleanupWorkspaceOwnerCaches(session: WorkspaceRuntimeOwner): Promise<void> {
-  await Promise.all([
-    cleanupWorkspaceMessengerOwnerCache(session),
-    cleanupWorkspaceUserOwnerCache(session),
-    cleanupWorkspaceExternalAccountOwnerCache(session),
-  ]);
+// Keep a removal's writes fenced even if the replacing login ends before the cleanup settles.
+async function revokeAndCleanupWorkspaceSession(
+  account: WorkspaceReauthRequiredAccount,
+  session?: WorkspaceAuthSession,
+): Promise<void> {
+  const ownerKey = workspaceRuntimeOwnerKey(account);
+  const incarnation = session == null ? undefined : workspaceAuthSessionIncarnation(session);
+  const hasOwnerKey = (candidate: WorkspaceAuthSession) =>
+    workspaceRuntimeOwnerKey(candidate) === ownerKey;
+  let ownerReentered = false;
+  const unsubscribe = useWorkspaceAuthStore.subscribe((state, previous) => {
+    if (state.sessions === previous.sessions) return;
+    ownerReentered ||= state.sessions.some(
+      (candidate) =>
+        hasOwnerKey(candidate) && workspaceAuthSessionIncarnation(candidate) !== incarnation,
+    );
+  });
+  const isWriteCurrent = () =>
+    !ownerReentered && !useWorkspaceAuthStore.getState().sessions.some(hasOwnerKey);
+  try {
+    useWorkspaceAuthStore.getState().removeSession(account.accountId);
+    await cleanupWorkspaceApplicationSession(ownerKey, isWriteCurrent);
+  } finally {
+    unsubscribe();
+  }
 }
 
-function removeWorkspaceSessionAfterCacheCleanup(
+async function endWorkspaceSession(
   accountId: string,
-  reason: WorkspaceSessionRemovalReason,
+  session = findWorkspaceSession(accountId),
+  reason: WorkspaceSessionRemovalReason = "explicit-logout",
 ): Promise<void> {
-  const pending = pendingWorkspaceSessionRemovals.get(accountId);
-  if (pending != null) return pending;
-
-  const session = findWorkspaceSession(accountId);
-  const reauthAccount = findWorkspaceReauthAccount(accountId);
-  const owner = session ?? reauthAccount;
-  if (owner == null) return Promise.resolve();
-
+  if (session != null && !isWorkspaceCredentialCurrent(session)) return;
+  const account = session ?? findWorkspaceReauthAccount(accountId);
+  if (account == null) return;
+  authLogger.warn("Workspace session removal requested", {
+    accountId,
+    reason,
+    sessionPresent: session != null,
+    organizationId: account.organizationId,
+    projectId: account.projectId,
+    userUuid: account.userUuid,
+  });
   resetTerminalRefreshFailureAttempts(accountId);
-  const removal = cleanupWorkspaceOwnerCaches(owner)
-    .then(() => {
-      const isRemovalCurrent =
-        session != null
-          ? hasSameWorkspaceCredentials(session, findWorkspaceSession(accountId))
-          : reauthAccount === findWorkspaceReauthAccount(accountId);
-      if (!isRemovalCurrent) return;
-
-      useWorkspaceAuthStore.getState().removeSession(accountId);
-      authLogger.info("Workspace session removed", { accountId, reason });
-    })
-    .finally(() => {
-      if (pendingWorkspaceSessionRemovals.get(accountId) === removal) {
-        pendingWorkspaceSessionRemovals.delete(accountId);
-      }
-    });
-  pendingWorkspaceSessionRemovals.set(accountId, removal);
-  return removal;
+  await revokeAndCleanupWorkspaceSession(account, session);
+  authLogger.warn("Workspace session removed", {
+    accountId,
+    reason,
+    sessionPresentBeforeRemoval: session != null,
+  });
 }
 
 async function loadWorkspaceProfileOrFallback(params: {
@@ -638,8 +642,9 @@ async function refreshWorkspaceAuthSessionOnce(
     { refreshToken: session.refreshToken },
     { tokenUrl: iamTokenUrlForOrganizationOrigin(session.organizationOrigin), signal },
   );
-  if (!isWorkspaceRefreshCurrent(session)) throw abortSignalError();
-
+  if (signal?.aborted === true || !isWorkspaceCredentialCurrent(session)) {
+    throw abortSignalError();
+  }
   const claims = decodeWorkspaceIamClaims(token.accessToken);
   const ownerMismatchClaim = resolveWorkspaceRefreshOwnerMismatch(session, claims);
   if (ownerMismatchClaim != null) {
@@ -676,21 +681,22 @@ async function refreshWorkspaceAuthSessionOnce(
     expiresAtMs: expiresAtMsFromToken(token.expiresIn, claims?.expiresAtSeconds),
   });
 
-  const refreshedSession = findWorkspaceSession(session.accountId);
-  if (refreshedSession == null) {
-    throw new WorkspaceAuthFlowError(
-      "refresh-unavailable",
-      "Workspace session disappeared during refresh",
-    );
-  }
+  const refreshedSession = useWorkspaceAuthStore.getState().getRuntimeContextForOwner(session);
+  if (
+    refreshedSession == null ||
+    workspaceAuthSessionIncarnation(refreshedSession) !== workspaceAuthSessionIncarnation(session)
+  )
+    throw abortSignalError();
   return refreshedSession;
 }
 
 async function refreshWorkspaceAuthSessionForAccount(
   session: WorkspaceAuthSession,
+  signal: AbortSignal,
 ): Promise<WorkspaceAuthSession> {
   try {
-    const refreshedSession = await refreshWorkspaceAuthSessionOnce(session, undefined);
+    const refreshedSession = await refreshWorkspaceAuthSessionOnce(session, signal);
+    if (!isWorkspaceCredentialCurrent(refreshedSession)) throw abortSignalError();
     resetTerminalRefreshFailureAttempts(session.accountId);
     authLogger.info("Workspace auth refresh succeeded", {
       accountId: session.accountId,
@@ -702,8 +708,7 @@ async function refreshWorkspaceAuthSessionForAccount(
     });
     return refreshedSession;
   } catch (error) {
-    if (!isWorkspaceRefreshCurrent(session)) throw abortSignalError();
-
+    if (signal.aborted || !isWorkspaceCredentialCurrent(session)) throw abortSignalError();
     const failure = classifyWorkspaceAuthRefreshError(error);
     const recovery = recoveryDecisionAfterRefreshFailure(session.accountId, failure);
     authLogger.warn("Workspace auth refresh failed", {
@@ -722,7 +727,7 @@ async function refreshWorkspaceAuthSessionForAccount(
       terminalAttemptWindowMs: recovery.terminalAttemptWindowMs,
     });
     if (failure.reason === "owner-mismatch") {
-      await removeWorkspaceSessionAfterCacheCleanup(session.accountId, "owner-mismatch");
+      await endWorkspaceSession(session.accountId, session, "owner-mismatch");
     } else if (recovery.requireReauthorization) {
       useWorkspaceAuthStore.getState().requireReauthorization(session.accountId);
     }
@@ -740,28 +745,49 @@ export function ensureFreshWorkspaceSession(
       new WorkspaceAuthFlowError("refresh-unavailable", "Workspace session is missing"),
     );
   }
-  if (options.signal?.aborted === true || pendingWorkspaceSessionRemovals.has(accountId)) {
+  if (!isWorkspaceCredentialCurrent(session) || options.signal?.aborted === true) {
     return Promise.reject(abortSignalError());
   }
   if (options.force !== true && !shouldRefreshWorkspaceSession(session)) {
     return Promise.resolve(session);
   }
 
-  const pending = pendingWorkspaceSessionRefreshes.get(accountId);
-  if (pending != null && hasSameWorkspaceCredentials(session, pending.session)) {
+  const refreshKey = `${workspaceRuntimeOwnerKey(session)}:${session.runtimeGeneration}`;
+  const pending = pendingWorkspaceSessionRefreshes.get(refreshKey);
+  if (pending != null && !pending.controller.signal.aborted) {
     return raceWithAbortSignal(pending.promise, options.signal);
   }
 
-  const refreshPromise = refreshWorkspaceAuthSessionForAccount(session);
-  pendingWorkspaceSessionRefreshes.set(accountId, { session, promise: refreshPromise });
+  const controller = new AbortController();
+  const refreshPromise = refreshWorkspaceAuthSessionForAccount(session, controller.signal);
+  pendingWorkspaceSessionRefreshes.set(refreshKey, {
+    session,
+    controller,
+    promise: refreshPromise,
+  });
   void refreshPromise
     .finally(() => {
-      if (pendingWorkspaceSessionRefreshes.get(accountId)?.promise === refreshPromise) {
-        pendingWorkspaceSessionRefreshes.delete(accountId);
+      if (pendingWorkspaceSessionRefreshes.get(refreshKey)?.promise === refreshPromise) {
+        pendingWorkspaceSessionRefreshes.delete(refreshKey);
       }
     })
     .catch(() => undefined);
   return raceWithAbortSignal(refreshPromise, options.signal);
+}
+
+// Build options for the common Workspace API with the captured runtime's auth session.
+export function buildWorkspaceRequestOptions(
+  runtimeContext: WorkspaceRuntimeContext,
+  overrides?: WorkspaceRequestOptionsOverrides,
+  signal?: AbortSignal,
+): WorkspaceClientOptions {
+  return buildWorkspaceSessionRequestOptions({
+    runtimeContext,
+    refreshSession: ensureFreshWorkspaceSession,
+    apiPath: "/api/workspace/v1",
+    overrides,
+    signal,
+  });
 }
 
 async function requestWorkspaceLoginCredentials({
@@ -931,7 +957,7 @@ export async function reauthorizeWorkspaceAccount({
   signal,
 }: ReauthorizeWorkspaceAccountParams): Promise<WorkspaceAuthSession> {
   const account = findWorkspaceReauthAccount(accountId);
-  if (account == null || signal?.aborted || pendingWorkspaceSessionRemovals.has(accountId)) {
+  if (account == null || signal?.aborted || useWorkspaceAuthStore.getState().runtimeSuspended) {
     throw new DOMException("Workspace reauthorization is no longer current", "AbortError");
   }
 
@@ -941,7 +967,7 @@ export async function reauthorizeWorkspaceAccount({
     if (
       signal?.aborted ||
       pendingWorkspaceReauthorizations.get(accountId) !== attempt ||
-      pendingWorkspaceSessionRemovals.has(accountId) ||
+      useWorkspaceAuthStore.getState().runtimeSuspended ||
       findWorkspaceReauthAccount(accountId) !== account
     ) {
       throw new DOMException("Workspace reauthorization is no longer current", "AbortError");
@@ -1019,9 +1045,6 @@ function storeWorkspaceLogin(
   serverSettings: WorkspaceMessengerServerSettingsDto,
 ): LoginWorkspaceWithPasswordResult {
   const { accountId } = session;
-  if (pendingWorkspaceSessionRemovals.has(accountId)) {
-    throw new DOMException("Workspace login is no longer current", "AbortError");
-  }
   const store = useWorkspaceAuthStore.getState();
   const instanceId =
     findWorkspaceSession(accountId)?.instanceId ??
@@ -1117,5 +1140,5 @@ export async function loginWorkspaceWithPassword({
 }
 
 export async function removeWorkspaceSession(accountId: string): Promise<void> {
-  await removeWorkspaceSessionAfterCacheCleanup(accountId, "explicit-logout");
+  await endWorkspaceSession(accountId);
 }

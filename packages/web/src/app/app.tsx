@@ -47,6 +47,7 @@ import { AuthenticatedAppRoutes, LoginAppRoutes, WebViewAppRoutes } from "./app-
 import { AppShortcutsHelpModal } from "./app-shortcuts-help-modal.ui";
 import { buildShortcutHelpSections } from "./app-shortcuts-help.lib";
 import { resolveGlobalNavigationRoute } from "./app-shortcuts.lib";
+import { useWorkspaceSessionRuntime } from "./workspace-session/workspace-session.hook";
 
 configureWorkspaceI18nStorageScope();
 
@@ -71,6 +72,9 @@ const AppContent: React.FC = () => {
   );
   const canNavigateSections = hasSessions && !currentAccountNeedsReauth;
   const currentOrgRouteId = currentAccount?.organizationId ?? null;
+  const currentSession = sessions.find((session) => session.accountId === currentAccountId) ?? null;
+  const webView = isWebView();
+  const retryWorkspaceBootstrap = useWorkspaceSessionRuntime(sessions, currentSession, !webView);
   const defaultMessengerRoute = useMemo(
     () =>
       currentAccount != null
@@ -246,7 +250,7 @@ const AppContent: React.FC = () => {
     { edgeOnly: true, edgeWidth: 24, threshold: 60 },
   );
 
-  if (isWebView()) {
+  if (webView) {
     return <WebViewAppRoutes />;
   }
 
@@ -294,6 +298,7 @@ const AppContent: React.FC = () => {
           <AuthenticatedAppRoutes
             defaultMessengerRoute={defaultMessengerRoute}
             currentAccountNeedsReauth={currentAccountNeedsReauth}
+            retryWorkspaceBootstrap={retryWorkspaceBootstrap}
           />
         </Suspense>
       </ErrorBoundary>

@@ -4,8 +4,8 @@ import {
   useWorkspaceAuthStore,
   type WorkspaceAuthSession,
 } from "~/entities/workspace-auth/workspace-auth.model";
-import { workspaceRuntimeOwnerKey } from "~/entities/workspace-runtime/workspace-runtime.lib";
 import { useSettingsStore } from "~/features/settings/settings.model";
+import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import { useLayoutAuthGuard } from "./layout-auth-guard.hook";
 
 const onPowerResume = vi.hoisted(() => vi.fn((_handler: () => void) => () => {}));

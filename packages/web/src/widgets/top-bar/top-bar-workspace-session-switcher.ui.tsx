@@ -1,15 +1,15 @@
 import React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useMessengerBackgroundProjectionStore } from "~/entities/messenger/messenger-background-projection.model";
+import { useMessengerBackgroundProjectionStore } from "~/applications/messenger/runtime/sync/messenger-background-projection.model";
 import { removeWorkspaceSession } from "~/entities/workspace-auth/workspace-auth.lib";
 import {
   useWorkspaceAuthStore,
   type WorkspaceReauthRequiredAccount,
 } from "~/entities/workspace-auth/workspace-auth.model";
 import { resolveWorkspacePostLogoutRoute } from "~/entities/workspace-auth/workspace-post-logout-route.lib";
-import { workspaceRuntimeOwnerKey } from "~/entities/workspace-runtime/workspace-runtime.lib";
 import { WorkspaceLoginForm } from "~/features/workspace-login/workspace-login-form.ui";
 import { t } from "~/i18n/i18n";
+import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import { UNREAD_COUNT_DISPLAY_LIMIT } from "~/shared/lib/count-format.lib";
 import { resolveMessengerNavigationPath } from "~/shared/lib/last-messenger-route.lib";
 import { withOrgRoutePrefix } from "~/shared/lib/org-route";
@@ -17,6 +17,7 @@ import {
   getOrganizationFallbackLogoUrl,
   getOrganizationLogoSrc,
 } from "~/shared/lib/organization-branding";
+import { reportUnexpectedError } from "~/shared/lib/unexpected-error.lib";
 import { AppDialog, DialogCancelButton } from "~/shared/ui/app-dialog";
 import { AppTooltip } from "~/shared/ui/app-tooltip";
 import { Badge } from "~/shared/ui/badge";
@@ -243,20 +244,20 @@ export const InstanceSwitcher: React.FC = () => {
 
   const handleLogout = (accountId: string, title: string) => {
     if (!window.confirm(t("auth.logoutFromOrgConfirm", { server: title }))) return;
-    const removedCurrentSession = accountId === currentWorkspaceAccountId;
-    void removeWorkspaceSession(accountId).then(() => {
-      if (!removedCurrentSession) return;
-      const state = useWorkspaceAuthStore.getState();
-      const nextAccount =
-        state.getCurrentSession() ??
-        state.reauthRequiredAccounts.find(
-          (account) => account.accountId === state.currentAccountId,
-        );
-      const nextRoute = resolveWorkspacePostLogoutRoute(nextAccount);
-      if (nextRoute !== currentPath) {
-        void navigate(nextRoute, { replace: true });
-      }
+    const wasSelected = useWorkspaceAuthStore.getState().currentAccountId === accountId;
+    void removeWorkspaceSession(accountId).catch((error: unknown) => {
+      reportUnexpectedError("workspace-auth:logout", error);
     });
+    const state = useWorkspaceAuthStore.getState();
+    if (!wasSelected || state.currentAccountId === accountId) return;
+
+    const nextAccount =
+      state.getCurrentSession() ??
+      state.reauthRequiredAccounts.find((account) => account.accountId === state.currentAccountId);
+    const nextRoute = resolveWorkspacePostLogoutRoute(nextAccount);
+    if (nextRoute !== currentPath) {
+      void navigate(nextRoute, { replace: true });
+    }
   };
 
   const menuItems: DropdownMenuItem[] = [
