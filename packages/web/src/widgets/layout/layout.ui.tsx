@@ -9,7 +9,10 @@ import type {
   StreamWithLast,
 } from "~/applications/messenger/features/sidebar/sidebar.types";
 import { WorkspaceForwardMessageDialog } from "~/applications/messenger/features/timeline/forward/workspace-forward-message.ui";
-import { useChatsCatalog } from "~/applications/messenger/model/chats/chats";
+import {
+  selectHasUnreadPersonalDm,
+  useChatsCatalog,
+} from "~/applications/messenger/model/chats/chats";
 import { useActivityStore } from "~/entities/activity/activity.model";
 import {
   selectCurrentWorkspaceRuntimeContext,
@@ -95,7 +98,7 @@ export const Layout: React.FC<{
   const usersMapForRightDrawer = EMPTY_USERS_MAP_FOR_RIGHT_DRAWER;
   const mutedStreamIds = EMPTY_LEGACY_MUTED_STREAM_IDS;
   const unreadCountForCurrentInstance = workspaceActivityCounts.inboxCount ?? 0;
-  const dmUnreadCountForCurrentInstance = 0;
+  const hasUnreadPersonalDm = useChatsCatalog(selectHasUnreadPersonalDm);
   const unreadMentionsOwnerKey = useActivityStore((state) => state.unreadMentionsOwnerKey);
   const unreadMentionsCount = useActivityStore((state) => state.unreadMentionsCount);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -170,7 +173,7 @@ export const Layout: React.FC<{
   });
 
   useLayoutAppIconBadge({
-    personalDmUnread: dmUnreadCountForCurrentInstance,
+    personalDmUnread: hasUnreadPersonalDm ? 1 : 0,
     mentionsUnread: mentionsUnreadCount,
   });
 
