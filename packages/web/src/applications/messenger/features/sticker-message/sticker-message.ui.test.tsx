@@ -130,7 +130,6 @@ describe("StickerMessage", () => {
     const preview = {
       ownerKey: stickerRuntimeKey(),
       revision: store.revision,
-      accessVersion: 0,
       blob: new Blob(["image"]),
     };
     act(() => store.rememberPreview(STICKER, preview));
@@ -147,7 +146,6 @@ describe("StickerMessage", () => {
     const firstPreview = {
       ownerKey,
       revision: store.revision,
-      accessVersion: 0,
       blob: new Blob(["first"], { type: "image/gif" }),
     };
     store.rememberPreview(STICKER, firstPreview);
@@ -186,7 +184,6 @@ describe("StickerMessage", () => {
     const preview = {
       ownerKey,
       revision: store.revision,
-      accessVersion: 0,
       blob: new Blob(["image"], { type: "image/gif" }),
       dataUrl: "data:image/gif;base64,aW1hZ2U=",
     };

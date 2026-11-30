@@ -24,5 +24,4 @@ export interface StickerPreview {
   dataUrl?: string;
   ownerKey: string | null;
   revision: number;
-  accessVersion: number;
 }

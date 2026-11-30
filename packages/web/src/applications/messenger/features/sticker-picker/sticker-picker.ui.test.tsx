@@ -48,7 +48,7 @@ function catalogCalls() {
 }
 
 describe("Workspace sticker picker HTTP integration", () => {
-  it("shows the cached first page and image immediately and rechecks both on remount", async () => {
+  it.each([403, 404])("reuses cached previews until HTTP %s", async (status) => {
     const picker = renderWithProviders(<StickerPicker onSelect={vi.fn()} />);
     fireEvent.load(await screen.findByRole("img", { name: "Happy celebration" }));
     picker.unmount();
@@ -74,7 +74,7 @@ describe("Workspace sticker picker HTTP integration", () => {
     expect(screen.getByRole("img", { name: "Happy celebration" })).toBeVisible();
     expect(reopened.container.querySelector('p[role="status"]')).toBeNull();
 
-    await act(() => Promise.resolve(finishDownload?.(new Response(null, { status: 404 }))));
+    await act(() => Promise.resolve(finishDownload?.(new Response(null, { status }))));
     expect(screen.getByRole("img", { name: "Sticker unavailable" })).toBeVisible();
     expect(useStickerStore.getState().cachedStickers.has(STICKER_ID)).toBe(false);
 
@@ -89,7 +89,7 @@ describe("Workspace sticker picker HTTP integration", () => {
     expect(screen.queryByRole("button", { name: "Happy celebration" })).toBeNull();
   });
 
-  it("hides an already loaded history image after the picker gets a media 404", async () => {
+  it("evicts shared media on picker 404 and rechecks the history image on remount", async () => {
     const sticker = stickerFromDto(stickerDto());
     const messageElement = <StickerMessage reference={sticker.reference} />;
     const message = renderWithProviders(messageElement);
@@ -118,9 +118,8 @@ describe("Workspace sticker picker HTTP integration", () => {
     expect(
       await within(reopened.container).findByRole("img", { name: "Sticker unavailable" }),
     ).toBeVisible();
-    expect(
-      await within(message.container).findByRole("img", { name: "Sticker unavailable" }),
-    ).toBeVisible();
+    expect(useStickerStore.getState().cachedStickers.has(sticker.id)).toBe(false);
+    expect(within(message.container).getByRole("img", { name: sticker.alt })).toBeVisible();
 
     message.unmount();
     const remounted = renderWithProviders(messageElement);

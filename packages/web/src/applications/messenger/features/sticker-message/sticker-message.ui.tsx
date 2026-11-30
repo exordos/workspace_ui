@@ -3,7 +3,6 @@ import { StickerMedia } from "~/applications/messenger/features/sticker-media/st
 import { stickerCatalogRepository } from "~/applications/messenger/model/stickers/sticker-catalog.api";
 import { stickerRuntimeKey } from "~/applications/messenger/model/stickers/sticker-workspace.repository";
 import {
-  getStickerAccessVersion,
   isStickerUnavailableError,
   useStickerStore,
 } from "~/applications/messenger/model/stickers/sticker.model";
@@ -74,15 +73,12 @@ export function StickerMessage({
   const owner = useWorkspaceAuthStore(() => stickerRuntimeKey());
   const revision = useStickerStore((state) => state.revision);
   const { stickerId } = reference;
-  const accessVersion = useStickerStore((state) => getStickerAccessVersion(state, stickerId));
   const key = `${owner}:${revision}:${stickerId}`;
   const [firstRender] = useState(() => ({
     key,
     sticker: useStickerStore.getState().cachedStickers.get(stickerId)?.sticker,
-    accessVersion,
   }));
   const initial = firstRender.key === key ? firstRender : undefined;
-  const initialAccessVersion = initial?.accessVersion ?? accessVersion;
   const useCached = initial?.sticker != null;
   const cachedSticker = useStickerStore((store) =>
     useCached ? store.cachedStickers.get(stickerId)?.sticker : undefined,
@@ -93,7 +89,6 @@ export function StickerMessage({
     if (!loadEnabled) return;
 
     const controller = new AbortController();
-    const version = getStickerAccessVersion(useStickerStore.getState(), stickerId);
     void (async () => {
       let sticker: Sticker | null;
       let unavailable: boolean;
@@ -108,12 +103,7 @@ export function StickerMessage({
             : null;
       }
       const store = useStickerStore.getState();
-      if (
-        controller.signal.aborted ||
-        owner !== stickerRuntimeKey() ||
-        revision !== store.revision ||
-        version !== getStickerAccessVersion(store, stickerId)
-      )
+      if (controller.signal.aborted || owner !== stickerRuntimeKey() || revision !== store.revision)
         return;
       if (unavailable) store.markStickerUnavailable(stickerId);
       setLookup({ key, sticker });
@@ -138,20 +128,13 @@ export function StickerMessage({
       {sticker ? (
         <StickerMedia
           sticker={sticker}
-          initialAccessVersion={initialAccessVersion}
           cacheMode="reuse"
           retryEnabled
           loadingPlaceholder={<StickerPlaceholder status="loading" />}
           className="absolute inset-0 flex items-center justify-center"
         />
       ) : (
-        <StickerPlaceholder
-          status={
-            sticker === undefined && initialAccessVersion === accessVersion
-              ? "loading"
-              : "unavailable"
-          }
-        />
+        <StickerPlaceholder status={sticker === undefined ? "loading" : "unavailable"} />
       )}
     </div>
   );

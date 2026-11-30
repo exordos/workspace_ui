@@ -34,6 +34,8 @@ that these are available.
   up to 64 cards and 32 MiB of previews in memory. A chat can display cached media
   while checking the card in the background. The picker revalidates cached media,
   and confirmed missing or inaccessible stickers lose their cached entry.
+  An already displayed image can remain visible until its next check, and a
+  download already in flight can repopulate the entry before then.
   Object URLs are released when no longer needed, and failed message media can be retried.
 - Users with `workspace.sticker_catalog.manage` can import ZIP archives, edit metadata,
   and confirm deletion. Import has a 40 MiB client limit. Deletion is a hard delete;

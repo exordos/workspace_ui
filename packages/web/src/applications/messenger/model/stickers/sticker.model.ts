@@ -39,7 +39,6 @@ interface StickerState extends StickerPage {
   pendingFavorites: readonly string[];
   revision: number;
   cachedStickers: ReadonlyMap<string, CachedSticker>;
-  stickerAccessVersions: ReadonlyMap<string, number>;
   rememberPreview: (sticker: Sticker, preview: StickerPreview) => void;
   discardPreview: (sticker: StickerMediaIdentity, preview: StickerPreview) => void;
   markStickerUnavailable: (stickerId: string) => void;
@@ -66,7 +65,6 @@ const emptyView = {
   error: null,
 };
 const emptyCachedStickers: ReadonlyMap<string, CachedSticker> = new Map();
-const emptyStickerAccessVersions: ReadonlyMap<string, number> = new Map();
 const initial = {
   ...emptyView,
   ownerKey: null,
@@ -75,15 +73,7 @@ const initial = {
   pendingFavorites: [],
   revision: 0,
   cachedStickers: emptyCachedStickers,
-  stickerAccessVersions: emptyStickerAccessVersions,
 };
-
-export function getStickerAccessVersion(
-  state: Pick<StickerState, "stickerAccessVersions">,
-  stickerId: string,
-): number {
-  return state.stickerAccessVersions.get(stickerId) ?? 0;
-}
 
 export function isStickerUnavailableError(error: unknown): boolean {
   return error instanceof MessengerApiError && [401, 403, 404, 410].includes(error.status);
@@ -136,7 +126,6 @@ function stickerLoadFailure(
       ? {
           firstPages: {},
           cachedStickers: emptyCachedStickers,
-          stickerAccessVersions: emptyStickerAccessVersions,
           revision: revision + 1,
           items: [],
           hasPage: false,
@@ -219,7 +208,6 @@ export const useStickerStore = create<StickerState>((set, get) => {
         preview.ownerKey === null ||
         preview.ownerKey !== stickerRuntimeKey() ||
         preview.revision !== state.revision ||
-        preview.accessVersion !== getStickerAccessVersion(state, sticker.id) ||
         // The file behind a sticker UUID is immutable. Keep the first decoded preview.
         state.cachedStickers.get(sticker.id)?.preview ||
         retainedPreviewBytes(preview) > MAX_PREVIEW_BYTES
@@ -235,13 +223,11 @@ export const useStickerStore = create<StickerState>((set, get) => {
       set({ cachedStickers });
     },
     markStickerUnavailable(stickerId) {
-      const state = get();
-      // Keep the version independently of capacity eviction and pending downloads.
-      const stickerAccessVersions = new Map(state.stickerAccessVersions);
-      stickerAccessVersions.set(stickerId, getStickerAccessVersion(state, stickerId) + 1);
-      const cachedStickers = new Map(state.cachedStickers);
+      const current = get().cachedStickers;
+      if (!current.has(stickerId)) return;
+      const cachedStickers = new Map(current);
       cachedStickers.delete(stickerId);
-      set({ cachedStickers, stickerAccessVersions });
+      set({ cachedStickers });
     },
     rememberSelection(owner, sticker) {
       if (owner === null || owner !== stickerRuntimeKey()) return;
@@ -259,7 +245,6 @@ export const useStickerStore = create<StickerState>((set, get) => {
         revision: state.revision + 1,
         firstPages: {},
         cachedStickers: emptyCachedStickers,
-        stickerAccessVersions: emptyStickerAccessVersions,
       }));
       await load(get().query, false);
     },

@@ -1,11 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { MessengerApiError } from "~/shared/api/messenger-client";
-import {
-  getCachedStickerFirstPage,
-  getStickerAccessVersion,
-  useStickerStore,
-} from "./sticker.model";
+import { getCachedStickerFirstPage, useStickerStore } from "./sticker.model";
 import type { Sticker } from "./sticker.types";
 
 const mocks = vi.hoisted(() => ({
@@ -56,7 +52,6 @@ describe("sticker runtime ownership", () => {
     const oldPreview = {
       ownerKey: mocks.owner,
       revision: store.revision,
-      accessVersion: 0,
       blob: new Blob(["old"]),
     };
     const newerPreview = { ...oldPreview, blob: new Blob(["newer"]) };
@@ -75,12 +70,11 @@ describe("sticker runtime ownership", () => {
     expect(useStickerStore.getState().cachedStickers.has(sticker.id)).toBe(false);
   });
 
-  it("fills a selection added during download and rejects bytes from before an access refusal", () => {
+  it("evicts an unavailable sticker and allows an in-flight preview to fill the cache", () => {
     const store = useStickerStore.getState();
     const preview = {
       ownerKey: mocks.owner,
       revision: store.revision,
-      accessVersion: 0,
       blob: new Blob(["image"]),
     };
     store.rememberSelection(mocks.owner, sticker);
@@ -88,14 +82,10 @@ describe("sticker runtime ownership", () => {
     expect(useStickerStore.getState().cachedStickers.get(sticker.id)?.preview).toBe(preview);
 
     store.markStickerUnavailable(sticker.id);
-    store.rememberPreview(sticker, preview);
     expect(useStickerStore.getState().cachedStickers.has(sticker.id)).toBe(false);
 
-    const accessVersion = getStickerAccessVersion(useStickerStore.getState(), sticker.id);
-    store.rememberPreview(sticker, { ...preview, accessVersion });
-    expect(useStickerStore.getState().cachedStickers.get(sticker.id)?.preview?.accessVersion).toBe(
-      accessVersion,
-    );
+    store.rememberPreview(sticker, preview);
+    expect(useStickerStore.getState().cachedStickers.get(sticker.id)?.preview).toBe(preview);
   });
 
   it("drops cached media on runtime change and ignores writes from the old runtime", () => {
@@ -103,7 +93,6 @@ describe("sticker runtime ownership", () => {
     const oldPreview = {
       ownerKey: mocks.owner,
       revision: store.revision,
-      accessVersion: 0,
       blob: new Blob(["old"]),
     };
     store.rememberPreview(sticker, oldPreview);

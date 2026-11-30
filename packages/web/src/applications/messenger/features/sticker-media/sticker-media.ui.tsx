@@ -5,7 +5,6 @@ import {
 } from "~/applications/messenger/model/stickers/sticker-workspace.repository";
 import {
   getCachedStickerForMedia,
-  getStickerAccessVersion,
   isStickerUnavailableError,
   stickerPreviewKey,
   useStickerStore,
@@ -29,7 +28,6 @@ export function StickerMedia({
   style,
   retryEnabled = false,
   cacheMode,
-  initialAccessVersion,
   loadingPlaceholder,
 }: Readonly<{
   sticker: Sticker;
@@ -37,28 +35,20 @@ export function StickerMedia({
   className?: string;
   style?: React.CSSProperties;
   cacheMode?: "reuse" | "revalidate";
-  initialAccessVersion?: number;
   loadingPlaceholder?: React.ReactElement;
 }>) {
   const ownerKey = useWorkspaceAuthStore(() => stickerRuntimeKey());
   const revision = useStickerStore((state) => state.revision);
   const { id, url: mediaUrl, format } = sticker;
-  const accessVersion = useStickerStore((state) => getStickerAccessVersion(state, id));
   const preview = useStickerStore((state) =>
     cacheMode ? getCachedStickerForMedia(state, sticker)?.preview : undefined,
   );
   const revalidatePreview = cacheMode === "revalidate";
   const mediaKey = `${ownerKey}:${revision}:${stickerPreviewKey(sticker)}`;
-  const [request, setRequest] = useState(() => ({
-    mediaKey,
-    version: initialAccessVersion ?? accessVersion,
-    attempt: 0,
-  }));
-  const currentRequest = request.mediaKey === mediaKey ? request : undefined;
-  const attempt = currentRequest?.attempt ?? 0;
-  const version = currentRequest?.version ?? initialAccessVersion ?? accessVersion;
-  const retry = () => setRequest({ mediaKey, version: accessVersion, attempt: attempt + 1 });
-  const key = `${mediaKey}:${version}:${attempt}`;
+  const [request, setRequest] = useState({ mediaKey, attempt: 0 });
+  const attempt = request.mediaKey === mediaKey ? request.attempt : 0;
+  const retry = () => setRequest({ mediaKey, attempt: attempt + 1 });
+  const key = `${mediaKey}:${attempt}`;
   const [state, setState] = useState<{
     key: string;
     url?: string;
@@ -72,7 +62,7 @@ export function StickerMedia({
   const src = cachedPreview ? cachedPreview.dataUrl : url;
   const source = src ?? cachedPreview;
   const loaded = source != null && state.key === key && state.loaded === source;
-  const error = version !== accessVersion || (state.key === key && state.error === true);
+  const error = state.key === key && state.error === true;
   const container = useRef<HTMLSpanElement>(null);
   const attachCachedImage = useCallback(
     (image: HTMLImageElement | null) => {
@@ -88,15 +78,10 @@ export function StickerMedia({
     if (error || (cachedPreview && !revalidatePreview)) return;
     const controller = new AbortController();
     const urls: string[] = [];
-    const isCurrent = () => {
-      const store = useStickerStore.getState();
-      return (
-        !controller.signal.aborted &&
-        ownerKey === stickerRuntimeKey() &&
-        revision === store.revision &&
-        version === getStickerAccessVersion(store, id)
-      );
-    };
+    const isCurrent = () =>
+      !controller.signal.aborted &&
+      ownerKey === stickerRuntimeKey() &&
+      revision === useStickerStore.getState().revision;
     let started = false;
     const start = () => {
       if (started) return;
@@ -123,7 +108,6 @@ export function StickerMedia({
                   dataUrl: url.startsWith("data:") ? url : undefined,
                   ownerKey,
                   revision,
-                  accessVersion: version,
                 }
               : undefined,
           });
@@ -167,7 +151,6 @@ export function StickerMedia({
     ownerKey,
     revalidatePreview,
     revision,
-    version,
     cacheMode,
   ]);
   let status = loaded ? "ready" : "loading";
