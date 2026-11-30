@@ -1549,6 +1549,7 @@
     "noFoldersAvailable": "No folders available"
   },
   "sticker": {
+    "previewLabel": "Sticker",
     "emptyState": "No sticker packs installed yet.",
     "searchPlaceholder": "Search stickers...",
     "searchAriaLabel": "Search stickers",

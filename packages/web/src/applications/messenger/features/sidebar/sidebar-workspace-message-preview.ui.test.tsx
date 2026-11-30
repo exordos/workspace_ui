@@ -236,6 +236,18 @@ describe("Workspace sidebar message preview", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 
+  it("localizes a decrypted sticker preview", async () => {
+    setLocale("en");
+    const fixture = await seedPreview(
+      "![sticker](urn:sticker:33f6e54d-89ea-4454-abf5-bac91a870da2)",
+    );
+    render(<WorkspaceSidebarMessagePreview preview={fixture.preview} />);
+    expect(await screen.findByText("Sticker")).toBeVisible();
+
+    act(() => setLocale("ru"));
+    expect(screen.getByText("Стикер")).toBeVisible();
+  });
+
   it("uses standard service labels without attempting decryption", async () => {
     const fixture = await seedPreview();
     const service: MessengerMessage = {
