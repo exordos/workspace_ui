@@ -132,6 +132,7 @@ export const AppDialogShell: React.FC<AppDialogShellProps> = ({
   children,
   onOpenAutoFocus,
   onCloseAutoFocus,
+  onEscapeKeyDown,
   modal = true,
   ariaDescribedBy,
   showOverlay = true,
@@ -148,6 +149,7 @@ export const AppDialogShell: React.FC<AppDialogShellProps> = ({
         forceMount={forceMountContent ? true : undefined}
         onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus ?? ((e) => e.preventDefault())}
+        onEscapeKeyDown={onEscapeKeyDown}
         aria-describedby={ariaDescribedBy}
         onPointerDownOutside={onPointerDownOutside}
         onInteractOutside={onInteractOutside}
@@ -171,6 +173,7 @@ export const AppDialog: React.FC<AppDialogProps> = ({
   showCloseButton = true,
   onOpenAutoFocus,
   onCloseAutoFocus,
+  onEscapeKeyDown,
 }) => {
   const contentClassName = `${
     scrollBody ? SCROLL_BODY_CONTENT_CLASS : DEFAULT_CONTENT_CLASS
@@ -204,6 +207,7 @@ export const AppDialog: React.FC<AppDialogProps> = ({
       contentClassName={contentClassName}
       onOpenAutoFocus={onOpenAutoFocus}
       onCloseAutoFocus={onCloseAutoFocus}
+      onEscapeKeyDown={onEscapeKeyDown}
     >
       {scrollBody ? (
         <>

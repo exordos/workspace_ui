@@ -76,6 +76,10 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const Open: Story = { args: { open: true } };
 export const ScrollableBody: Story = { args: { open: true, scrollBody: true } };
+// Escape closes this dialog without propagating to a surrounding overlay.
+export const StopEscapePropagation: Story = {
+  args: { open: true, onEscapeKeyDown: (event) => event.stopPropagation() },
+};
 
 function DialogWithFooterState({
   args,
