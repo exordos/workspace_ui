@@ -1340,6 +1340,7 @@ describe("real encrypted message presentation", () => {
           onLoadWorkspaceFilePreview: preview,
           onReplyMessage: vi.fn(),
           onForwardMessage: vi.fn(),
+          onToggleMessageSelection: vi.fn(),
           onEditMessage,
           onCopyMessageText: copyMessageText,
           onToggleMessageReaction,
@@ -1358,9 +1359,9 @@ describe("real encrypted message presentation", () => {
     fireEvent.contextMenu(bubble, { clientX: 20, clientY: 20 });
     expect(await screen.findByRole("menuitem", { name: "Copy text" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Reply" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Forward" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Forward" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Edit message" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Select" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Select" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Delete" })).toBeInTheDocument();
     expect(screen.getByLabelText("Thumbs up")).toBeInTheDocument();
 
