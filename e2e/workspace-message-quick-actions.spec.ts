@@ -253,7 +253,9 @@ test.describe("Workspace message quick actions @mock", () => {
     await expect(quote).toBeVisible();
     const answer = "Encrypted answer from hover reply";
     const composer = await expectReadyMessageComposer(page);
-    await composer.fill(answer);
+    await composer.fill(`${answer} @e2e`);
+    await page.getByRole("option", { name: /E2E User/ }).click();
+    await expect(composer).toHaveValue(`${answer} @E2E User `);
     const second = page.locator(
       `[data-message-uuid='${PREVIOUS_MESSAGE_UUID}'] [data-workspace-message-bubble='true']`,
     );
@@ -264,11 +266,14 @@ test.describe("Workspace message quick actions @mock", () => {
       .filter({ has: page.getByRole("tab", { name: /ответ|reply/i }) })
       .getByRole("tab");
     await expect(tabs).toHaveCount(2);
-    await composer.fill("Second encrypted answer");
+    const secondAnswer = "Second encrypted answer";
+    await composer.fill(`${secondAnswer} #gen`);
+    await page.getByRole("option", { name: /^G General$/ }).click();
+    const streamReference = `[General](urn:stream:${E2E_STREAM_UUID})`;
     await tabs.first().click();
-    await expect(composer).toHaveValue(answer);
+    await expect(composer).toHaveValue(`${answer} @E2E User `);
     await tabs.last().click();
-    await expect(composer).toHaveValue("Second encrypted answer");
+    await expect(composer).toHaveValue(`${secondAnswer} ${streamReference} `);
     const sent = page.waitForRequest(
       (request) => request.method() === "POST" && /\/messenger\/messages\/?$/.test(request.url()),
     );
@@ -288,6 +293,8 @@ test.describe("Workspace message quick actions @mock", () => {
     expect(request.postData()).not.toContain(answer);
     expect(request.postData()).not.toContain("Second encrypted answer");
     expect(request.postData()).not.toContain("urn:quote:");
+    expect(request.postData()).not.toContain("urn:user:");
+    expect(request.postData()).not.toContain("urn:stream:");
     const decrypted = await page.evaluate(
       async ({ streamUuid, keyUuid, content }) => {
         const { useWorkspaceAuthStore } =
@@ -322,8 +329,8 @@ test.describe("Workspace message quick actions @mock", () => {
       },
     );
     expect(decrypted).toContain(`urn:quote:${E2E_MESSAGE_UUID}`);
-    expect(decrypted).toContain(answer);
-    expect(decrypted).toContain("Second encrypted answer");
+    expect(decrypted).toContain(`${answer} [E2E User](urn:user:${E2E_USER_UUID})`);
+    expect(decrypted).toContain(`${secondAnswer} ${streamReference}`);
     expect(decrypted).toContain(`urn:quote:${PREVIOUS_MESSAGE_UUID}`);
     await expect(composer).toHaveValue("");
     await expect(quote).toHaveCount(0);
@@ -331,6 +338,10 @@ test.describe("Workspace message quick actions @mock", () => {
     const savedReply = page.locator(`[data-message-uuid='${replyUuid}']`);
     await expect(savedReply).toHaveAttribute("data-message-kind", "server");
     await expect(savedReply).toContainText(answer);
+    await expect(savedReply.getByRole("button", { name: "@E2E User" })).toHaveAttribute(
+      "data-workspace-user-uuid",
+      E2E_USER_UUID,
+    );
     await expect(savedReply.locator("[data-workspace-quote='true']")).toHaveCount(2);
     await expect(savedReply.locator("[data-workspace-quote='true']").first()).toContainText(
       ENCRYPTED_MESSAGE_TEXT,

@@ -1,3 +1,8 @@
+import type { MessagePresentation } from "~/applications/messenger/features/decrypted-message/message-presentation.hook";
+import {
+  getImmediateMessengerMessageContent,
+  getMessengerMessageContentKey,
+} from "~/applications/messenger/model/messages/messenger-message-content.lib";
 import type { MessengerMessage } from "~/applications/messenger/model/messenger.types";
 import type {
   WorkspaceMessageFileReference,
@@ -32,7 +37,10 @@ function isWorkspaceMediaFileReference(
 
 export function collectWorkspaceMessageMediaGallery(
   messages: readonly MessengerMessage[],
-  options: { resolveMention?: WorkspaceMessageMentionResolver } = {},
+  options: {
+    resolveMention?: WorkspaceMessageMentionResolver;
+    presentations?: ReadonlyMap<string, MessagePresentation> | null;
+  } = {},
 ): WorkspaceMessageMediaGallery {
   if (messages.length === 0) {
     return EMPTY_WORKSPACE_MESSAGE_MEDIA_GALLERY;
@@ -42,8 +50,13 @@ export function collectWorkspaceMessageMediaGallery(
   const indexByFileUuid = new Map<string, number>();
 
   for (const message of messages) {
-    if (message.payload.kind !== "markdown") continue;
-    const document = parseWorkspaceMessageBody(message.payload.content, {
+    const payload = message.payload;
+    const encrypted = payload.kind === "e2ee";
+    const content = encrypted
+      ? options.presentations?.get(getMessengerMessageContentKey(message))
+      : getImmediateMessengerMessageContent(message);
+    if (content?.status !== "ready" || content.kind !== "markdown") continue;
+    const document = parseWorkspaceMessageBody(content.markdown, {
       resolveMention: options.resolveMention,
     });
     const fileReferences = collectWorkspaceMessageFileReferences(document);
@@ -62,6 +75,9 @@ export function collectWorkspaceMessageMediaGallery(
       items.push({
         messageUuid: message.uuid,
         file,
+        ...(encrypted
+          ? { encryptedSource: { streamUuid: message.streamUuid, keyUuid: payload.keyUuid } }
+          : {}),
       });
     }
   }

@@ -512,7 +512,6 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     const owner = resolveMessageOwner(message, currentUserUuid);
     const isOwn = owner === "own";
     const serverMessage = message.kind === "server" ? message.message : null;
-    const encryptedPayload = serverMessage?.payload.kind === "e2ee";
     const passiveContentEnabled = !isPreview && !locked && passiveLoadersEnabled;
     const interactiveServerMessage = isPreview ? null : serverMessage;
     const outgoingMessage = message.kind === "outgoing" ? message.message : null;
@@ -911,9 +910,9 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
             requestMessageKeyPending={interactiveActions?.requestMessageKeyPending}
             onReplyMessage={locked ? undefined : interactiveActions?.onReplyMessage}
             onAddReplyMessage={locked ? undefined : interactiveActions?.onAddReplyMessage}
-            onForwardMessage={encryptedPayload ? undefined : interactiveActions?.onForwardMessage}
+            onForwardMessage={locked ? undefined : interactiveActions?.onForwardMessage}
             onToggleMessageSelection={
-              encryptedPayload ? undefined : interactiveActions?.onToggleMessageSelection
+              locked ? undefined : interactiveActions?.onToggleMessageSelection
             }
             onEditMessage={
               locked || renderedBody.hasForwardSnapshot

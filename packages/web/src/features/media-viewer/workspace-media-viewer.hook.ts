@@ -25,6 +25,7 @@ export interface WorkspaceMediaViewerScope {
 export interface WorkspaceMediaGalleryOpenRequest {
   items: readonly { file: WorkspaceMessageFileReference }[];
   startIndex: number;
+  subscribeInvalidation?: (invalidate: () => void) => () => void;
 }
 
 type RunWorkspaceAction = <T>(action: (signal: AbortSignal) => Promise<T>) => Promise<T>;
@@ -235,6 +236,13 @@ export function useWorkspaceMediaViewer({
       const galleryController = new AbortController();
       galleryControllerRef.current = galleryController;
       const { signal } = galleryController;
+      const unsubscribeInvalidation = gallery?.subscribeInvalidation?.(() => {
+        if (galleryControllerRef.current !== galleryController) return;
+        cancelGalleryLoads();
+        closeWorkspaceViewer();
+      });
+      if (unsubscribeInvalidation != null)
+        signal.addEventListener("abort", unsubscribeInvalidation, { once: true });
       const isCurrentOpen = (): boolean =>
         !signal.aborted && isSameScope(scopeRef.current, stableScope);
       const loadForGallery = (mediaFile: WorkspaceMessageFileReference) =>

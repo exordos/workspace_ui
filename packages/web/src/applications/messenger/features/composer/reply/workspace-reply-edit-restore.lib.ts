@@ -45,6 +45,7 @@ export interface WorkspaceReplyEditRestoreOptions {
   markdown: string;
   runtimeContext: WorkspaceRuntimeContext | null;
   createIdentity: (index: number) => WorkspaceReplyTabIdentity;
+  resolveEncryptedQuoteContent?: (message: MessengerMessage) => Promise<string | null>;
 }
 
 export type WorkspaceReplyEditRestoreResult =
@@ -106,6 +107,7 @@ export function createWorkspaceReplyEditRestoreController(
     markdown,
     runtimeContext,
     createIdentity,
+    resolveEncryptedQuoteContent,
   }: WorkspaceReplyEditRestoreOptions): Promise<WorkspaceReplyEditRestoreResult> => {
     cancel();
     const sequence = activeSequence;
@@ -135,27 +137,33 @@ export function createWorkspaceReplyEditRestoreController(
         return { status: "ready", restored: null };
       }
 
-      const resolvedMessagesByUuid = new Map<MessengerUuid, MessengerMessage>();
+      const resolvedQuotesByUuid = new Map<
+        MessengerUuid,
+        WorkspaceReplyEditRestoreAuthor & { quotedContent: string }
+      >();
       for (const messageUuid of quoteMessageUuids) {
-        const storedMessage = dependencies.getMessage(messageUuid);
-        if (storedMessage != null) {
-          resolvedMessagesByUuid.set(messageUuid, storedMessage);
-          continue;
+        let message = dependencies.getMessage(messageUuid);
+        if (message == null) {
+          const result = await dependencies.loadMessage({
+            runtimeContext,
+            getRuntimeContext: dependencies.getRuntimeContext,
+            messageUuid,
+            signal: controller.signal,
+          });
+          if (isStale() || result.status === "stale") return { status: "stale" };
+          if (result.status === "unavailable") return { status: "ready", restored: null };
+          message = result.message;
         }
-
-        const result = await dependencies.loadMessage({
-          runtimeContext,
-          getRuntimeContext: dependencies.getRuntimeContext,
-          messageUuid,
-          signal: controller.signal,
-        });
-        if (isStale() || result.status === "stale") {
-          return { status: "stale" };
-        }
-        if (result.status === "unavailable") {
-          return { status: "ready", restored: null };
-        }
-        resolvedMessagesByUuid.set(messageUuid, result.message);
+        const author = dependencies.resolveAuthor(message);
+        const quotedContent =
+          message.payload.kind === "markdown"
+            ? message.payload.content
+            : message.payload.kind === "e2ee" && resolveEncryptedQuoteContent != null
+              ? await resolveEncryptedQuoteContent(message)
+              : null;
+        if (isStale()) return { status: "stale" };
+        if (author == null || quotedContent == null) return { status: "ready", restored: null };
+        resolvedQuotesByUuid.set(messageUuid, { ...author, quotedContent });
       }
 
       if (isStale()) {
@@ -164,16 +172,7 @@ export function createWorkspaceReplyEditRestoreController(
       const restored = restoreWorkspaceReplySessionFromMarkdown(
         markdown,
         createIdentity,
-        (messageUuid) => {
-          const message = resolvedMessagesByUuid.get(messageUuid);
-          if (message?.payload.kind !== "markdown") return null;
-          const author = dependencies.resolveAuthor(message);
-          if (author == null) return null;
-          return {
-            ...author,
-            quotedContent: message.payload.content,
-          };
-        },
+        (messageUuid) => resolvedQuotesByUuid.get(messageUuid) ?? null,
       );
       return isStale() ? { status: "stale" } : { status: "ready", restored };
     } catch {

@@ -1,11 +1,21 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
   MessagePresentationContext,
   type PreparedMessageWindow,
 } from "~/applications/messenger/features/decrypted-message/message-presentation.hook";
+import { subscribeRealChatKeyChanges } from "~/applications/messenger/model/crypto/chat-crypto-resources.lib";
 import { compareWorkspaceMessages } from "~/applications/messenger/model/messages/message-workspace-order.lib";
 import {
+  readActiveMessageIndex,
   useMessageIndex,
   selectKnownMessage,
 } from "~/applications/messenger/model/messages/messages-consumers";
@@ -839,7 +849,31 @@ function useOpenCommittedMediaGallery(
         void onOpen?.(file);
         return;
       }
-      void onOpen?.(file, { items: current.items, startIndex });
+      const encryptedSources = current.items.flatMap((item) =>
+        item.encryptedSource == null ? [] : [item.encryptedSource],
+      );
+      const ownerKey = readActiveMessageIndex().ownerKey;
+      void onOpen?.(file, {
+        items: current.items,
+        startIndex,
+        ...(encryptedSources.length === 0
+          ? {}
+          : {
+              subscribeInvalidation: (invalidate) =>
+                subscribeRealChatKeyChanges((change) => {
+                  if (
+                    change == null ||
+                    (change.ownerKey === ownerKey &&
+                      encryptedSources.some(
+                        (source) =>
+                          source.streamUuid === change.streamUuid &&
+                          source.keyUuid === change.keyUuid,
+                      ))
+                  )
+                    invalidate();
+                }),
+            }),
+      });
     },
     [onOpen],
   );
@@ -1090,6 +1124,7 @@ const WorkspaceMessageListContent: React.FC<
     scrollItems,
     visibleListItems.length,
   ]);
+  const presentations = useContext(MessagePresentationContext);
   const workspaceMediaGallery = useMemo(() => {
     const displayMessages = renderedMessages.flatMap((message) => {
       if (message.kind === "server") {
@@ -1098,8 +1133,8 @@ const WorkspaceMessageListContent: React.FC<
 
       return [];
     });
-    return collectWorkspaceMessageMediaGallery(displayMessages, { resolveMention });
-  }, [renderedMessages, resolveMention]);
+    return collectWorkspaceMessageMediaGallery(displayMessages, { resolveMention, presentations });
+  }, [presentations, renderedMessages, resolveMention]);
   const handleOpenWorkspaceMedia = useOpenCommittedMediaGallery(
     workspaceMediaGallery,
     actions?.onOpenWorkspaceMedia,

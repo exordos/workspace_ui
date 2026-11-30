@@ -1,8 +1,10 @@
+import { decodeMessengerE2eePayload } from "~/applications/messenger/model/crypto/chat-e2ee-payload-adapters.lib";
 import { summarizeMessengerPoll } from "~/applications/messenger/model/messages/polls/messenger-poll-text.lib";
 import type { MessengerUuid } from "~/applications/messenger/model/messenger.types";
 import { buildWorkspaceForwardReference } from "~/shared/lib/workspace-message-quote.lib";
 import { parseWorkspaceMessageBody } from "~/shared/lib/workspace-message-render/workspace-message-parse.lib";
 import { hasWorkspaceMessageSecretContent } from "~/shared/lib/workspace-message-render/workspace-message-render.lib";
+import { buildWorkspaceSecretUrn } from "~/shared/lib/workspace-reference-urn.lib";
 import type {
   CreateWorkspaceDirectForwardStream,
   WorkspaceForwardDirectStreamAppliedResult,
@@ -31,41 +33,54 @@ export function uniqueForwardMessageUuids(messageUuids: readonly MessengerUuid[]
   return result;
 }
 
-function messageFromLookup(
+function messageFromLookup<Message extends WorkspaceForwardSourceMessage>(
   messages:
-    | readonly WorkspaceForwardSourceMessage[]
-    | ReadonlyMap<MessengerUuid, WorkspaceForwardSourceMessage>
-    | Readonly<Record<MessengerUuid, WorkspaceForwardSourceMessage | undefined>>,
+    | readonly Message[]
+    | ReadonlyMap<MessengerUuid, Message>
+    | Readonly<Record<MessengerUuid, Message | undefined>>,
   messageUuid: MessengerUuid,
-): WorkspaceForwardSourceMessage | undefined {
+): Message | undefined {
   if (Array.isArray(messages)) {
     return messages.find((message) => message.uuid === messageUuid);
   }
   if (messages instanceof Map) {
     return messages.get(messageUuid);
   }
-  const messagesById = messages as Readonly<
-    Record<MessengerUuid, WorkspaceForwardSourceMessage | undefined>
-  >;
+  const messagesById = messages as Readonly<Record<MessengerUuid, Message | undefined>>;
   return messagesById[messageUuid];
 }
 
-export function resolveWorkspaceForwardMessages(options: {
+export function resolveWorkspaceForwardMessages<
+  Message extends WorkspaceForwardSourceMessage,
+>(options: {
   messageUuids: readonly MessengerUuid[];
   messages:
-    | readonly WorkspaceForwardSourceMessage[]
-    | ReadonlyMap<MessengerUuid, WorkspaceForwardSourceMessage>
-    | Readonly<Record<MessengerUuid, WorkspaceForwardSourceMessage | undefined>>;
-}): WorkspaceForwardSourceMessage[] {
+    | readonly Message[]
+    | ReadonlyMap<MessengerUuid, Message>
+    | Readonly<Record<MessengerUuid, Message | undefined>>;
+}): Message[] {
   return uniqueForwardMessageUuids(options.messageUuids).flatMap((messageUuid) => {
     const message = messageFromLookup(options.messages, messageUuid);
     return message == null ? [] : [message];
   });
 }
 
+function protectedForwardSnapshot(message: WorkspaceForwardSourceMessage): string | null {
+  if (message.payload.kind !== "e2ee") return null;
+  const decoded = decodeMessengerE2eePayload(message.payload);
+  if (!decoded.ok || decoded.value.kind !== "e2ee") return null;
+  const urn = buildWorkspaceSecretUrn(
+    message.streamUuid,
+    decoded.value.keyUuid,
+    decoded.value.content,
+  );
+  return urn == null ? null : `[Encrypted message](${urn})`;
+}
+
 export function buildWorkspaceForwardMarkdown(options: {
   messages: readonly WorkspaceForwardSourceMessage[];
   selectedText?: string;
+  decryptedSnapshots?: ReadonlyMap<MessengerUuid, string>;
   resolveAuthorLabel?: (
     authorUuid: MessengerUuid,
     message: WorkspaceForwardSourceMessage,
@@ -76,7 +91,10 @@ export function buildWorkspaceForwardMarkdown(options: {
 }): string | null {
   if (
     options.messages.some(
-      (message) => message.payload.kind !== "markdown" && message.payload.kind !== "poll",
+      (message) =>
+        message.payload.kind !== "markdown" &&
+        message.payload.kind !== "poll" &&
+        message.payload.kind !== "e2ee",
     )
   )
     return null;
@@ -101,9 +119,14 @@ export function buildWorkspaceForwardMarkdown(options: {
     const markdown =
       message.payload.kind === "markdown"
         ? message.payload.content
-        : poll == null
-          ? ""
-          : summarizeMessengerPoll(poll, message.pollState);
+        : message.payload.kind === "e2ee"
+          ? options.decryptedSnapshots == null
+            ? protectedForwardSnapshot(message)
+            : options.decryptedSnapshots.get(message.uuid)
+          : poll == null
+            ? ""
+            : summarizeMessengerPoll(poll, message.pollState);
+    if (markdown == null) return null;
     const forwardReference = buildWorkspaceForwardReference({
       senderName,
       messageUuid: message.uuid,

@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useMessengerStore } from "~/applications/messenger/model/chats/messenger.model";
+import { notifyRealChatKeyChanges } from "~/applications/messenger/model/crypto/chat-crypto-resources.lib";
+import type { RealChatSession } from "~/applications/messenger/model/crypto/chat-crypto-runtime.lib";
 import { useWorkspaceMessageStore } from "~/applications/messenger/model/messages/message.model";
 import { adaptMessengerMessage } from "~/applications/messenger/model/messages/messenger-message-adapter.lib";
 import type {
@@ -16,14 +18,39 @@ import { useUsersStore } from "~/modules/users/user.model";
 import type { User } from "~/modules/users/users-types";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceMessengerMessageDto } from "~/shared/api/messenger.types";
-import { parseWorkspaceReferenceUrn } from "~/shared/lib/workspace-reference-urn.lib";
+import {
+  parseWorkspaceReferenceUrn,
+  parseWorkspaceSecretUrn,
+} from "~/shared/lib/workspace-reference-urn.lib";
 import { useWorkspaceForwardMessageStore } from "./workspace-forward-message.model";
 
 const mocks = vi.hoisted(() => ({
   getMessagesByUuids: vi.fn(),
   sendMessengerMessage: vi.fn(),
   createWorkspaceDirectStream: vi.fn(),
+  acquireChatCryptoSession: vi.fn(),
+  decryptRealChatMessage: vi.fn(),
 }));
+
+vi.mock(
+  "~/applications/messenger/model/crypto/chat-crypto-session.lib",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("~/applications/messenger/model/crypto/chat-crypto-session.lib")
+    >()),
+    acquireChatCryptoSession: mocks.acquireChatCryptoSession,
+  }),
+);
+
+vi.mock(
+  "~/applications/messenger/model/crypto/chat-crypto-runtime.lib",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("~/applications/messenger/model/crypto/chat-crypto-runtime.lib")
+    >()),
+    decryptRealChatMessage: mocks.decryptRealChatMessage,
+  }),
+);
 
 vi.mock("~/shared/api/messenger-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("~/shared/api/messenger-client")>();
@@ -495,6 +522,96 @@ describe("WorkspaceForwardMessageDialog contract", () => {
       },
     ]);
   });
+
+  it.each(["ordinary", "encrypted", "revoked"])(
+    "protects an encrypted forward for the %s case",
+    async (destination) => {
+      const { WorkspaceForwardMessageDialog } = await import(UI_MODULE);
+      const keyUuid = "00000000-0000-4000-8000-000000000099";
+      const encrypted = destination !== "ordinary";
+      const catalog = useMessengerStore.getState();
+      const ownerKey = catalog.ownerKey;
+      if (ownerKey == null) throw new Error("Missing forwarding owner");
+      const dispatch = vi.fn();
+      const send = vi.fn(async (request: Parameters<RealChatSession["send"]>[0]) => {
+        await Promise.resolve();
+        if (destination === "revoked") {
+          notifyRealChatKeyChanges({
+            kind: "removed",
+            ownerKey,
+            streamUuid: STREAM_UUID,
+            keyUuid,
+            deviceId: "test-device",
+          });
+        }
+        request.onEncryptedPayload?.({
+          kind: "e2ee",
+          keyUuid,
+          content: { bytes: new Uint8Array([1, 2, 3]) },
+        });
+        dispatch();
+      });
+      const release = vi.fn();
+      mocks.acquireChatCryptoSession.mockReturnValue({
+        promise: Promise.resolve({ send, getState: () => ({ sendKeyUuid: keyUuid }) }),
+        release,
+      });
+      mocks.decryptRealChatMessage.mockResolvedValue("Private source text");
+      mocks.getMessagesByUuids.mockResolvedValueOnce([
+        createMessageDto({ payload: { kind: "e2ee", key_uuid: keyUuid, content: "AQID" } }),
+      ]);
+      const stream = catalog.streamsById[STREAM_UUID];
+      if (!stream) throw new Error("Missing destination");
+      useMessengerStore.setState({
+        streamsById: {
+          ...catalog.streamsById,
+          [STREAM_UUID]: { ...stream, encryption: encrypted },
+        },
+      });
+      useWorkspaceForwardMessageStore.getState().open({
+        messageUuids: [MESSAGE_UUID],
+        selectedText: "Private source text",
+      });
+      render(<WorkspaceForwardMessageDialog />);
+      await waitFor(() =>
+        expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_UUID]?.payload.kind).toBe(
+          "e2ee",
+        ),
+      );
+      fireEvent.click(screen.getByRole("combobox", { name: "Channel" }));
+      fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "General" }));
+      fireEvent.click(screen.getByRole("combobox", { name: "Topic name" }));
+      fireEvent.click(
+        within(screen.getByRole("listbox")).getByRole("option", { name: "General topic" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+
+      const transport = encrypted ? send : mocks.sendMessengerMessage;
+      await waitFor(() => expect(transport).toHaveBeenCalledOnce());
+      if (destination === "revoked") {
+        expect(await screen.findByRole("alert")).toBeInTheDocument();
+        expect(dispatch).not.toHaveBeenCalled();
+        expect(release).toHaveBeenCalledOnce();
+        return;
+      }
+      const markdown: string = encrypted
+        ? (send.mock.calls[0]?.[0].text ?? "")
+        : (mocks.sendMessengerMessage.mock.calls[0]?.[0]?.markdown ?? "");
+      const reference = parseWorkspaceReferenceUrn(/^\[Bob Reed\]\((.+)\)$/.exec(markdown)?.[1]);
+      expect(reference?.kind).toBe("forward");
+      if (reference?.kind !== "forward") throw new Error("Missing forward snapshot");
+      if (encrypted) {
+        expect(reference.snapshotMarkdown).toBe("Private source text");
+        expect(mocks.sendMessengerMessage).not.toHaveBeenCalled();
+        expect(release).toHaveBeenCalledOnce();
+      } else {
+        const urn = /\((urn:secret:[^)]+)\)/.exec(reference.snapshotMarkdown ?? "")?.[1];
+        expect(parseWorkspaceSecretUrn(urn)).toMatchObject({ streamUuid: STREAM_UUID, keyUuid });
+        expect(mocks.decryptRealChatMessage).not.toHaveBeenCalled();
+        expect(send).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it("calls success callback after successful topic forward", async () => {
     const { WorkspaceForwardMessageDialog } = await import(UI_MODULE);
