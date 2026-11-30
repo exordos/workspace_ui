@@ -3424,6 +3424,19 @@ describe("MessageComposer reply quote", () => {
 });
 
 describe("MessageComposer focus key", () => {
+  it("focuses once for each keyboard navigation request", () => {
+    const { rerender } = renderWithProviders(
+      <MessageComposer onSend={vi.fn()} navigationFocusKey="navigation-a" />,
+    );
+    const textbox = screen.getByRole("textbox");
+    expect(textbox).toHaveFocus();
+    textbox.blur();
+    rerender(<MessageComposer onSend={vi.fn()} navigationFocusKey="navigation-a" />);
+    expect(textbox).not.toHaveFocus();
+    rerender(<MessageComposer onSend={vi.fn()} navigationFocusKey="navigation-b" />);
+    expect(textbox).toHaveFocus();
+  });
+
   it("focuses the textarea when focusKey changes without reacting to draft updates", () => {
     const { rerender } = renderWithProviders(
       <MessageComposer onSend={vi.fn()} focusKey="reply-a" initialValue="answer A" />,

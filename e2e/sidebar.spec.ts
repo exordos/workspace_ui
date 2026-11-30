@@ -251,6 +251,7 @@ test.describe("Sidebar", () => {
 
     const sidebar = page.getByRole("navigation", { name: "Chat list" });
     const search = sidebar.getByRole("searchbox");
+    const composer = page.locator('[data-focus-zone="composer"] textarea').first();
     const results = sidebar.locator("[data-sidebar-search-results]");
     const chat = results.getByRole("link", { name: "General", exact: true });
     const topic = results.getByRole("link", { name: /^#General(?! Notes)/ });
@@ -312,13 +313,15 @@ test.describe("Sidebar", () => {
     await expect(topic).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL((url) => url.pathname === topicPath);
+    await expect(composer).toBeFocused();
     await expect(search).toHaveValue("General");
     await expect(topic).toBeVisible();
 
     await search.press("ArrowDown");
     await expect(chat).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL((url) => url.pathname === streamPath);
+    await expect(page).toHaveURL((url) => url.pathname === topicPath);
+    await expect(composer).toBeFocused();
     await expect(search).toHaveValue("General");
     await expect(nextChat).toBeVisible();
 
@@ -332,7 +335,7 @@ test.describe("Sidebar", () => {
     await expectConversationFocusStyle(showMore);
     await page.keyboard.press("Escape");
     await expect(search).toHaveValue("");
-    await expect(page).toHaveURL((url) => url.pathname === streamPath);
+    await expect(page).toHaveURL((url) => url.pathname === topicPath);
   });
 
   test("shows sidebar navigation when authenticated", async ({ authenticated }) => {

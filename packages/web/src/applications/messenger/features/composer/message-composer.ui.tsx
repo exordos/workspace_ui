@@ -507,6 +507,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
   outgoingBodyOverride,
   allowEmptyActiveValueSend = false,
   focusKey,
+  navigationFocusKey,
   mentionContext,
   initialValue,
   draftSessionKey,
@@ -751,6 +752,19 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
   const suppressEnableFocusRef = useRef(false);
   const prevReplyQuoteIdRef = useRef<number | string | null>(null);
   const prevFocusKeyRef = useRef(focusKey);
+  const appliedNavigationFocusKeyRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (
+      navigationFocusKey == null ||
+      navigationFocusKey === appliedNavigationFocusKeyRef.current ||
+      inputDisabled ||
+      isEditing ||
+      mode !== "write"
+    )
+      return;
+    textareaRef.current?.focus();
+    appliedNavigationFocusKeyRef.current = navigationFocusKey;
+  }, [inputDisabled, isEditing, mode, navigationFocusKey]);
   useLayoutEffect(() => {
     const wasDisabled = prevDisabledRef.current;
     prevDisabledRef.current = inputDisabled;

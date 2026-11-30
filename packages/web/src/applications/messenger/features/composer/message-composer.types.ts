@@ -159,6 +159,7 @@ export interface MessageComposerProps {
   allowEmptyActiveValueSend?: boolean;
   /** Focus the textarea when this key changes, unless the composer is unavailable or editing. */
   focusKey?: string | null;
+  navigationFocusKey?: string | null;
   /** Conversation signals for @mention ranking; without it ranking uses names only. */
   mentionContext?: ComposerMentionContextInput;
   /** Pre-fill the composer (e.g. from a saved draft) */

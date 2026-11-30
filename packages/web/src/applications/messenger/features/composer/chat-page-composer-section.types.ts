@@ -62,6 +62,7 @@ export interface ChatPageComposerSectionProps {
   outgoingBodyOverride?: string;
   allowEmptyActiveValueSend?: boolean;
   focusKey?: string | null;
+  navigationFocusKey?: string | null;
   draftSessionKey?: string | null;
   draftInitialValue: string | undefined;
   onComposerValueChange: (v: string) => void;

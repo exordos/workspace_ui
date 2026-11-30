@@ -71,6 +71,18 @@ import "./sidebar-workspace.css";
 const WORKSPACE_CREATE_CHAT_VISIBLE_TABS = ["dm", "channel", "topic", "archived"] as const;
 const SidebarCalendarContext = React.createContext(0);
 
+// Move this activation check to shared/lib if other features need it.
+function isNonPointerActivation(event: React.MouseEvent<HTMLAnchorElement>): boolean {
+  return (
+    event.detail === 0 &&
+    !event.defaultPrevented &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey
+  );
+}
+
 function useSidebarCalendarDay(): number {
   const [day, setDay] = useState(0);
   useEffect(() => {
@@ -201,6 +213,7 @@ const WorkspaceSidebarTopicRow = React.memo(function WorkspaceSidebarTopicRow({
 }>): React.ReactElement {
   useTranslation();
   React.useContext(SidebarCalendarContext);
+  const navigate = useNavigate();
   const isActive = activeTopicUuid === topic.topicUuid;
   const isMuted = isWorkspaceTopicEffectivelyMuted(topic.notificationMode, streamNotificationMode);
   const displayedUnread = resolveWorkspaceDisplayedUnread(topic);
@@ -219,6 +232,11 @@ const WorkspaceSidebarTopicRow = React.memo(function WorkspaceSidebarTopicRow({
         data-sidebar-conversation-row
         data-sidebar-search-item
         onKeyDown={moveWorkspaceSidebarSearchFocus}
+        onClick={(event) => {
+          if (!isNonPointerActivation(event)) return;
+          event.preventDefault();
+          navigate(topic.route, { state: { focusComposer: true } });
+        }}
         className={`${sidebarTopicRowLinkClass(compact)} ${sidebarRowClass(isActive)} ${
           isMuted ? "opacity-70" : ""
         }`}
@@ -466,6 +484,7 @@ const WorkspaceSidebarStreamRow = React.memo(function WorkspaceSidebarStreamRow(
 }>): React.ReactElement {
   useTranslation();
   React.useContext(SidebarCalendarContext);
+  const navigate = useNavigate();
   const chatClickAction = useSettingsStore((s) => s.chatClickAction);
   const opensLatestTopic = chatClickAction === "latestTopic";
   // Highlight follows the visible active location (collapsed topic → stream card).
@@ -587,9 +606,19 @@ const WorkspaceSidebarStreamRow = React.memo(function WorkspaceSidebarStreamRow(
             {/* Stretch the topic link across the card; avatar and chevron stay above it. */}
             <Link
               to={config.to}
-              onClick={config.onClick}
               data-sidebar-search-item
               onKeyDown={moveWorkspaceSidebarSearchFocus}
+              onClick={(event) => {
+                config.onClick?.();
+                if (!isNonPointerActivation(event)) return;
+                event.preventDefault();
+                const defaultTopic = notificationTopics.find((topic) => topic.isDefault);
+                const target =
+                  !stream.encryption && config.to === stream.route
+                    ? (defaultTopic?.route ?? config.to)
+                    : config.to;
+                navigate(target, { state: { focusComposer: true } });
+              }}
               className={`block min-w-0 rounded-md ${config.linkClass}`}
             >
               <SidebarChatTitleWithStatus
