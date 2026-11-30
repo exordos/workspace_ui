@@ -9,6 +9,7 @@ import React, {
   type ReactNode,
 } from "react";
 import { useChatsCatalog } from "~/applications/messenger/model/chats/chats";
+import { containsStickerMarkdown } from "~/applications/messenger/model/stickers/sticker.api";
 import { AiComposerButton } from "~/features/ai-reply/ai-reply.ui";
 import { recordMentionPick } from "~/features/mention-suggest/mention-frecency.lib";
 import type { MentionSuggestion } from "~/features/mention-suggest/mention-suggest.types";
@@ -483,6 +484,7 @@ const MessageComposerToolbarRow = React.memo<MessageComposerToolbarRowProps>(
 export const MessageComposerInner: React.FC<MessageComposerProps> = ({
   onCreatePoll,
   onSend,
+  onSendSticker,
   optimisticClearOnSend = false,
   attachments,
   attachmentsBlockSend = false,
@@ -1122,13 +1124,15 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
     setFiles([]);
   }, [onClearReply, effectiveReplyQuote, setFiles, setValue]);
 
+  const containsDraftSticker = containsStickerMarkdown(outgoingBody);
+
   const scheduleMessage = useCallback(
     (sendAt: number) => {
       if (!scheduledSendSupported) {
         showUnsupportedAction(scheduledSendCapability);
         return;
       }
-      if (disabled || sendDisabled || onSend == null) return;
+      if (disabled || sendDisabled || containsDraftSticker || onSend == null) return;
 
       const subject = activeTopic ?? "";
       const scheduledMessage = buildScheduledComposerMessage({
@@ -1149,6 +1153,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
     [
       activeTopic,
       clearComposerInput,
+      containsDraftSticker,
       disabled,
       sendDisabled,
       files,
@@ -1201,6 +1206,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
   }, [disabled, onSend, scheduledMessages]);
 
   const handleSend = async () => {
+    if (containsDraftSticker) return;
     const sendScope = activeSendScopeRef.current;
     if (isEditing) {
       if (
@@ -2190,8 +2196,14 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
             }}
             onEmojiClick={handleEmojiClick}
             onStickerSelect={(markdown) => {
-              setValue((prev) => prev + markdown);
               setMediaPickerOpen(false);
+              if (disabled || sendDisabled || sendInFlight || isEditing || onSendSticker == null)
+                return;
+              try {
+                void Promise.resolve(onSendSticker(markdown)).catch(() => undefined);
+              } catch {
+                // The owning send flow reports errors while retaining the draft.
+              }
             }}
           />
         )}
@@ -2266,6 +2278,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
               sendDisabled ||
               sendInFlight ||
               attachmentsBlockSend ||
+              containsDraftSticker ||
               (isEditing && value.trim().length === 0 && (attachments?.length ?? 0) === 0)
             }
             className="flex h-10 w-10 flex-shrink-0 items-center justify-center self-end rounded-xl bg-composer-send text-on-accent transition-opacity hover:opacity-90 disabled:opacity-50"
@@ -2274,6 +2287,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
             <MessageComposerSendIcon className="text-on-accent" />
           </button>
         </div>
+        {containsDraftSticker && <p role="alert">{t("sticker.sendSeparately")}</p>}
         {isToolbarExpanded && (
           <div className={`${COMPOSER_TOOLBAR_SEND_CLEARANCE} mt-1`}>{toolbarRow}</div>
         )}

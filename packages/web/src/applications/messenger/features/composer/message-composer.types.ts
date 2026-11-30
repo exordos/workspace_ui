@@ -117,6 +117,8 @@ export interface MessageComposerProps {
     files?: File[],
     options?: MessengerSendOptions,
   ) => void | MessageComposerSendResult | Promise<void | MessageComposerSendResult>;
+  // Sends a sticker separately without consuming the current draft.
+  onSendSticker?: (content: string) => void | Promise<void>;
   /** In after-acceptance mode the owner keeps the sent draft and the editor only clears its display. */
   optimisticClearOnSend?: boolean | "after-acceptance";
   onComposerAttachmentsChange?: (attachments: readonly MessageComposerAttachmentView[]) => void;

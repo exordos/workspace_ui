@@ -6201,6 +6201,109 @@ describe("ChatPage Workspace route", () => {
     });
   });
 
+  it("keeps the ordinary draft when a sticker send completes after navigation", async () => {
+    const ownerKey = workspaceRuntimeOwnerKey(createSession());
+    const conversationId = `topic:${STREAM_UUID}:${TOPIC_UUID}`;
+    useWorkspaceComposerDraftStore.getState().setDraft(ownerKey, conversationId, {
+      text: "Keep this draft",
+      replySession: { tabs: [], activeTabId: null },
+    });
+    const request = createDeferred<{
+      status: "applied";
+      ownerKey: string;
+      message: MessengerMessage;
+    }>();
+    captured.sendMessengerMessage.mockReturnValueOnce(request.promise);
+    renderWorkspaceChatPageWithShellContexts(
+      `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
+    );
+    await waitFor(() =>
+      expect(captured.composerProps?.onSendSticker).toEqual(expect.any(Function)),
+    );
+    const send = captured.composerProps?.onSendSticker;
+    if (send == null) throw new Error("Missing sticker send handler");
+    const markdown = "![sticker](urn:sticker:11111111-1111-4111-8111-111111111111)";
+    let sending: Promise<void> = Promise.resolve();
+    act(() => {
+      sending = Promise.resolve(send(markdown));
+    });
+    await waitFor(() => expect(captured.sendMessengerMessage).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await navigateTo?.(`/org/org-a/project/project-a/stream/${STREAM_UUID}`);
+    });
+    await act(async () => {
+      request.resolve({ status: "applied", ownerKey, message: applyLastRequestedSentMessage() });
+      await sending;
+    });
+    expect(
+      selectWorkspaceComposerDraft(
+        useWorkspaceComposerDraftStore.getState(),
+        ownerKey,
+        conversationId,
+      )?.content.text,
+    ).toBe("Keep this draft");
+    expect(captured.deleteWorkspaceComposerDraftFromServer).not.toHaveBeenCalled();
+  });
+
+  it("aborts a sticker send after runtime credentials change without deleting the draft", async () => {
+    const session = createSession();
+    const ownerKey = workspaceRuntimeOwnerKey(session);
+    const conversationId = `topic:${STREAM_UUID}:${TOPIC_UUID}`;
+    useWorkspaceComposerDraftStore.getState().setDraft(ownerKey, conversationId, {
+      text: "Keep this draft",
+      replySession: { tabs: [], activeTabId: null },
+    });
+    const request = createDeferred<{
+      status: "applied";
+      ownerKey: string;
+      message: MessengerMessage;
+    }>();
+    let signal: AbortSignal | undefined;
+    captured.sendMessengerMessage.mockImplementationOnce(
+      (options: TestSendMessengerMessageRequest & { signal: AbortSignal }) => {
+        signal = options.signal;
+        return request.promise;
+      },
+    );
+    renderWorkspaceChatPageWithShellContexts(
+      `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
+    );
+    await waitFor(() =>
+      expect(captured.composerProps?.onSendSticker).toEqual(expect.any(Function)),
+    );
+    const send = captured.composerProps?.onSendSticker;
+    if (send == null) throw new Error("Missing sticker send handler");
+    act(() => {
+      void send("![sticker](urn:sticker:11111111-1111-4111-8111-111111111111)");
+    });
+    await waitFor(() => expect(signal).toBeInstanceOf(AbortSignal));
+    act(() =>
+      useWorkspaceAuthStore
+        .getState()
+        .updateTokens(session.accountId, { accessToken: "next-access-token" }),
+    );
+    await waitFor(() => expect(signal?.aborted).toBe(true));
+    expect(
+      selectWorkspaceComposerDraft(
+        useWorkspaceComposerDraftStore.getState(),
+        ownerKey,
+        conversationId,
+      )?.content.text,
+    ).toBe("Keep this draft");
+    expect(captured.deleteWorkspaceComposerDraftFromServer).not.toHaveBeenCalled();
+  });
+
+  it("does not offer sticker sending in an encrypted chat without its key", async () => {
+    const { send } = seedEncryptedReplyComposer("missing");
+    renderWorkspaceChatPageWithShellContexts(
+      `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
+    );
+    await screen.findByText(t("e2ee.lockedDescription"));
+    expect(screen.queryByRole("button", { name: /emoji/i })).not.toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
+    expect(captured.sendMessengerMessage).not.toHaveBeenCalled();
+  });
+
   it("stores a localized outbox error when credentials refresh during send", async () => {
     const session = createSession();
     const sendRequest = createDeferred<{

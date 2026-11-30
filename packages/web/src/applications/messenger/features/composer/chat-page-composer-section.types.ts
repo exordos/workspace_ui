@@ -38,6 +38,7 @@ export interface ChatPageComposerSectionProps {
     files?: File[],
     options?: MessengerSendOptions,
   ) => void | MessageComposerSendResult | Promise<void | MessageComposerSendResult>;
+  onSendSticker?: MessageComposerProps["onSendSticker"]; // Sends without consuming the draft.
   optimisticClearOnSend?: MessageComposerProps["optimisticClearOnSend"];
   sendDisabled?: boolean;
   attachments?: readonly MessageComposerAttachmentView[];

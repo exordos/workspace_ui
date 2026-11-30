@@ -21,6 +21,7 @@ export const ChatPageComposerSection = React.memo(function ChatPageComposerSecti
   onExpandStreamTopics,
   uploadProgress,
   onSend,
+  onSendSticker,
   optimisticClearOnSend,
   sendDisabled,
   attachments,
@@ -78,6 +79,7 @@ export const ChatPageComposerSection = React.memo(function ChatPageComposerSecti
     return (
       <MessageComposer
         onSend={onSend}
+        onSendSticker={onSendSticker}
         optimisticClearOnSend={optimisticClearOnSend}
         sendDisabled={sendDisabled}
         attachments={attachments}
@@ -150,6 +152,7 @@ export const ChatPageComposerSection = React.memo(function ChatPageComposerSecti
     <MessageComposer
       onCreatePoll={onCreatePoll}
       onSend={onSend}
+      onSendSticker={onSendSticker}
       optimisticClearOnSend={optimisticClearOnSend}
       sendDisabled={sendDisabled}
       attachments={attachments}

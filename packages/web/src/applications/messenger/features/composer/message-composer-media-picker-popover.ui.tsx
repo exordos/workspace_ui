@@ -1,7 +1,8 @@
 import EmojiPicker, { EmojiStyle, Theme } from "emoji-picker-react";
-import React from "react";
-import { buildStickerMarkdown } from "~/entities/sticker/sticker.api";
-import { StickerPicker } from "~/features/sticker-picker/sticker-picker.ui";
+import React, { useState } from "react";
+import { StickerAdmin } from "~/applications/messenger/features/manage-stickers/sticker-admin.ui";
+import { StickerPicker } from "~/applications/messenger/features/sticker-picker/sticker-picker.ui";
+import { buildStickerMarkdown } from "~/applications/messenger/model/stickers/sticker.api";
 import { t } from "~/i18n/i18n";
 import { AnchoredPopover } from "~/shared/ui/anchored-popover";
 import { Icon } from "~/shared/ui/icon";
@@ -17,10 +18,13 @@ export const MessageComposerMediaPickerPopover = React.memo(
     onEmojiClick,
     onStickerSelect,
   }: MessageComposerMediaPickerPopoverProps) {
+    const [adminOpen, setAdminOpen] = useState(false);
     return (
       <AnchoredPopover
         open
-        onClose={onClose}
+        onClose={() => {
+          if (!adminOpen) onClose();
+        }}
         panelStyle={mediaPickerStyle}
         panelClassName="max-h-[min(400px,60vh)]"
         testId="composer-media-picker"
@@ -76,6 +80,7 @@ export const MessageComposerMediaPickerPopover = React.memo(
           />
         ) : (
           <StickerPicker
+            adminAction={<StickerAdmin onOpenChange={setAdminOpen} />}
             embedded
             onSelect={(sticker) => {
               onStickerSelect(buildStickerMarkdown(sticker));

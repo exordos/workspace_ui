@@ -1906,6 +1906,58 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     ],
   );
 
+  // Send the sticker through the outbox without consuming the current draft.
+  const handleSendSticker = useCallback(
+    async (content: string) => {
+      if (workspaceReplyHandoffBlocksSend || workspaceReplyHandoffClaimRef.current != null) return;
+      setSendError(null);
+      const isCurrent = captureWorkspaceChatUiAction();
+      if (messages == null || ownerKey == null || conversationId == null) {
+        setSendError(t("workspaceMessenger.runtimeUnavailable"));
+        return;
+      }
+      const target = resolveSendTarget();
+      if (target.status === "blocked") {
+        setSendError(target.error);
+        return;
+      }
+      try {
+        const accepted = await messages.sendDraft({
+          target,
+          markdown: content,
+          crypto: {
+            encrypted: stream?.encryption === true,
+            keyUuid: encryptedChat.sendKeyUuid ?? null,
+            session: encryptedChat.session,
+          },
+          isIntentCurrent: isCurrent,
+          onAccepted: () => {
+            if (!isCurrent()) return;
+            takeOpeningControl();
+            setScrollToBottomAfterSendNonce((value) => value + 1);
+          },
+        });
+        if (accepted != null && !(await accepted.delivery).delivered && isCurrent()) {
+          setSendError(t("message.sendFailed"));
+        }
+      } catch {
+        if (isCurrent()) setSendError(t("message.sendFailed"));
+      }
+    },
+    [
+      captureWorkspaceChatUiAction,
+      conversationId,
+      encryptedChat.sendKeyUuid,
+      encryptedChat.session,
+      messages,
+      ownerKey,
+      resolveSendTarget,
+      stream?.encryption,
+      takeOpeningControl,
+      workspaceReplyHandoffBlocksSend,
+    ],
+  );
+
   const handleOpenWorkspaceJitsiCall = useCallback(
     (url: string, locationName?: string) => {
       if (runtimeContext == null || ownerKey == null) return;
@@ -4202,6 +4254,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
         onComposerAttachmentsChange={syncComposerMedia}
         key={`${encryptedComposerScopeKey}:${conversationId}`}
         onSend={controlledProps?.onSend ?? handleSend}
+        onSendSticker={handleSendSticker}
         attachments={[...restoredAttachments, ...(controlledProps?.attachments ?? [])]}
         onRemoveAttachment={(localId) =>
           handleRemoveComposerAttachment(localId, controlledProps?.onRemoveAttachment ?? noop)
@@ -4257,6 +4310,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       handleClearEncryptedReply,
       handleSend,
       encryptedComposerCapabilities,
+      handleSendSticker,
       encryptedChatAvailable,
       isTopicClosed,
       composerJoinedTop,
@@ -4274,6 +4328,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
         <ChatPageComposerSection
           onCreatePoll={canCreatePoll ? () => setPollDialogOpen(true) : undefined}
           {...controlledProps}
+          onSendSticker={handleSendSticker}
           onOpenComposerMedia={openComposerMedia}
           onComposerAttachmentsChange={syncComposerMedia}
           attachments={[...restoredAttachments, ...controlledProps.attachments]}
@@ -4347,6 +4402,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       handleEditLastMessage,
       handleLoadWorkspaceFilePreview,
       handleRemoveComposerAttachment,
+      handleSendSticker,
       handleRemoveWorkspaceReplyTab,
       handleReorderWorkspaceReplyTab,
       handleSelectWorkspaceReplyTab,
@@ -4563,6 +4619,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
             onExpandStreamTopics={noop}
             uploadProgress={null}
             onSend={handleSend}
+            onSendSticker={handleSendSticker}
             optimisticClearOnSend="after-acceptance"
             sendDisabled={workspaceReplyHandoffBlocksSend}
             onCreateCallLink={undefined}

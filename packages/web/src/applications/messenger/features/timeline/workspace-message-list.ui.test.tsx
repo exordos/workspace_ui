@@ -4847,6 +4847,27 @@ describe("WorkspaceMessageList", () => {
     );
   });
 
+  it("recognizes standalone sticker content and keeps message metadata", () => {
+    const { container } = render(
+      <WorkspaceMessageList
+        messages={[
+          createWorkspaceMessage({
+            uuid: "sticker-message",
+            markdown: "![sticker](urn:sticker:11111111-1111-4111-8111-111111111111)",
+          }),
+        ]}
+        currentUserUuid="current-user-uuid"
+        conversationId="topic:stream-uuid-1:topic-uuid-1"
+      />,
+    );
+    const article = container.querySelector("[data-message-uuid='sticker-message']");
+    expect(article?.querySelector("[data-message-content-kind='sticker']")).toBeInTheDocument();
+    expect(
+      article?.querySelector("[data-sticker-message-meta-overlay='true']"),
+    ).toBeInTheDocument();
+    expect(article?.querySelector("[data-sticker-only-bubble='true']")).toBeInTheDocument();
+  });
+
   it("renders plain Workspace message body through the render core", () => {
     const { container } = render(
       <WorkspaceMessageList

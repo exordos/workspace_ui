@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EncryptedSecretFragment } from "~/applications/messenger/features/decrypted-message/encrypted-chat-message/encrypted-secret-fragment.ui";
+import { StickerMessage } from "~/applications/messenger/features/sticker-message/sticker-message.ui";
 import type {
   MessengerMessage,
   MessengerUuid,
 } from "~/applications/messenger/model/messenger.types";
+import { parseStickerFromContent } from "~/applications/messenger/model/stickers/sticker.api";
 import { WorkspaceAvatar } from "~/features/workspace-avatar/workspace-avatar.ui";
 import { t } from "~/i18n/i18n";
 import { selectUserDisplayName } from "~/modules/users/users-selectors";
@@ -541,6 +543,10 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
       (serverMessage?.payload.kind === "markdown"
         ? serverMessage.payload.content
         : (outgoingMessage?.markdown ?? ""));
+    const stickerReference = useMemo(
+      () => (bodyOverride == null && !pollBody ? parseStickerFromContent(markdown) : null),
+      [bodyOverride, markdown, pollBody],
+    );
     const jitsiLinkOptions = useMemo<JitsiLinkOptions>(
       () => ({ serverBaseUrl: interactiveActions?.jitsiServerBaseUrl }),
       [interactiveActions?.jitsiServerBaseUrl],
@@ -571,9 +577,12 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     );
     const isFailedOutgoing = outgoingMessage?.status === "failed";
     const pollBubbleBackground = isSelected ? "bg-card-bg-active" : "bg-bg-elevated";
-    const bubbleClassName = pollBody
-      ? `workspace-poll-message-bubble w-[360px] max-w-[88%] rounded-lg px-3 py-2 text-sm text-text-primary ${pollBubbleBackground}`
-      : resolveBubbleClassName(owner, isLastInGroup, isJitsiCall, isSelected, isFailedOutgoing);
+    const bubbleClassName =
+      stickerReference != null
+        ? `max-w-[88%] text-sm text-text-primary ${isFailedOutgoing ? "rounded-xl ring-2 ring-danger/80" : isSelected ? "rounded-xl ring-2 ring-accent/70" : ""}`
+        : pollBody
+          ? `workspace-poll-message-bubble w-[360px] max-w-[88%] rounded-lg px-3 py-2 text-sm text-text-primary ${pollBubbleBackground}`
+          : resolveBubbleClassName(owner, isLastInGroup, isJitsiCall, isSelected, isFailedOutgoing);
     const bodyRef = useRef<HTMLDivElement>(null);
     const metaRef = useRef<HTMLSpanElement>(null);
     const renderedBody = useMemo(() => {
@@ -720,6 +729,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     }, [isPreview, renderedBody.structureKey]);
     const preferInlineMeta =
       bodyOverride == null &&
+      stickerReference == null &&
       !isJitsiCall &&
       !(serverMessage != null && hasWorkspaceReactions(serverMessage)) &&
       renderedBody.metadata.preferredMetaPlacement === "inline";
@@ -777,14 +787,15 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
 
     const containsInteractiveBody =
       isJitsiCall ||
-      renderedBody.metadata.hasLinks ||
-      (renderedBody.metadata.hasMentions && interactiveActions?.onOpenMentionUser != null) ||
-      renderedBody.metadata.hasMedia ||
-      renderedBody.metadata.hasAttachments ||
-      renderedBody.hasQuoteSegments ||
-      (!isPreview &&
-        WORKSPACE_MESSAGE_BUBBLE_RENDER_OPTIONS.enableCodeCopy &&
-        renderedBody.metadata.hasCodeBlocks);
+      (stickerReference == null &&
+        (renderedBody.metadata.hasLinks ||
+          (renderedBody.metadata.hasMentions && interactiveActions?.onOpenMentionUser != null) ||
+          renderedBody.metadata.hasMedia ||
+          renderedBody.metadata.hasAttachments ||
+          renderedBody.hasQuoteSegments ||
+          (!isPreview &&
+            WORKSPACE_MESSAGE_BUBBLE_RENDER_OPTIONS.enableCodeCopy &&
+            renderedBody.metadata.hasCodeBlocks)));
     const deliveryIndicator =
       outgoingMessage == null ? null : (
         <WorkspaceMessageOutgoingDeliveryIndicator
@@ -867,6 +878,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
         data-hotkey-reply-eligible={
           quickActionItems.some((action) => action.key === "reply") || undefined
         }
+        data-sticker-only-bubble={stickerReference != null ? "true" : undefined}
         data-workspace-message-interactive-body={containsInteractiveBody ? "true" : "false"}
         data-payload-kind={serverMessage?.payload.kind}
         data-encrypted-message-locked={locked ? "true" : undefined}
@@ -951,6 +963,31 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
               }
               interactive={!isPreview}
             />
+          ) : stickerReference != null ? (
+            <div ref={bodyRef} data-message-body="true" data-message-content-kind="sticker">
+              <div
+                className="relative inline-flex max-w-full align-bottom"
+                data-sticker-media-frame="true"
+              >
+                <StickerMessage
+                  reference={stickerReference}
+                  loadEnabled={passiveContentEnabled}
+                  useSelectedPreview={isOwn}
+                />
+                <div
+                  className="pointer-events-none absolute bottom-1.5 right-1.5 z-base"
+                  data-sticker-message-meta-overlay="true"
+                >
+                  <WorkspaceMessageBubbleMeta
+                    time={time}
+                    createdAt={displayMessage.createdAt}
+                    placement="row"
+                    after={deliveryIndicator}
+                    className="pointer-events-auto !ml-0 rounded-md bg-black/65 px-1.5 py-0.5 !text-white shadow-sm backdrop-blur-sm"
+                  />
+                </div>
+              </div>
+            </div>
           ) : (
             <WorkspaceMessageBody
               bodyRef={bodyRef}
@@ -967,19 +1004,36 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
               useInlineMeta={useInlineMeta}
             />
           ))}
-        <WorkspaceMessageBubbleFooter
-          isJitsiCall={isJitsiCall}
-          pollBody={pollBody}
-          useInlineMeta={useInlineMeta}
-          metaRef={metaRef}
-          time={time}
-          createdAt={displayMessage.createdAt}
-          deliveryIndicator={deliveryIndicator}
-          serverMessage={locked ? null : serverMessage}
-          usersById={usersById}
-          passiveLoadersEnabled={passiveContentEnabled}
-          onToggleMessageReaction={interactiveActions?.onToggleMessageReaction}
-        />
+        {stickerReference != null ? (
+          serverMessage != null && hasWorkspaceReactions(serverMessage) ? (
+            <div
+              className="mt-1 flex min-w-0 items-center"
+              data-sticker-reaction-footer="true"
+              data-workspace-message-reaction-footer="true"
+            >
+              <WorkspaceMessageReactionRow
+                message={serverMessage}
+                usersById={usersById}
+                passiveLoadersEnabled={passiveContentEnabled}
+                onToggleMessageReaction={interactiveActions?.onToggleMessageReaction}
+              />
+            </div>
+          ) : null
+        ) : (
+          <WorkspaceMessageBubbleFooter
+            isJitsiCall={isJitsiCall}
+            pollBody={pollBody}
+            useInlineMeta={useInlineMeta}
+            metaRef={metaRef}
+            time={time}
+            createdAt={displayMessage.createdAt}
+            deliveryIndicator={deliveryIndicator}
+            serverMessage={locked ? null : serverMessage}
+            usersById={usersById}
+            passiveLoadersEnabled={passiveContentEnabled}
+            onToggleMessageReaction={interactiveActions?.onToggleMessageReaction}
+          />
+        )}
         {timeView != null ? (
           <WorkspaceMessageTimeView
             anchor={timeView.anchor}
