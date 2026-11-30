@@ -1,13 +1,10 @@
-import { screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   stickerFromDto,
   stickerRuntimeKey,
 } from "~/applications/messenger/model/stickers/sticker-workspace.repository";
-import {
-  stickerPreviewKey,
-  useStickerStore,
-} from "~/applications/messenger/model/stickers/sticker.model";
+import { useStickerStore } from "~/applications/messenger/model/stickers/sticker.model";
 import type { StickerCatalogRepository } from "~/applications/messenger/model/stickers/sticker.repository";
 import type { Sticker } from "~/applications/messenger/model/stickers/sticker.types";
 import { downloadSticker } from "~/shared/api/messenger-stickers.api";
@@ -48,14 +45,19 @@ function createRepository(resolve: StickerCatalogRepository["resolve"]): Sticker
 }
 
 describe("StickerMessage", () => {
-  it("renders a selected preview before lookup completes and hides a deleted sticker", async () => {
-    const ownerKey = stickerRuntimeKey();
-    useStickerStore.getState().rememberPreview(STICKER, {
-      ownerKey,
-      revision: useStickerStore.getState().revision,
-      blob: new Blob(["image"], { type: "image/gif" }),
-    });
-    useStickerStore.getState().rememberSelection(ownerKey, STICKER);
+  it("reuses media from a previous history mount and hides it if the sticker was deleted", async () => {
+    const first = renderWithProviders(
+      <StickerMessage
+        reference={STICKER.reference}
+        repository={createRepository(() => Promise.resolve(STICKER))}
+      />,
+    );
+    const firstImage = await screen.findByAltText(STICKER.alt);
+    fireEvent.load(firstImage);
+    expect(firstImage).toBeVisible();
+    expect(downloadSticker).toHaveBeenCalledOnce();
+    first.unmount();
+
     let finishLookup!: (sticker: Sticker | null) => void;
     const resolve = vi.fn(
       () =>
@@ -63,43 +65,150 @@ describe("StickerMessage", () => {
           finishLookup = finish;
         }),
     );
-    renderWithProviders(
-      <StickerMessage
-        reference={STICKER.reference}
-        repository={createRepository(resolve)}
-        useSelectedPreview
-      />,
-    );
-
-    expect(screen.getByRole("img", { name: STICKER.alt })).toHaveAttribute(
-      "src",
-      "blob:workspace-sticker",
-    );
-    expect(resolve).toHaveBeenCalledOnce();
-    expect(downloadSticker).not.toHaveBeenCalled();
-
-    finishLookup(null);
-    expect(await screen.findByText("Sticker unavailable")).toBeVisible();
-    expect(useStickerStore.getState().recentSelections).toHaveLength(0);
-    expect(useStickerStore.getState().previews.has(stickerPreviewKey(STICKER))).toBe(false);
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:workspace-sticker");
-  });
-
-  it("resolves a Workspace sticker ID and renders only the sticker media", async () => {
-    const resolve = vi.fn(() => Promise.resolve(STICKER));
-
-    renderWithProviders(
+    const { container } = renderWithProviders(
       <StickerMessage reference={STICKER.reference} repository={createRepository(resolve)} />,
     );
 
-    const image = await screen.findByRole("img", { name: STICKER.alt });
+    const frame = container.querySelector("[data-sticker-message]");
+    const image = screen.getByAltText(STICKER.alt);
+    expect(frame).toHaveStyle({ width: "240px", height: "135px" });
+    expect(image).toHaveAttribute("src", "blob:workspace-sticker");
+    expect(image).not.toBeVisible();
+    fireEvent.load(image);
+    expect(image).toBeVisible();
+    expect(resolve).toHaveBeenCalledOnce();
+    expect(downloadSticker).toHaveBeenCalledOnce();
+
+    finishLookup(null);
+    expect(await screen.findByText("Sticker unavailable")).toBeVisible();
+    expect(container.querySelector("[data-sticker-message]")).toBe(frame);
+    expect(frame).toHaveStyle({ width: "240px", height: "135px" });
+    expect(useStickerStore.getState().cachedStickers.has(STICKER.id)).toBe(false);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:workspace-sticker");
+  });
+
+  it("keeps the cold frame and placeholder until the actual image loads", async () => {
+    const lookup = Promise.withResolvers<Sticker>();
+    const resolve = vi.fn(() => lookup.promise);
+
+    const { container } = renderWithProviders(
+      <StickerMessage reference={STICKER.reference} repository={createRepository(resolve)} />,
+    );
+
+    const frame = container.querySelector("[data-sticker-message]");
+    expect(frame).toHaveStyle({ width: "160px", height: "160px" });
+    expect(screen.getByRole("status")).toBeVisible();
+
+    lookup.resolve(STICKER);
+    const image = await screen.findByAltText(STICKER.alt);
 
     expect(resolve).toHaveBeenCalledWith(STICKER.reference, expect.any(AbortSignal));
     expect(image).toHaveAttribute("src", "blob:workspace-sticker");
     expect(image).toHaveAttribute("width", "480");
     expect(image).toHaveAttribute("height", "270");
-    expect(image.parentElement).toHaveStyle({ aspectRatio: `${16 / 9}`, width: "240px" });
+    expect(image).not.toBeVisible();
+    expect(screen.getByRole("status")).toBeVisible();
+    expect(container.querySelector("[data-sticker-message]")).toBe(frame);
+    expect(frame).toHaveStyle({ width: "160px", height: "160px" });
+
+    fireEvent.load(image);
+    expect(image).toBeVisible();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(frame).toHaveStyle({ width: "160px", height: "160px" });
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("removes bytes cached by another surface while a missing-card lookup was pending", async () => {
+    const lookup = Promise.withResolvers<Sticker | null>();
+    renderWithProviders(
+      <StickerMessage
+        reference={STICKER.reference}
+        repository={createRepository(() => lookup.promise)}
+      />,
+    );
+    const store = useStickerStore.getState();
+    const preview = {
+      ownerKey: stickerRuntimeKey(),
+      revision: store.revision,
+      accessVersion: 0,
+      blob: new Blob(["image"]),
+    };
+    act(() => store.rememberPreview(STICKER, preview));
+    expect(useStickerStore.getState().cachedStickers.has(STICKER.id)).toBe(true);
+
+    lookup.resolve(null);
+    expect(await screen.findByText("Sticker unavailable")).toBeVisible();
+    expect(useStickerStore.getState().cachedStickers.has(STICKER.id)).toBe(false);
+  });
+
+  it("keeps the placeholder until replacement bytes for the same sticker load", () => {
+    const ownerKey = stickerRuntimeKey();
+    const store = useStickerStore.getState();
+    const firstPreview = {
+      ownerKey,
+      revision: store.revision,
+      accessVersion: 0,
+      blob: new Blob(["first"], { type: "image/gif" }),
+    };
+    store.rememberPreview(STICKER, firstPreview);
+    vi.mocked(URL.createObjectURL)
+      .mockReturnValueOnce("blob:first")
+      .mockReturnValueOnce("blob:next");
+    const lookup = Promise.withResolvers<Sticker>();
+
+    renderWithProviders(
+      <StickerMessage
+        reference={STICKER.reference}
+        repository={createRepository(() => lookup.promise)}
+      />,
+    );
+    fireEvent.load(screen.getByAltText(STICKER.alt));
+    expect(screen.getByRole("img", { name: STICKER.alt })).toBeVisible();
+
+    act(() => {
+      store.discardPreview(STICKER, firstPreview);
+      store.rememberPreview(STICKER, { ...firstPreview, blob: new Blob(["next"]) });
+    });
+    const image = screen.getByAltText(STICKER.alt);
+    expect(image).toHaveAttribute("src", "blob:next");
+    expect(image).not.toBeVisible();
+    expect(screen.getByRole("status")).toBeVisible();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:first");
+
+    fireEvent.load(image);
+    expect(image).toBeVisible();
+    expect(downloadSticker).not.toHaveBeenCalled();
+  });
+
+  it("keeps a loaded image visible when its cached data URL is unchanged", () => {
+    const ownerKey = stickerRuntimeKey();
+    const store = useStickerStore.getState();
+    const preview = {
+      ownerKey,
+      revision: store.revision,
+      accessVersion: 0,
+      blob: new Blob(["image"], { type: "image/gif" }),
+      dataUrl: "data:image/gif;base64,aW1hZ2U=",
+    };
+    store.rememberPreview(STICKER, preview);
+    const lookup = Promise.withResolvers<Sticker>();
+
+    renderWithProviders(
+      <StickerMessage
+        reference={STICKER.reference}
+        repository={createRepository(() => lookup.promise)}
+      />,
+    );
+    const image = screen.getByAltText(STICKER.alt);
+    fireEvent.load(image);
+
+    act(() => {
+      store.discardPreview(STICKER, preview);
+      store.rememberPreview(STICKER, { ...preview });
+    });
+    expect(image).toBeVisible();
+    expect(image).toHaveAttribute("src", preview.dataUrl);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("renders a safe placeholder when the repository cannot resolve a sticker", async () => {

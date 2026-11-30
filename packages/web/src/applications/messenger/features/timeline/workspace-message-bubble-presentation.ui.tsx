@@ -969,11 +969,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
                 className="relative inline-flex max-w-full align-bottom"
                 data-sticker-media-frame="true"
               >
-                <StickerMessage
-                  reference={stickerReference}
-                  loadEnabled={passiveContentEnabled}
-                  useSelectedPreview={isOwn}
-                />
+                <StickerMessage reference={stickerReference} loadEnabled={passiveContentEnabled} />
                 <div
                   className="pointer-events-none absolute bottom-1.5 right-1.5 z-base"
                   data-sticker-message-meta-overlay="true"

@@ -4,6 +4,9 @@ import {
   stickerRuntimeKey,
 } from "~/applications/messenger/model/stickers/sticker-workspace.repository";
 import {
+  getCachedStickerForMedia,
+  getStickerAccessVersion,
+  isStickerUnavailableError,
   stickerPreviewKey,
   useStickerStore,
 } from "~/applications/messenger/model/stickers/sticker.model";
@@ -13,7 +16,6 @@ import type {
 } from "~/applications/messenger/model/stickers/sticker.types";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { t } from "~/i18n/i18n";
-import { MessengerApiError } from "~/shared/api/messenger-client";
 import { downloadSticker } from "~/shared/api/messenger-stickers.api";
 import { createLogger } from "~/shared/lib/logger";
 import { createDisplayableBlobUrl } from "~/shared/lib/media-display-url.lib";
@@ -26,35 +28,51 @@ export function StickerMedia({
   className,
   style,
   retryEnabled = false,
-  revalidatePreview = false,
-  preview,
+  cacheMode,
+  initialAccessVersion,
+  loadingPlaceholder,
 }: Readonly<{
   sticker: Sticker;
   retryEnabled?: boolean;
   className?: string;
   style?: React.CSSProperties;
-  revalidatePreview?: boolean;
-  preview?: StickerPreview;
+  cacheMode?: "reuse" | "revalidate";
+  initialAccessVersion?: number;
+  loadingPlaceholder?: React.ReactElement;
 }>) {
   const ownerKey = useWorkspaceAuthStore(() => stickerRuntimeKey());
   const revision = useStickerStore((state) => state.revision);
-  const [attempt, setAttempt] = useState(0);
-  const cachedPreview =
-    attempt === 0 && preview?.ownerKey === ownerKey && preview.revision === revision
-      ? preview
-      : undefined;
   const { id, url: mediaUrl, format } = sticker;
-  const previewKey = stickerPreviewKey(sticker);
-  const key = `${ownerKey}:${revision}:${previewKey}:${attempt}`;
+  const accessVersion = useStickerStore((state) => getStickerAccessVersion(state, id));
+  const preview = useStickerStore((state) =>
+    cacheMode ? getCachedStickerForMedia(state, sticker)?.preview : undefined,
+  );
+  const revalidatePreview = cacheMode === "revalidate";
+  const mediaKey = `${ownerKey}:${revision}:${stickerPreviewKey(sticker)}`;
+  const [request, setRequest] = useState(() => ({
+    mediaKey,
+    version: initialAccessVersion ?? accessVersion,
+    attempt: 0,
+  }));
+  const currentRequest = request.mediaKey === mediaKey ? request : undefined;
+  const attempt = currentRequest?.attempt ?? 0;
+  const version = currentRequest?.version ?? initialAccessVersion ?? accessVersion;
+  const retry = () => setRequest({ mediaKey, version: accessVersion, attempt: attempt + 1 });
+  const key = `${mediaKey}:${version}:${attempt}`;
   const [state, setState] = useState<{
     key: string;
     url?: string;
     error?: boolean;
-    loaded?: boolean;
-    preview?: StickerPreview;
+    loaded?: string | StickerPreview;
+    pendingPreview?: StickerPreview;
   }>({ key });
   const url = state.key === key ? state.url : undefined;
-  const error = state.key === key && state.error === true;
+  // Keep the mounted URL when the image publishes a shared preview.
+  const cachedPreview = url == null && attempt === 0 ? preview : undefined;
+  const src = cachedPreview ? cachedPreview.dataUrl : url;
+  const source = src ?? cachedPreview;
+  const loaded = source != null && state.key === key && state.loaded === source;
+  const error = version !== accessVersion || (state.key === key && state.error === true);
   const container = useRef<HTMLSpanElement>(null);
   const attachCachedImage = useCallback(
     (image: HTMLImageElement | null) => {
@@ -70,15 +88,19 @@ export function StickerMedia({
     if (error || (cachedPreview && !revalidatePreview)) return;
     const controller = new AbortController();
     const urls: string[] = [];
-    const isCurrent = () =>
-      !controller.signal.aborted &&
-      ownerKey === stickerRuntimeKey() &&
-      revision === useStickerStore.getState().revision;
+    const isCurrent = () => {
+      const store = useStickerStore.getState();
+      return (
+        !controller.signal.aborted &&
+        ownerKey === stickerRuntimeKey() &&
+        revision === store.revision &&
+        version === getStickerAccessVersion(store, id)
+      );
+    };
     let started = false;
     const start = () => {
       if (started) return;
       started = true;
-      const expectedPreview = useStickerStore.getState().previews.get(previewKey);
       void (async () => {
         try {
           const blob = await downloadSticker(stickerRequestOptions(controller.signal), {
@@ -95,22 +117,24 @@ export function StickerMedia({
           setState({
             key,
             url,
-            preview: revalidatePreview
-              ? { blob, dataUrl: url.startsWith("data:") ? url : undefined, ownerKey, revision }
+            pendingPreview: cacheMode
+              ? {
+                  blob,
+                  dataUrl: url.startsWith("data:") ? url : undefined,
+                  ownerKey,
+                  revision,
+                  accessVersion: version,
+                }
               : undefined,
           });
         } catch (error) {
           if (!isCurrent()) return;
-          const inaccessible =
-            error instanceof MessengerApiError && [401, 403, 404, 410].includes(error.status);
+          const inaccessible = isStickerUnavailableError(error);
           if (cachedPreview && !inaccessible) return;
 
           mediaLog.warn("Sticker download failed");
           setState({ key, error: true });
-          const store = useStickerStore.getState();
-          if (inaccessible && (expectedPreview || !store.previews.has(previewKey))) {
-            store.invalidatePreview({ id, url: mediaUrl, format }, expectedPreview);
-          }
+          if (inaccessible) useStickerStore.getState().markStickerUnavailable(id);
         }
       })();
     };
@@ -141,17 +165,18 @@ export function StickerMedia({
     key,
     mediaUrl,
     ownerKey,
-    previewKey,
     revalidatePreview,
     revision,
+    version,
+    cacheMode,
   ]);
-  let status = "loading";
-  let content = <span role="status">{t("sticker.loading")}</span>;
+  let status = loaded ? "ready" : "loading";
+  let content = loadingPlaceholder ?? <span role="status">{t("sticker.loading")}</span>;
   if (error) {
     status = "unavailable";
     content = (
       <span
-        className={`flex w-full flex-col items-center justify-center gap-2 text-center text-sm text-text-muted ${retryEnabled ? "min-h-40 pb-8" : ""}`}
+        className={`flex w-full flex-col items-center justify-center gap-2 text-center text-sm text-text-muted ${retryEnabled ? "px-2 pb-6" : ""}`}
       >
         <span role="img" aria-label={t("sticker.unavailable")}>
           {t("sticker.unavailable")}
@@ -160,43 +185,45 @@ export function StickerMedia({
           <button
             type="button"
             className="rounded px-2 py-1 text-accent hover:bg-card-bg-active"
-            onClick={() => setAttempt((value) => value + 1)}
+            onClick={retry}
           >
             {t("sticker.retryLoad")}
           </button>
         )}
       </span>
     );
-  } else if (url || cachedPreview) {
-    status = state.key === key && state.loaded ? "ready" : "loading";
+  } else if (source != null) {
+    const showPlaceholder = loadingPlaceholder != null && !loaded;
     content = (
-      <img
-        ref={cachedPreview ? attachCachedImage : undefined}
-        src={cachedPreview ? cachedPreview.dataUrl : url}
-        alt={sticker.alt}
-        width={sticker.media.width}
-        height={sticker.media.height}
-        className="max-h-full max-w-full object-contain"
-        style={{ maxHeight: style?.maxHeight }}
-        loading={cachedPreview ? "eager" : "lazy"}
-        draggable={false}
-        onLoad={() => {
-          const loadedPreview = state.key === key ? state.preview : undefined;
-          setState({ key, url, loaded: true, preview: loadedPreview });
-          if (!cachedPreview && loadedPreview)
-            useStickerStore.getState().rememberPreview(sticker, loadedPreview);
-        }}
-        onError={() => {
-          mediaLog.warn("Sticker image decoding failed");
-          if (cachedPreview) {
-            if (revalidatePreview) setAttempt((value) => value + 1);
+      <>
+        {showPlaceholder ? loadingPlaceholder : null}
+        <img
+          key={key}
+          ref={attachCachedImage}
+          src={src}
+          alt={sticker.alt}
+          width={sticker.media.width}
+          height={sticker.media.height}
+          className="max-h-full max-w-full object-contain"
+          style={{
+            maxHeight: style?.maxHeight,
+            ...(showPlaceholder ? { visibility: "hidden", position: "absolute" } : undefined),
+          }}
+          loading={cachedPreview || loadingPlaceholder ? "eager" : "lazy"}
+          draggable={false}
+          onLoad={() => {
+            const pending = state.key === key ? state.pendingPreview : undefined;
+            setState({ key, url, loaded: source });
+            if (pending) useStickerStore.getState().rememberPreview(sticker, pending);
+          }}
+          onError={() => {
+            mediaLog.warn("Sticker image decoding failed");
+            if (cachedPreview && revalidatePreview) retry();
             else setState({ key, error: true });
-            useStickerStore.getState().invalidatePreview(sticker, cachedPreview);
-          } else {
-            setState({ key, error: true });
-          }
-        }}
-      />
+            if (cachedPreview) useStickerStore.getState().discardPreview(sticker, cachedPreview);
+          }}
+        />
+      </>
     );
   }
   return (

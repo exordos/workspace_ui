@@ -19,12 +19,11 @@ interface StickerPage {
 type FirstPageKey = `${StickerCategory | "all"}:${boolean}`;
 type StickerMediaIdentity = Pick<Sticker, "id" | "format" | "url">;
 
-interface SelectedSticker {
+interface CachedSticker {
   sticker: Sticker;
-  previewKey: string;
+  preview?: StickerPreview;
 }
 
-const MAX_RECENT_SELECTIONS = 4;
 const MAX_PREVIEWS = 64;
 const MAX_PREVIEW_BYTES = 32 * 1024 * 1024;
 
@@ -39,10 +38,11 @@ interface StickerState extends StickerPage {
   mutationError: string | null;
   pendingFavorites: readonly string[];
   revision: number;
-  recentSelections: readonly SelectedSticker[];
-  previews: ReadonlyMap<string, StickerPreview>;
+  cachedStickers: ReadonlyMap<string, CachedSticker>;
+  stickerAccessVersions: ReadonlyMap<string, number>;
   rememberPreview: (sticker: Sticker, preview: StickerPreview) => void;
-  invalidatePreview: (sticker: StickerMediaIdentity, expected?: StickerPreview) => void;
+  discardPreview: (sticker: StickerMediaIdentity, preview: StickerPreview) => void;
+  markStickerUnavailable: (stickerId: string) => void;
   rememberSelection: (owner: string | null, sticker: Sticker) => void;
   loadCatalog: (query?: StickerListQuery) => Promise<void>;
   loadMore: () => Promise<void>;
@@ -65,7 +65,8 @@ const emptyView = {
   loadingMore: false,
   error: null,
 };
-const emptyPreviews: ReadonlyMap<string, StickerPreview> = new Map();
+const emptyCachedStickers: ReadonlyMap<string, CachedSticker> = new Map();
+const emptyStickerAccessVersions: ReadonlyMap<string, number> = new Map();
 const initial = {
   ...emptyView,
   ownerKey: null,
@@ -73,16 +74,37 @@ const initial = {
   mutationError: null,
   pendingFavorites: [],
   revision: 0,
-  recentSelections: [],
-  previews: emptyPreviews,
+  cachedStickers: emptyCachedStickers,
+  stickerAccessVersions: emptyStickerAccessVersions,
 };
+
+export function getStickerAccessVersion(
+  state: Pick<StickerState, "stickerAccessVersions">,
+  stickerId: string,
+): number {
+  return state.stickerAccessVersions.get(stickerId) ?? 0;
+}
+
+export function isStickerUnavailableError(error: unknown): boolean {
+  return error instanceof MessengerApiError && [401, 403, 404, 410].includes(error.status);
+}
 
 export function stickerPreviewKey(sticker: StickerMediaIdentity): string {
   return `${sticker.id}:${sticker.format}:${sticker.url}`;
 }
 
-function retainedPreviewBytes(preview: StickerPreview): number {
-  return preview.blob.size + (preview.dataUrl?.length ?? 0) * 2;
+function retainedPreviewBytes(preview?: StickerPreview): number {
+  return preview ? preview.blob.size + (preview.dataUrl?.length ?? 0) * 2 : 0;
+}
+
+export function getCachedStickerForMedia(
+  state: Pick<StickerState, "cachedStickers">,
+  sticker: StickerMediaIdentity,
+): CachedSticker | undefined {
+  const cached = state.cachedStickers.get(sticker.id);
+  return cached?.sticker.url === sticker.url && cached.sticker.format === sticker.format
+    ? cached
+    : undefined;
 }
 
 function firstPageKey(query: StickerListQuery): FirstPageKey | null {
@@ -113,8 +135,8 @@ function stickerLoadFailure(
     ...(accessDenied
       ? {
           firstPages: {},
-          recentSelections: [],
-          previews: emptyPreviews,
+          cachedStickers: emptyCachedStickers,
+          stickerAccessVersions: emptyStickerAccessVersions,
           revision: revision + 1,
           items: [],
           hasPage: false,
@@ -125,6 +147,20 @@ function stickerLoadFailure(
 }
 
 export const useStickerStore = create<StickerState>((set, get) => {
+  const rememberSticker = (entry: CachedSticker) => {
+    const cachedStickers = new Map(get().cachedStickers);
+    cachedStickers.delete(entry.sticker.id);
+    let bytes = retainedPreviewBytes(entry.preview);
+    for (const cached of cachedStickers.values()) bytes += retainedPreviewBytes(cached.preview);
+    for (const [id, cached] of cachedStickers) {
+      if (cachedStickers.size < MAX_PREVIEWS && bytes <= MAX_PREVIEW_BYTES) break;
+      cachedStickers.delete(id);
+      bytes -= retainedPreviewBytes(cached.preview);
+    }
+    cachedStickers.set(entry.sticker.id, entry);
+    set({ cachedStickers });
+  };
+
   const load = async (query: StickerListQuery, append: boolean) => {
     const state = get();
     const ownerKey = stickerRuntimeKey();
@@ -179,62 +215,37 @@ export const useStickerStore = create<StickerState>((set, get) => {
     ...initial,
     rememberPreview(sticker, preview) {
       const state = get();
-      const bytes = retainedPreviewBytes(preview);
       if (
         preview.ownerKey === null ||
         preview.ownerKey !== stickerRuntimeKey() ||
         preview.revision !== state.revision ||
-        bytes > MAX_PREVIEW_BYTES
+        preview.accessVersion !== getStickerAccessVersion(state, sticker.id) ||
+        // The file behind a sticker UUID is immutable. Keep the first decoded preview.
+        state.cachedStickers.get(sticker.id)?.preview ||
+        retainedPreviewBytes(preview) > MAX_PREVIEW_BYTES
       )
         return;
-
-      const key = stickerPreviewKey(sticker);
-      const previews = new Map(state.previews);
-      previews.delete(key);
-      let totalBytes = bytes;
-      for (const cached of previews.values()) totalBytes += retainedPreviewBytes(cached);
-      for (const [oldestKey, cached] of previews) {
-        if (previews.size < MAX_PREVIEWS && totalBytes <= MAX_PREVIEW_BYTES) break;
-        previews.delete(oldestKey);
-        totalBytes -= retainedPreviewBytes(cached);
-      }
-      previews.set(key, preview);
-      set({ previews });
+      rememberSticker({ sticker, preview });
     },
-    invalidatePreview(sticker, expected) {
-      const key = stickerPreviewKey(sticker);
-      set((state) => {
-        const cached = state.previews.get(key);
-        if (
-          expected &&
-          (expected.ownerKey !== stickerRuntimeKey() ||
-            expected.revision !== state.revision ||
-            (cached !== undefined && cached !== expected))
-        )
-          return state;
-
-        const recentSelections = state.recentSelections.filter((entry) => entry.previewKey !== key);
-        if (!cached) {
-          return recentSelections.length === state.recentSelections.length
-            ? state
-            : { recentSelections };
-        }
-        const previews = new Map(state.previews);
-        previews.delete(key);
-        return { previews, recentSelections };
-      });
+    discardPreview(sticker, preview) {
+      const state = get();
+      if (getCachedStickerForMedia(state, sticker)?.preview !== preview) return;
+      const cachedStickers = new Map(state.cachedStickers);
+      cachedStickers.delete(sticker.id);
+      set({ cachedStickers });
+    },
+    markStickerUnavailable(stickerId) {
+      const state = get();
+      // Keep the version independently of capacity eviction and pending downloads.
+      const stickerAccessVersions = new Map(state.stickerAccessVersions);
+      stickerAccessVersions.set(stickerId, getStickerAccessVersion(state, stickerId) + 1);
+      const cachedStickers = new Map(state.cachedStickers);
+      cachedStickers.delete(stickerId);
+      set({ cachedStickers, stickerAccessVersions });
     },
     rememberSelection(owner, sticker) {
       if (owner === null || owner !== stickerRuntimeKey()) return;
-      const previewKey = stickerPreviewKey(sticker);
-      set((state) => ({
-        recentSelections: [
-          ...state.recentSelections
-            .filter((entry) => entry.sticker.id !== sticker.id)
-            .slice(-(MAX_RECENT_SELECTIONS - 1)),
-          { sticker, previewKey },
-        ],
-      }));
+      if (!get().cachedStickers.has(sticker.id)) rememberSticker({ sticker });
     },
     loadCatalog: (query = {}) => load(query, false),
     loadMore: () => load(get().query, true),
@@ -247,8 +258,8 @@ export const useStickerStore = create<StickerState>((set, get) => {
       set((state) => ({
         revision: state.revision + 1,
         firstPages: {},
-        recentSelections: [],
-        previews: emptyPreviews,
+        cachedStickers: emptyCachedStickers,
+        stickerAccessVersions: emptyStickerAccessVersions,
       }));
       await load(get().query, false);
     },

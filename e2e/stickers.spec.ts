@@ -9,6 +9,7 @@ import { createMessengerPlacementUuid } from "../packages/web/src/applications/m
 import { E2E_TOPIC_UUID } from "./mocks/workspace-default-responses";
 
 const ID = "11111111-1111-4111-8111-111111111111";
+const PEER_STICKER_ID = "22222222-2222-4222-8222-222222222222";
 const OTHER_TOPIC = "66666666-6666-4666-8666-666666666666";
 const MARKDOWN = `![sticker](urn:sticker:${ID})`;
 
@@ -17,6 +18,7 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
   let favorite = false;
   let failNextDownload = false;
   let downloadCount = 0;
+  let peerDownloads = 0;
   let catalogGate: Promise<void> | undefined;
   let downloadGate: Promise<void> | undefined;
   let sendGate: Promise<void> | undefined;
@@ -43,6 +45,8 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
     };
     if (url.pathname.endsWith("/download")) {
       downloadCount += 1;
+      if (url.pathname.endsWith(`/stickers/${PEER_STICKER_ID}/actions/download`))
+        peerDownloads += 1;
       await downloadGate;
       expect(route.request().headers().authorization).toMatch(/^Bearer /);
       if (failNextDownload) {
@@ -62,12 +66,35 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
       await route.fulfill({ status: 200, body: "" });
     } else {
       await catalogGate;
+      const requestedIds = url.searchParams.getAll("uuid");
+      const peerCard = {
+        ...card,
+        id: PEER_STICKER_ID,
+        alt_text: "Sticker from history",
+        media: {
+          ...card.media,
+          url: `/api/workspace/v1/messenger/stickers/${PEER_STICKER_ID}/actions/download`,
+        },
+      };
+      const cards =
+        requestedIds.length > 0
+          ? [card, peerCard].filter((entry) => requestedIds.includes(entry.id))
+          : [card];
       await route.fulfill({
-        json: url.searchParams.get("category") === "gif" ? [] : [card],
+        json: url.searchParams.get("category") === "gif" ? [] : cards,
         headers: { "X-Pagination-Limit": "50" },
       });
     }
   });
+  const peerMessage = {
+    ...messageSuccess(
+      `![sticker](urn:sticker:${PEER_STICKER_ID})`,
+      "33333333-3333-4333-8333-333333333333",
+    ),
+    topic_uuid: OTHER_TOPIC,
+    author_uuid: "44444444-4444-4444-8444-444444444444",
+    is_own: false,
+  };
   let sentMessage: ReturnType<typeof messageSuccess> | null = null;
   await page.route(/\/api\/workspace\/v1\/messenger\/messages\/?(?:\?|$)/, async (route) => {
     if (route.request().method() === "POST") {
@@ -82,7 +109,7 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
       const params = new URL(route.request().url()).searchParams;
       const read = params.get("read");
       const topic = params.get("topic_uuid");
-      const messages = sentMessage ? [...messagesSuccess(), sentMessage] : messagesSuccess();
+      const messages = [...messagesSuccess(), peerMessage, ...(sentMessage ? [sentMessage] : [])];
       await route.fulfill({
         json: messages.filter(
           (message) =>
@@ -185,23 +212,55 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
   const sidebar = page.getByRole("navigation", { name: "Chat list" });
   await sidebar.getByRole("link", { name: "General", exact: true }).hover();
   await sidebar.getByTestId("sidebar-stream-expand-chevron").click({ timeout: 5000 });
-  await sidebar.locator(`[data-sidebar-topic-uuid="${OTHER_TOPIC}"]`).click({ timeout: 5000 });
+  const secondTopic = sidebar.locator(`[data-sidebar-topic-uuid="${OTHER_TOPIC}"]`);
+  await secondTopic.click({ timeout: 5000 });
   await expect(page).toHaveURL(new RegExp(`/topic/${OTHER_TOPIC}$`));
+  const historySticker = page.getByRole("img", { name: "Sticker from history" });
+  await expect(historySticker).toBeVisible();
+  expect(peerDownloads).toBe(1);
   await expectWarmCatalog(async () => {
     await mediaButton.click();
     await stickersTab.click();
   });
   await page.goBack();
+  await expect(historySticker).toHaveCount(0);
+  const historyRefresh = Promise.withResolvers<void>();
+  catalogGate = historyRefresh.promise;
+  try {
+    const refreshing = page.waitForRequest((request) =>
+      new URL(request.url()).searchParams.getAll("uuid").includes(PEER_STICKER_ID),
+    );
+    await secondTopic.click({ timeout: 5000 });
+    await refreshing;
+    await expect(historySticker).toBeVisible();
+    expect(peerDownloads).toBe(1);
+  } finally {
+    historyRefresh.resolve();
+    catalogGate = undefined;
+  }
+  await page.goBack();
   failNextDownload = true;
-  await page.reload();
-  await page
-    .locator('[data-sticker-message="true"]')
-    .getByRole("button", { name: /повторить|try again/i })
-    .click();
-  await expect(image).toBeVisible();
-  await expect(
-    page.locator('[data-sticker-message="true"] [data-sticker-media-status="ready"]'),
-  ).toBeVisible();
+  const lookup = Promise.withResolvers<void>();
+  catalogGate = lookup.promise;
+  try {
+    await page.reload();
+    const frame = page.locator('[data-sticker-media-frame="true"]');
+    const frameSize = { width: 160, height: 160 };
+    await expect(frame.getByRole("status")).toBeVisible();
+    expect(await frame.boundingBox()).toMatchObject(frameSize);
+
+    lookup.resolve();
+    const retry = frame.getByRole("button", { name: /повторить|try again/i });
+    await expect(retry).toBeVisible();
+    expect(await frame.boundingBox()).toMatchObject(frameSize);
+
+    await retry.click();
+    await expect(frame.locator('[data-sticker-media-status="ready"] img')).toBeVisible();
+    expect(await frame.boundingBox()).toMatchObject(frameSize);
+  } finally {
+    lookup.resolve();
+    catalogGate = undefined;
+  }
 });
 
 test("Sticker management dialog keeps the picker open and edits a card @mock", async ({

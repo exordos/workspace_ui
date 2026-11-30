@@ -3,7 +3,8 @@ import { StickerMedia } from "~/applications/messenger/features/sticker-media/st
 import { stickerCatalogRepository } from "~/applications/messenger/model/stickers/sticker-catalog.api";
 import { stickerRuntimeKey } from "~/applications/messenger/model/stickers/sticker-workspace.repository";
 import {
-  stickerPreviewKey,
+  getStickerAccessVersion,
+  isStickerUnavailableError,
   useStickerStore,
 } from "~/applications/messenger/model/stickers/sticker.model";
 import type { StickerCatalogRepository } from "~/applications/messenger/model/stickers/sticker.repository";
@@ -13,22 +14,36 @@ import type {
 } from "~/applications/messenger/model/stickers/sticker.types";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { t } from "~/i18n/i18n";
-import { MessengerApiError } from "~/shared/api/messenger-client";
 
 interface StickerMessageProps {
   reference: StickerReference;
   loadEnabled?: boolean;
   repository?: StickerCatalogRepository;
-  useSelectedPreview?: boolean;
 }
 
-type StickerMessageState =
-  | { referenceKey: string; status: "loading" }
-  | { referenceKey: string; status: "ready"; sticker: Sticker }
-  | { referenceKey: string; status: "unavailable" };
+const DEFAULT_FRAME_SIZE = 160;
+const MIN_FRAME_SIZE = 112;
+const MAX_FRAME_SIZE = 240;
 
-function referenceKey(reference: StickerReference): string {
-  return `workspace:${reference.stickerId}`;
+function stickerFrameSize(media?: Sticker["media"]): { width: number; height: number } {
+  const { width, height } = media ?? {};
+  if (
+    width == null ||
+    height == null ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return { width: DEFAULT_FRAME_SIZE, height: DEFAULT_FRAME_SIZE };
+  }
+
+  const scale = Math.min(1, MAX_FRAME_SIZE / Math.max(width, height));
+  // Leave room for the placeholder, timestamp, and retry on narrow stickers.
+  return {
+    width: Math.max(MIN_FRAME_SIZE, Math.round(width * scale)),
+    height: Math.max(MIN_FRAME_SIZE, Math.round(height * scale)),
+  };
 }
 
 function StickerPlaceholder({
@@ -38,7 +53,7 @@ function StickerPlaceholder({
 
   return (
     <div
-      className="flex h-40 w-40 flex-col items-center justify-center gap-2 rounded-xl bg-card-bg text-text-muted"
+      className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-xl bg-card-bg px-2 text-center text-text-muted"
       data-sticker-status={status}
       role={status === "loading" ? "status" : "img"}
       aria-label={label}
@@ -55,126 +70,89 @@ export function StickerMessage({
   reference,
   loadEnabled = true,
   repository = stickerCatalogRepository,
-  useSelectedPreview = false,
 }: Readonly<StickerMessageProps>): React.ReactElement {
   const owner = useWorkspaceAuthStore(() => stickerRuntimeKey());
   const revision = useStickerStore((state) => state.revision);
-  const currentReferenceKey = `${owner}:${revision}:${referenceKey(reference)}`;
-  const [selection] = useState(() => ({
-    referenceKey: currentReferenceKey,
-    entry: useSelectedPreview
-      ? useStickerStore
-          .getState()
-          .recentSelections.find(({ sticker }) => sticker.id === reference.stickerId)
-      : undefined,
+  const { stickerId } = reference;
+  const accessVersion = useStickerStore((state) => getStickerAccessVersion(state, stickerId));
+  const key = `${owner}:${revision}:${stickerId}`;
+  const [firstRender] = useState(() => ({
+    key,
+    sticker: useStickerStore.getState().cachedStickers.get(stickerId)?.sticker,
+    accessVersion,
   }));
-  const cached =
-    useSelectedPreview && selection.referenceKey === currentReferenceKey
-      ? selection.entry
-      : undefined;
-  const cachedPreview = useStickerStore((store) =>
-    cached ? store.previews.get(cached.previewKey) : undefined,
+  const initial = firstRender.key === key ? firstRender : undefined;
+  const initialAccessVersion = initial?.accessVersion ?? accessVersion;
+  const useCached = initial?.sticker != null;
+  const cachedSticker = useStickerStore((store) =>
+    useCached ? store.cachedStickers.get(stickerId)?.sticker : undefined,
   );
-  const hasRecentSelection = useStickerStore(
-    (store) =>
-      cached != null &&
-      store.recentSelections.some((entry) => entry.previewKey === cached.previewKey),
-  );
-  const [state, setState] = useState<StickerMessageState>({
-    referenceKey: currentReferenceKey,
-    status: "loading",
-  });
+  const [lookup, setLookup] = useState<{ key: string; sticker: Sticker | null }>();
 
   useEffect(() => {
     if (!loadEnabled) return;
 
     const controller = new AbortController();
-    const isCurrent = () =>
-      !controller.signal.aborted &&
-      owner === stickerRuntimeKey() &&
-      revision === useStickerStore.getState().revision;
-    const expectedPreview = cached
-      ? useStickerStore.getState().previews.get(cached.previewKey)
-      : undefined;
-    const invalidatePreview = () => {
-      const store = useStickerStore.getState();
-      if (cached && (expectedPreview || !store.previews.has(cached.previewKey))) {
-        store.invalidatePreview(cached.sticker, expectedPreview);
+    const version = getStickerAccessVersion(useStickerStore.getState(), stickerId);
+    void (async () => {
+      let sticker: Sticker | null;
+      let unavailable: boolean;
+      try {
+        sticker = await repository.resolve(reference, controller.signal);
+        unavailable = sticker == null;
+      } catch (error) {
+        unavailable = isStickerUnavailableError(error);
+        sticker =
+          !unavailable && useCached
+            ? (useStickerStore.getState().cachedStickers.get(stickerId)?.sticker ?? null)
+            : null;
       }
-    };
-
-    void repository
-      .resolve(reference, controller.signal)
-      .then((sticker) => {
-        if (!isCurrent()) return;
-        if (sticker == null) invalidatePreview();
-        setState(
-          sticker == null
-            ? { referenceKey: currentReferenceKey, status: "unavailable" }
-            : { referenceKey: currentReferenceKey, status: "ready", sticker },
-        );
-      })
-      .catch((error: unknown) => {
-        if (!isCurrent()) return;
-        const denied =
-          error instanceof MessengerApiError && [401, 403, 404, 410].includes(error.status);
-        if (denied) invalidatePreview();
-        const hasCachedSticker =
-          cached != null &&
-          useStickerStore
-            .getState()
-            .recentSelections.some((entry) => entry.previewKey === cached.previewKey);
-        if (denied || !hasCachedSticker) {
-          setState({ referenceKey: currentReferenceKey, status: "unavailable" });
-        }
-      });
-
+      const store = useStickerStore.getState();
+      if (
+        controller.signal.aborted ||
+        owner !== stickerRuntimeKey() ||
+        revision !== store.revision ||
+        version !== getStickerAccessVersion(store, stickerId)
+      )
+        return;
+      if (unavailable) store.markStickerUnavailable(stickerId);
+      setLookup({ key, sticker });
+    })();
     return () => controller.abort();
-  }, [cached, currentReferenceKey, loadEnabled, owner, reference, repository, revision]);
+  }, [key, loadEnabled, owner, reference, repository, revision, stickerId, useCached]);
 
-  if (!loadEnabled) {
-    return (
-      <div data-sticker-message="true" data-sticker-load-enabled="false">
-        <StickerPlaceholder status="unavailable" />
-      </div>
-    );
-  }
-
-  const effectiveState: StickerMessageState =
-    state.referenceKey === currentReferenceKey
-      ? state
-      : { referenceKey: currentReferenceKey, status: "loading" };
-
-  const cachedSticker =
-    effectiveState.status === "loading" && hasRecentSelection ? cached?.sticker : undefined;
-  const sticker = effectiveState.status === "ready" ? effectiveState.sticker : cachedSticker;
-  if (sticker == null) {
-    return (
-      <div data-sticker-message="true" data-sticker-load-enabled="true">
-        <StickerPlaceholder
-          status={effectiveState.status === "unavailable" ? "unavailable" : "loading"}
-        />
-      </div>
-    );
-  }
-
-  const preview = cached?.previewKey === stickerPreviewKey(sticker) ? cachedPreview : undefined;
-  const renderedWidth = Math.min(Math.max(sticker.media.width ?? 160, 1), 240);
+  const resolvedSticker = lookup?.key === key ? lookup.sticker : cachedSticker;
+  const sticker = loadEnabled ? resolvedSticker : null;
+  // Size the frame from the initial cache entry so later metadata cannot reflow the timeline.
+  const frameSize = stickerFrameSize(initial?.sticker?.media);
 
   return (
     <div
-      className="max-w-[240px]"
+      className="relative max-w-full overflow-hidden rounded-xl"
+      style={frameSize}
       data-sticker-message="true"
-      data-sticker-id={sticker.id}
-      data-sticker-status="ready"
+      data-sticker-load-enabled={loadEnabled}
+      data-sticker-id={sticker?.id}
+      data-sticker-status={sticker ? "ready" : undefined}
     >
-      <StickerMedia
-        sticker={sticker}
-        preview={preview}
-        retryEnabled
-        className="flex max-h-[240px] max-w-[240px] rounded-xl object-contain"
-        style={{ aspectRatio: sticker.media.aspectRatio, width: renderedWidth, maxHeight: 240 }}
-      />
+      {sticker ? (
+        <StickerMedia
+          sticker={sticker}
+          initialAccessVersion={initialAccessVersion}
+          cacheMode="reuse"
+          retryEnabled
+          loadingPlaceholder={<StickerPlaceholder status="loading" />}
+          className="absolute inset-0 flex items-center justify-center"
+        />
+      ) : (
+        <StickerPlaceholder
+          status={
+            sticker === undefined && initialAccessVersion === accessVersion
+              ? "loading"
+              : "unavailable"
+          }
+        />
+      )}
     </div>
   );
 }

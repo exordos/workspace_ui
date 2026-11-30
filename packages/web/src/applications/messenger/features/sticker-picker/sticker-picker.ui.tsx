@@ -6,7 +6,6 @@ import {
   stickerPreviewKey,
   useStickerStore,
 } from "~/applications/messenger/model/stickers/sticker.model";
-import type { Sticker } from "~/applications/messenger/model/stickers/sticker.types";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { t } from "~/i18n/i18n";
 import type { StickerCategory } from "~/shared/api/messenger-stickers.api";
@@ -151,14 +150,22 @@ function WorkspaceStickerPicker({
               <div className="grid grid-cols-4 gap-1">
                 {visibleItems.map((sticker) => (
                   <div key={sticker.id} className="relative">
-                    <StickerChoice
-                      key={stickerPreviewKey(sticker)}
-                      sticker={sticker}
-                      onSelect={() => {
+                    <button
+                      type="button"
+                      className="flex h-20 w-full items-center justify-center rounded-lg p-1 hover:bg-card-bg-active"
+                      aria-label={sticker.alt || sticker.title}
+                      onClick={() => {
                         useStickerStore.getState().rememberSelection(owner, sticker);
                         onSelect(sticker);
                       }}
-                    />
+                    >
+                      <StickerMedia
+                        key={stickerPreviewKey(sticker)}
+                        sticker={sticker}
+                        cacheMode="revalidate"
+                        className="flex h-full w-full items-center justify-center"
+                      />
+                    </button>
                     <button
                       type="button"
                       className="absolute bottom-0 right-0 rounded bg-bg-elevated px-1"
@@ -197,31 +204,5 @@ function WorkspaceStickerPicker({
       </div>
       {adminAction}
     </div>
-  );
-}
-
-function StickerChoice({
-  sticker,
-  onSelect,
-}: Readonly<{ sticker: Sticker; onSelect: () => void }>) {
-  const key = stickerPreviewKey(sticker);
-  const [initialPreview] = useState(() => useStickerStore.getState().previews.get(key));
-  const cached = useStickerStore((state) =>
-    state.previews.get(key) === initialPreview ? initialPreview : undefined,
-  );
-  return (
-    <button
-      type="button"
-      className="flex h-20 w-full items-center justify-center rounded-lg p-1 hover:bg-card-bg-active"
-      aria-label={sticker.alt || sticker.title}
-      onClick={onSelect}
-    >
-      <StickerMedia
-        sticker={sticker}
-        preview={cached}
-        revalidatePreview
-        className="flex h-full w-full items-center justify-center"
-      />
-    </button>
   );
 }

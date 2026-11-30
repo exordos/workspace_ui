@@ -3,10 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StickerMessage } from "~/applications/messenger/features/sticker-message/sticker-message.ui";
 import { stickerFromDto } from "~/applications/messenger/model/stickers/sticker-workspace.repository";
 import { buildStickerMarkdown } from "~/applications/messenger/model/stickers/sticker.api";
-import {
-  stickerPreviewKey,
-  useStickerStore,
-} from "~/applications/messenger/model/stickers/sticker.model";
+import { useStickerStore } from "~/applications/messenger/model/stickers/sticker.model";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { useWorkspaceIamCapabilitiesStore } from "~/entities/workspace-auth/workspace-iam-capabilities.model";
 import { renderWithProviders } from "~/test/render";
@@ -79,9 +76,7 @@ describe("Workspace sticker picker HTTP integration", () => {
 
     await act(() => Promise.resolve(finishDownload?.(new Response(null, { status: 404 }))));
     expect(screen.getByRole("img", { name: "Sticker unavailable" })).toBeVisible();
-    expect(
-      useStickerStore.getState().previews.get(stickerPreviewKey(stickerFromDto(stickerDto()))),
-    ).toBeUndefined();
+    expect(useStickerStore.getState().cachedStickers.has(STICKER_ID)).toBe(false);
 
     await act(() =>
       Promise.resolve(
@@ -94,12 +89,12 @@ describe("Workspace sticker picker HTTP integration", () => {
     expect(screen.queryByRole("button", { name: "Happy celebration" })).toBeNull();
   });
 
-  it("removes a selected preview from open and remounted messages after the picker gets a media 404", async () => {
+  it("hides an already loaded history image after the picker gets a media 404", async () => {
     const sticker = stickerFromDto(stickerDto());
-    const picker = renderWithProviders(<StickerPicker onSelect={vi.fn()} />);
-    fireEvent.load(await within(picker.container).findByRole("img", { name: sticker.alt }));
-    fireEvent.click(within(picker.container).getByRole("button", { name: sticker.alt }));
-    picker.unmount();
+    const messageElement = <StickerMessage reference={sticker.reference} />;
+    const message = renderWithProviders(messageElement);
+    fireEvent.load(await within(message.container).findByAltText(sticker.alt));
+    expect(within(message.container).getByRole("img", { name: sticker.alt })).toBeVisible();
 
     let finishRevalidation!: () => void;
     const revalidation = new Promise<void>((resolve) => {
@@ -115,11 +110,8 @@ describe("Workspace sticker picker HTTP integration", () => {
       return Promise.resolve(stickerPageResponse([stickerDto()]));
     });
 
-    const messageElement = <StickerMessage reference={sticker.reference} useSelectedPreview />;
-    const message = renderWithProviders(messageElement);
-    expect(within(message.container).getByRole("img", { name: sticker.alt })).toBeVisible();
     const reopened = renderWithProviders(<StickerPicker onSelect={vi.fn()} />);
-    expect(within(reopened.container).getByRole("img", { name: sticker.alt })).toBeVisible();
+    expect(await within(reopened.container).findByRole("img", { name: sticker.alt })).toBeVisible();
     await waitFor(() => expect(mediaRequests).toBe(1));
 
     await act(() => Promise.resolve(finishRevalidation()));

@@ -30,9 +30,10 @@ that these are available.
   from the picker while checking the reference with the catalog. History resolves UUID
   references through the catalog; missing stickers are displayed as unavailable.
 - Media is downloaded through the authenticated transport and loaded on demand.
-  The picker and recently sent messages share a bounded runtime cache for previews.
-  The picker revalidates access in the background. A confirmed unavailable sticker
-  loses its cached preview for both surfaces.
+  The picker and chat history share a runtime cache keyed by sticker UUID. It holds
+  up to 64 cards and 32 MiB of previews in memory. A chat can display cached media
+  while checking the card in the background. The picker revalidates cached media,
+  and confirmed missing or inaccessible stickers lose their cached entry.
   Object URLs are released when no longer needed, and failed message media can be retried.
 - Users with `workspace.sticker_catalog.manage` can import ZIP archives, edit metadata,
   and confirm deletion. Import has a 40 MiB client limit. Deletion is a hard delete;
