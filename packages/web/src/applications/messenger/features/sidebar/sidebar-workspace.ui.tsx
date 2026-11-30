@@ -616,7 +616,12 @@ const WorkspaceSidebarStreamRow = React.memo(function WorkspaceSidebarStreamRow(
                 ) {
                   event.preventDefault();
                   config.onClick?.();
-                  navigate(config.to, { state: { focusComposer: true } });
+                  const defaultTopic = notificationTopics.find((topic) => topic.isDefault);
+                  const target =
+                    !stream.encryption && config.to === stream.route
+                      ? (defaultTopic?.route ?? config.to)
+                      : config.to;
+                  navigate(target, { state: { focusComposer: true } });
                 }
               }}
               className={`block min-w-0 rounded-md ${config.linkClass}`}

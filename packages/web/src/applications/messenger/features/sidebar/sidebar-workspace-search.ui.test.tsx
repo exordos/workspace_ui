@@ -116,7 +116,7 @@ describe("WorkspaceSidebar search mode", () => {
     "requests composer focus when opening %s with Enter",
     (title) => {
       const engineering = stream("stream-a", "Engineering", [
-        topic("stream-a", "topic-release", "Release plan"),
+        { ...topic("stream-a", "topic-release", "Release plan"), isDefault: true },
       ]);
       useSidebarConfigStore
         .getState()
@@ -144,9 +144,47 @@ describe("WorkspaceSidebar search mode", () => {
       );
       fireEvent.keyDown(screen.getByRole("link", { name: title }), { key: "Enter" });
       expect(JSON.parse(screen.getByTestId("location").textContent ?? "{}")).toEqual({
-        pathname: title === "Engineering" ? engineering.route : engineering.topics[0]?.route,
+        pathname: engineering.topics[0]?.route,
         state: { focusComposer: true },
       });
+    },
+  );
+
+  it.each([
+    { encrypted: true, hasDefault: true, pointer: false },
+    { encrypted: false, hasDefault: false, pointer: false },
+    { encrypted: false, hasDefault: true, pointer: true },
+  ])(
+    "keeps the stream route when the composer cannot open directly or the row is clicked: %o",
+    ({ encrypted, hasDefault, pointer }) => {
+      const engineering = {
+        ...stream("stream-a", "Engineering", [
+          { ...topic("stream-a", "topic-default", "General"), isDefault: hasDefault },
+        ]),
+        encryption: encrypted,
+      };
+      useSidebarConfigStore.getState().setSearchQuery("Engineering");
+      function LocationProbe() {
+        const location = useLocation();
+        return <output data-testid="location">{location.pathname}</output>;
+      }
+      renderWithProviders(
+        <>
+          <WorkspaceSidebar
+            streams={[engineering]}
+            loading={false}
+            error={null}
+            activityCounts={{ inboxCount: null, mentionsCount: null }}
+            workspaceStreamCount={1}
+            selectedFolderSystemType="all"
+          />
+          <LocationProbe />
+        </>,
+      );
+      const link = screen.getByRole("link", { name: "Engineering" });
+      if (pointer) fireEvent.click(link);
+      else fireEvent.keyDown(link, { key: "Enter" });
+      expect(screen.getByTestId("location")).toHaveTextContent(engineering.route);
     },
   );
 
