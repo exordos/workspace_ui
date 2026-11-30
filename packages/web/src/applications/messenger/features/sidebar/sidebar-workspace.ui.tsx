@@ -201,6 +201,7 @@ const WorkspaceSidebarTopicRow = React.memo(function WorkspaceSidebarTopicRow({
 }>): React.ReactElement {
   useTranslation();
   React.useContext(SidebarCalendarContext);
+  const navigate = useNavigate();
   const isActive = activeTopicUuid === topic.topicUuid;
   const isMuted = isWorkspaceTopicEffectivelyMuted(topic.notificationMode, streamNotificationMode);
   const displayedUnread = resolveWorkspaceDisplayedUnread(topic);
@@ -218,7 +219,20 @@ const WorkspaceSidebarTopicRow = React.memo(function WorkspaceSidebarTopicRow({
         data-sidebar-topic-uuid={topic.topicUuid}
         data-sidebar-conversation-row
         data-sidebar-search-item
-        onKeyDown={moveWorkspaceSidebarSearchFocus}
+        onKeyDown={(event) => {
+          moveWorkspaceSidebarSearchFocus(event);
+          if (
+            event.key === "Enter" &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.shiftKey &&
+            !event.nativeEvent.isComposing
+          ) {
+            event.preventDefault();
+            navigate(topic.route, { state: { focusComposer: true } });
+          }
+        }}
         className={`${sidebarTopicRowLinkClass(compact)} ${sidebarRowClass(isActive)} ${
           isMuted ? "opacity-70" : ""
         }`}
@@ -466,6 +480,7 @@ const WorkspaceSidebarStreamRow = React.memo(function WorkspaceSidebarStreamRow(
 }>): React.ReactElement {
   useTranslation();
   React.useContext(SidebarCalendarContext);
+  const navigate = useNavigate();
   const chatClickAction = useSettingsStore((s) => s.chatClickAction);
   const opensLatestTopic = chatClickAction === "latestTopic";
   // Highlight follows the visible active location (collapsed topic → stream card).
@@ -589,7 +604,21 @@ const WorkspaceSidebarStreamRow = React.memo(function WorkspaceSidebarStreamRow(
               to={config.to}
               onClick={config.onClick}
               data-sidebar-search-item
-              onKeyDown={moveWorkspaceSidebarSearchFocus}
+              onKeyDown={(event) => {
+                moveWorkspaceSidebarSearchFocus(event);
+                if (
+                  event.key === "Enter" &&
+                  !event.altKey &&
+                  !event.ctrlKey &&
+                  !event.metaKey &&
+                  !event.shiftKey &&
+                  !event.nativeEvent.isComposing
+                ) {
+                  event.preventDefault();
+                  config.onClick?.();
+                  navigate(config.to, { state: { focusComposer: true } });
+                }
+              }}
               className={`block min-w-0 rounded-md ${config.linkClass}`}
             >
               <SidebarChatTitleWithStatus

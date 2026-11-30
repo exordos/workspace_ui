@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { adaptMessengerFolder } from "~/applications/messenger/model/chats/messenger-catalog-adapters.lib";
 import {
@@ -111,6 +112,44 @@ function renderSidebar(input: {
 }
 
 describe("WorkspaceSidebar search mode", () => {
+  it.each(["Engineering", "#Release plan"])(
+    "requests composer focus when opening %s with Enter",
+    (title) => {
+      const engineering = stream("stream-a", "Engineering", [
+        topic("stream-a", "topic-release", "Release plan"),
+      ]);
+      useSidebarConfigStore
+        .getState()
+        .setSearchQuery(title === "Engineering" ? "Engineering" : "Release");
+      function LocationProbe() {
+        const location = useLocation();
+        return (
+          <output data-testid="location">
+            {JSON.stringify({ pathname: location.pathname, state: location.state })}
+          </output>
+        );
+      }
+      renderWithProviders(
+        <>
+          <WorkspaceSidebar
+            streams={[engineering]}
+            loading={false}
+            error={null}
+            activityCounts={{ inboxCount: null, mentionsCount: null }}
+            workspaceStreamCount={1}
+            selectedFolderSystemType="all"
+          />
+          <LocationProbe />
+        </>,
+      );
+      fireEvent.keyDown(screen.getByRole("link", { name: title }), { key: "Enter" });
+      expect(JSON.parse(screen.getByTestId("location").textContent ?? "{}")).toEqual({
+        pathname: title === "Engineering" ? engineering.route : engineering.topics[0]?.route,
+        state: { focusComposer: true },
+      });
+    },
+  );
+
   afterEach(() => {
     useSidebarConfigStore.getState().setSearchQuery("");
     useSidebarConfigStore.getState().setConfig({

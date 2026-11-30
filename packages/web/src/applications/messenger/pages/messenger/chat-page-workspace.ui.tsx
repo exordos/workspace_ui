@@ -600,6 +600,10 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
   const navigate = useNavigate();
   const navigationType = useNavigationType();
   const location = useLocation();
+  const navigationFocusKey =
+    navigationType === NavigationType.Push && location.state?.focusComposer === true
+      ? location.key
+      : null;
   useEffect(() => {
     const previousScrollRestoration = window.history.scrollRestoration;
     // The messenger owns nested scroll positioning for tail, unread, and anchor routes.
@@ -4227,6 +4231,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
         replyQuote={encryptedReplyQuote}
         outgoingBodyOverride={encryptedReplyBody}
         onClearReply={handleClearEncryptedReply}
+        navigationFocusKey={navigationFocusKey}
         focusKey={encryptedTabFocusSuppressed ? null : encryptedReplyTab?.id}
         optimisticClearOnSend
         aiMessagesContext={[]}
@@ -4236,6 +4241,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     [
       openComposerMedia,
       syncComposerMedia,
+      navigationFocusKey,
       encryptedComposerScopeKey,
       conversationId,
       currentEncryptedComposer?.text,
@@ -4296,6 +4302,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
           onReorderWorkspaceReplyTab={handleReorderWorkspaceReplyTab}
           outgoingBodyOverride={workspaceReplyOutgoingBody}
           allowEmptyActiveValueSend={workspaceReplyHasAnswer ? true : undefined}
+          navigationFocusKey={navigationFocusKey}
           focusKey={
             workspaceReplyTabFocusKeySuppressed ? null : (activeWorkspaceReplyTab?.id ?? null)
           }
@@ -4325,6 +4332,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     [
       openComposerMedia,
       syncComposerMedia,
+      navigationFocusKey,
       activeWorkspaceReplyQuote,
       activeWorkspaceReplyTab?.answer,
       activeWorkspaceReplyTab?.id,
@@ -4560,6 +4568,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
             onCreateCallLink={undefined}
             onCancelUpload={noop}
             activeTopic={null}
+            navigationFocusKey={navigationFocusKey}
             replyQuote={activeWorkspaceReplyQuote}
             onClearReply={handleClearReply}
             draftInitialValue={activeWorkspaceReplyTab?.answer ?? workspaceComposerText}

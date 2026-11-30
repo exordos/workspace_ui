@@ -9679,6 +9679,24 @@ describe("ChatPage Workspace route", () => {
     });
   });
 
+  it("forwards keyboard navigation focus requests to the composer", async () => {
+    const route = `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`;
+    renderWorkspaceChatPageWithShellContexts(route);
+    await screen.findByTestId("workspace-message-list-section");
+    expect(captured.composerProps?.navigationFocusKey).toBeNull();
+
+    act(() => navigateTo?.(route, { state: { focusComposer: true } }));
+    await waitFor(() =>
+      expect(captured.composerProps?.navigationFocusKey).toEqual(expect.any(String)),
+    );
+    const firstKey = captured.composerProps?.navigationFocusKey;
+    act(() => navigateTo?.(route, { state: { focusComposer: true } }));
+    await waitFor(() => expect(captured.composerProps?.navigationFocusKey).not.toBe(firstKey));
+
+    act(() => navigateTo?.(route));
+    await waitFor(() => expect(captured.composerProps?.navigationFocusKey).toBeNull());
+  });
+
   it("switches Workspace reply tabs and shows the selected answer", async () => {
     seedSecondMessage();
     renderWorkspaceChatPageWithShellContexts(

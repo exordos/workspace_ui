@@ -42,6 +42,7 @@ export const ChatPageComposerSection = React.memo(function ChatPageComposerSecti
   outgoingBodyOverride,
   allowEmptyActiveValueSend = false,
   focusKey,
+  navigationFocusKey,
   draftSessionKey,
   draftInitialValue,
   onComposerValueChange,
@@ -185,6 +186,7 @@ export const ChatPageComposerSection = React.memo(function ChatPageComposerSecti
       outgoingBodyOverride={outgoingBodyOverride}
       allowEmptyActiveValueSend={allowEmptyActiveValueSend}
       focusKey={focusKey}
+      navigationFocusKey={navigationFocusKey}
       draftSessionKey={draftSessionKey}
       initialValue={draftInitialValue}
       onValueChange={onComposerValueChange}
