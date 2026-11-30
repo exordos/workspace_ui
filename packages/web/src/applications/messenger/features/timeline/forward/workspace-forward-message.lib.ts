@@ -33,38 +33,6 @@ export function uniqueForwardMessageUuids(messageUuids: readonly MessengerUuid[]
   return result;
 }
 
-function messageFromLookup<Message extends WorkspaceForwardSourceMessage>(
-  messages:
-    | readonly Message[]
-    | ReadonlyMap<MessengerUuid, Message>
-    | Readonly<Record<MessengerUuid, Message | undefined>>,
-  messageUuid: MessengerUuid,
-): Message | undefined {
-  if (Array.isArray(messages)) {
-    return messages.find((message) => message.uuid === messageUuid);
-  }
-  if (messages instanceof Map) {
-    return messages.get(messageUuid);
-  }
-  const messagesById = messages as Readonly<Record<MessengerUuid, Message | undefined>>;
-  return messagesById[messageUuid];
-}
-
-export function resolveWorkspaceForwardMessages<
-  Message extends WorkspaceForwardSourceMessage,
->(options: {
-  messageUuids: readonly MessengerUuid[];
-  messages:
-    | readonly Message[]
-    | ReadonlyMap<MessengerUuid, Message>
-    | Readonly<Record<MessengerUuid, Message | undefined>>;
-}): Message[] {
-  return uniqueForwardMessageUuids(options.messageUuids).flatMap((messageUuid) => {
-    const message = messageFromLookup(options.messages, messageUuid);
-    return message == null ? [] : [message];
-  });
-}
-
 function protectedForwardSnapshot(message: WorkspaceForwardSourceMessage): string | null {
   if (message.payload.kind !== "e2ee") return null;
   const decoded = decodeMessengerE2eePayload(message.payload);
@@ -87,7 +55,6 @@ export function buildWorkspaceForwardMarkdown(options: {
   ) => string;
   resolveSourceLabel: (message: WorkspaceForwardSourceMessage) => string;
   resolveSourceKind?: (message: WorkspaceForwardSourceMessage) => "direct" | "channel";
-  wroteLabel?: string;
 }): string | null {
   if (
     options.messages.some(

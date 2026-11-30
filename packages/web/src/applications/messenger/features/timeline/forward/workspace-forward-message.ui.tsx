@@ -45,7 +45,6 @@ import {
   buildWorkspaceForwardMarkdown,
   buildWorkspaceForwardStreamOptions,
   buildWorkspaceForwardTopicOptions,
-  resolveWorkspaceForwardMessages,
   resolveWorkspaceForwardTarget,
 } from "./workspace-forward-message.lib";
 import { useWorkspaceForwardMessageStore } from "./workspace-forward-message.model";
@@ -422,10 +421,10 @@ export const WorkspaceForwardMessageDialog: React.FC = () => {
         try {
           useWorkspaceForwardMessageStore.getState().setSubmitting(true);
           useWorkspaceForwardMessageStore.getState().setError(null);
-          const messages = resolveWorkspaceForwardMessages({
-            messageUuids,
-            messages: readActiveMessageIndex().messagesById,
-          });
+          const { messagesById } = readActiveMessageIndex();
+          const messages = messageUuids
+            .map((uuid) => messagesById[uuid])
+            .filter((message) => message != null);
           if (messages.length === 0 || messages.length !== messageUuids.length) {
             throw new Error(t("message.forwardError"));
           }
@@ -435,7 +434,6 @@ export const WorkspaceForwardMessageDialog: React.FC = () => {
               messages,
               selectedText,
               decryptedSnapshots,
-              wroteLabel: t("message.replyQuoteWrote"),
               resolveAuthorLabel: (authorUuid) => {
                 const user = readActiveUser(authorUuid);
                 return user == null ? authorUuid : selectUserDisplayName(user, authorUuid);

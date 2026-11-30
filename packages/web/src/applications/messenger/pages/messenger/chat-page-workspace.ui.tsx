@@ -2609,10 +2609,9 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
           current.conversationId === targetConversationId;
         const session = valid ? current.replySession : EMPTY_WORKSPACE_REPLY_SESSION;
         const text = valid ? current.text : "";
-        const replySession = multiple
-          ? appendWorkspaceReplyTabs(session, entries, text)
-          : add
-            ? addWorkspaceReplyTab(session, first.quote, first.identity)
+        const replySession =
+          multiple || add
+            ? appendWorkspaceReplyTabs(session, entries, multiple ? text : "")
             : replyToWorkspaceReply(session, first.quote, first.identity, text);
         if (replySession == null) return current;
         const activeId = replySession.activeTabId;
@@ -3950,16 +3949,15 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       return;
     }
 
+    const clearAppliedSelection = () =>
+      setSelectedMessageUuids(
+        (current) => new Set([...current].filter((uuid) => !selectedMessageUuids.has(uuid))),
+      );
     if (stream?.encryption === true) {
       setActionError(null);
       cancelEncryptedReplies();
       void handleEncryptedReplyMessage(messageUuids).then((applied) => {
-        if (!applied) return;
-        setSelectedMessageUuids((current) => {
-          const remaining = new Set(current);
-          for (const uuid of messageUuids) remaining.delete(uuid);
-          return remaining;
-        });
+        if (applied) clearAppliedSelection();
       });
       return;
     }
@@ -3985,7 +3983,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
           appendWorkspaceReplyTabs(current ?? EMPTY_WORKSPACE_REPLY_SESSION, entries) ?? current,
       );
       setWorkspaceReplyTabFocusKeySuppressed(false);
-      setSelectedMessageUuids(new Set());
+      clearAppliedSelection();
       return;
     }
 
@@ -3994,7 +3992,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       const nextReplySession = appendWorkspaceReplyTabs(
         content.replySession,
         entries,
-        hasExistingReplyTabs ? "" : content.text,
+        content.text,
       );
       if (nextReplySession == null) return null;
       return {
@@ -4010,7 +4008,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     setComposerEditAttachments([]);
     setRestoredWorkspaceReplySession(null);
     setWorkspaceReplyTabFocusKeySuppressed(false);
-    setSelectedMessageUuids(new Set());
+    clearAppliedSelection();
   }, [
     cancelEncryptedReplies,
     createWorkspaceReplyTabIdentity,
