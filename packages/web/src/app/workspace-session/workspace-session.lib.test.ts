@@ -56,7 +56,11 @@ function createSession(accountId: string): WorkspaceAuthSession {
 
 afterEach(() => {
   vi.clearAllMocks();
-  useWorkspaceAuthStore.setState({ sessions: [], currentAccountId: null });
+  useWorkspaceAuthStore.setState({
+    sessions: [],
+    reauthRequiredAccounts: [],
+    currentAccountId: null,
+  });
 });
 
 const STREAM_UUID = "75309057-419c-4b12-a7c1-3932429ec4a6";
@@ -429,6 +433,49 @@ it("fences an old background transport when auth publishes tokens before reconci
     );
     expect(calls[2]?.[0].isOwnerCurrent?.(toWorkspaceSessionContext(rotated).owner)).toBe(true);
     expect(second?.isOwnerCurrent?.(backgroundContext.owner)).toBe(false);
+  } finally {
+    await manager.stopAll();
+  }
+});
+
+it("keeps background sync running while the selected account reauthorizes", async () => {
+  const selected = createSession("account-a");
+  const background = createSession("account-b");
+  const selectedContext = toWorkspaceSessionContext(selected);
+  const backgroundContext = toWorkspaceSessionContext(background);
+  useWorkspaceAuthStore.setState({
+    sessions: [selected, background],
+    currentAccountId: selected.accountId,
+  });
+  const manager = createWorkspaceSessionRuntimeManager(
+    createWorkspaceRealtimeBrowserCursorStorage(),
+  );
+  const transports = vi.mocked(createWorkspaceRealtimeTransportCore);
+  try {
+    await manager.update([selectedContext, backgroundContext], selectedContext.ownerKey);
+
+    useWorkspaceAuthStore.getState().requireReauthorization(selected.accountId);
+    const locked = useWorkspaceAuthStore.getState().reauthRequiredAccounts[0];
+    if (locked == null) throw new Error("Missing saved account");
+    expect(transports.mock.calls[0]?.[0].isOwnerCurrent?.(selectedContext.owner)).toBe(false);
+    expect(transports.mock.calls[1]?.[0].isOwnerCurrent?.(backgroundContext.owner)).toBe(true);
+
+    await manager.update([backgroundContext], null);
+    expect(transports.mock.results[0]?.value.stop).toHaveBeenCalledWith("manager_remove");
+    expect(transports.mock.results[1]?.value.stop).not.toHaveBeenCalled();
+
+    const auth = useWorkspaceAuthStore.getState();
+    expect(auth.restoreReauthorizedSession(locked, { ...selected, accessToken: "new-token" })).toBe(
+      true,
+    );
+    const restored = useWorkspaceAuthStore.getState().getCurrentSession();
+    if (restored == null) throw new Error("Missing restored session");
+    const restoredContext = toWorkspaceSessionContext(restored);
+    expect(restoredContext.ownerKey).toBe(selectedContext.ownerKey);
+    await manager.update([backgroundContext, restoredContext], restoredContext.ownerKey);
+    expect(transports).toHaveBeenCalledTimes(3);
+    expect(transports.mock.calls[2]?.[0].isOwnerCurrent?.(restoredContext.owner)).toBe(true);
+    expect(transports.mock.results[1]?.value.start).toHaveBeenCalledTimes(1);
   } finally {
     await manager.stopAll();
   }

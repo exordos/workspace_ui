@@ -22,11 +22,17 @@ export interface WorkspaceAuthProfile {
   status?: "active" | "idle" | "offline" | "do_not_disturb";
 }
 
-export interface WorkspaceAuthSession extends WorkspaceRuntimeContext {
+export interface WorkspaceReauthRequiredAccount extends WorkspaceRuntimeOwner {
   organizationOrigin: string;
+  projectName?: string;
   login: string;
   profile: WorkspaceAuthProfile;
+}
+
+export interface WorkspaceAuthSession
+  extends WorkspaceReauthRequiredAccount, WorkspaceRuntimeContext {
   expiresAtMs?: number;
+  authorizedAtMs?: number;
   incarnationGeneration?: number; // A login replaces the live owner even when it keeps the durable key.
   screenGeneration?: number; // The most recent selection or active token refresh for this owner.
 }
@@ -38,19 +44,23 @@ type NewWorkspaceAuthSession = Omit<
 
 interface StoredWorkspaceAuthState {
   sessions: WorkspaceAuthSession[];
+  reauthRequiredAccounts: WorkspaceReauthRequiredAccount[];
   currentAccountId: string | null;
 }
 
 // The auth store exposes every credential context and a separate selected-screen context.
-export interface WorkspaceAuthState {
-  sessions: WorkspaceAuthSession[];
-  currentAccountId: string | null;
+export interface WorkspaceAuthState extends StoredWorkspaceAuthState {
   runtimeGeneration: number; // Selected-screen generation for UI subscribers.
   runtimeGenerationSequence: number; // Sequence shared by credential and selection changes.
   // Unlike runtimeGeneration, this does not change during token refresh.
   sessionSelectionGeneration: number;
   runtimeSuspended: boolean; // Revokes this document's owner contexts until a cold reload.
   setSession: (session: NewWorkspaceAuthSession) => void;
+  requireReauthorization: (accountId: string) => void;
+  restoreReauthorizedSession: (
+    account: WorkspaceReauthRequiredAccount,
+    session: NewWorkspaceAuthSession,
+  ) => boolean;
   updateProfileForRuntime: (
     runtime: WorkspaceRuntimeContext,
     profile: WorkspaceAuthProfile,
@@ -108,76 +118,119 @@ function normalizeProfile(value: unknown): WorkspaceAuthProfile | null {
   };
 }
 
-function normalizeStoredSessions(value: unknown): WorkspaceAuthSession[] {
-  if (!Array.isArray(value)) return [];
-  const sessions: WorkspaceAuthSession[] = [];
-  for (const item of value) {
-    if (!isRecord(item)) continue;
-    const accountId = stringField(item, "accountId");
-    const instanceId = stringField(item, "instanceId");
-    const organizationId = stringField(item, "organizationId");
-    const organizationOrigin = stringField(item, "organizationOrigin");
-    const projectId = stringField(item, "projectId");
-    const userUuid = stringField(item, "userUuid");
-    const login = stringField(item, "login");
-    const accessToken = stringField(item, "accessToken");
-    const profile = normalizeProfile(item.profile);
-    if (
-      accountId == null ||
-      instanceId == null ||
-      organizationId == null ||
-      organizationOrigin == null ||
-      projectId == null ||
-      userUuid == null ||
-      login == null ||
-      accessToken == null ||
-      profile == null
-    ) {
-      continue;
-    }
-    const runtimeGeneration = numberField(item, "runtimeGeneration") ?? 0;
-    sessions.push({
-      accountId,
-      instanceId,
-      organizationId,
-      organizationOrigin,
-      projectId,
-      userUuid,
-      login,
-      accessToken,
-      profile,
-      refreshToken: stringField(item, "refreshToken"),
-      expiresAtMs: numberField(item, "expiresAtMs"),
-      runtimeGeneration,
-      incarnationGeneration: numberField(item, "incarnationGeneration") ?? runtimeGeneration,
-      screenGeneration: numberField(item, "screenGeneration") ?? runtimeGeneration,
-    });
+function normalizeStoredAccount(
+  item: Record<string, unknown>,
+): WorkspaceReauthRequiredAccount | null {
+  const accountId = stringField(item, "accountId");
+  const instanceId = stringField(item, "instanceId");
+  const organizationId = stringField(item, "organizationId");
+  const organizationOrigin = stringField(item, "organizationOrigin");
+  const projectId = stringField(item, "projectId");
+  const projectName = stringField(item, "projectName");
+  const userUuid = stringField(item, "userUuid");
+  const login = stringField(item, "login");
+  const profile = normalizeProfile(item.profile);
+  if (
+    !accountId ||
+    !instanceId ||
+    !organizationId ||
+    !organizationOrigin ||
+    !projectId ||
+    !userUuid ||
+    !login ||
+    profile == null
+  ) {
+    return null;
   }
-  return sessions;
+  return {
+    accountId,
+    instanceId,
+    organizationId,
+    organizationOrigin,
+    projectId,
+    projectName,
+    userUuid,
+    login,
+    profile,
+  };
+}
+
+function normalizeStoredAccounts(
+  value: unknown,
+): Pick<StoredWorkspaceAuthState, "sessions" | "reauthRequiredAccounts"> {
+  const sessions: WorkspaceAuthSession[] = [];
+  const reauthRequiredAccounts: WorkspaceReauthRequiredAccount[] = [];
+  const accountedIds = new Set<string>();
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (!isRecord(item)) continue;
+      const account = normalizeStoredAccount(item);
+      if (account == null || accountedIds.has(account.accountId)) continue;
+      if (item.reauthRequired === true) {
+        reauthRequiredAccounts.push(account);
+        accountedIds.add(account.accountId);
+        continue;
+      }
+      const accessToken = stringField(item, "accessToken");
+      if (accessToken == null) continue;
+      const runtimeGeneration = numberField(item, "runtimeGeneration") ?? 0;
+      sessions.push({
+        ...account,
+        accessToken,
+        refreshToken: stringField(item, "refreshToken"),
+        expiresAtMs: numberField(item, "expiresAtMs"),
+        authorizedAtMs: numberField(item, "authorizedAtMs"),
+        runtimeGeneration,
+        incarnationGeneration: numberField(item, "incarnationGeneration") ?? runtimeGeneration,
+        screenGeneration: numberField(item, "screenGeneration") ?? runtimeGeneration,
+      });
+      accountedIds.add(account.accountId);
+    }
+  }
+  return { sessions, reauthRequiredAccounts };
+}
+
+function hasSavedAccount(
+  state: Pick<StoredWorkspaceAuthState, "sessions" | "reauthRequiredAccounts">,
+  accountId: string,
+): boolean {
+  return (
+    state.sessions.some((session) => session.accountId === accountId) ||
+    state.reauthRequiredAccounts.some((account) => account.accountId === accountId)
+  );
 }
 
 function loadFromStorage(): StoredWorkspaceAuthState {
-  if (typeof window === "undefined") {
-    return { sessions: [], currentAccountId: null };
-  }
+  const empty = { sessions: [], reauthRequiredAccounts: [], currentAccountId: null };
+  if (typeof window === "undefined") return empty;
   try {
     const raw = window.localStorage.getItem(WORKSPACE_AUTH_STORAGE_KEY);
-    const sessions = normalizeStoredSessions(raw ? (JSON.parse(raw) as unknown) : []);
+    const accounts = normalizeStoredAccounts(raw ? (JSON.parse(raw) as unknown) : []);
     const currentRaw = window.localStorage.getItem(WORKSPACE_AUTH_CURRENT_ACCOUNT_KEY);
     const currentAccountId =
-      currentRaw != null && sessions.some((session) => session.accountId === currentRaw)
+      currentRaw != null && hasSavedAccount(accounts, currentRaw)
         ? currentRaw
-        : (sessions[0]?.accountId ?? null);
-    return { sessions, currentAccountId };
+        : (accounts.sessions[0]?.accountId ??
+          accounts.reauthRequiredAccounts[0]?.accountId ??
+          null);
+    return { ...accounts, currentAccountId };
   } catch {
-    return { sessions: [], currentAccountId: null };
+    return empty;
   }
 }
 
-function persist(sessions: WorkspaceAuthSession[], currentAccountId: string | null): void {
+function persist({
+  sessions,
+  reauthRequiredAccounts,
+  currentAccountId,
+}: StoredWorkspaceAuthState): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(WORKSPACE_AUTH_STORAGE_KEY, JSON.stringify(sessions));
+    const storedAccounts = [
+      ...sessions,
+      ...reauthRequiredAccounts.map((account) => ({ ...account, reauthRequired: true })),
+    ];
+    window.localStorage.setItem(WORKSPACE_AUTH_STORAGE_KEY, JSON.stringify(storedAccounts));
     if (currentAccountId != null) {
       window.localStorage.setItem(WORKSPACE_AUTH_CURRENT_ACCOUNT_KEY, currentAccountId);
     } else {
@@ -224,19 +277,28 @@ export const useWorkspaceAuthStore = create<WorkspaceAuthState>((set, get) => ({
     set((state) => {
       const runtimeGeneration = nextRuntimeGeneration(state);
       const existing = state.sessions.find((item) => item.accountId === session.accountId);
+      const reauthRequired = state.reauthRequiredAccounts.find(
+        (account) => account.accountId === session.accountId,
+      );
       const nextSession: WorkspaceAuthSession = {
         ...session,
-        instanceId: existing?.instanceId ?? session.instanceId,
+        instanceId: existing?.instanceId ?? reauthRequired?.instanceId ?? session.instanceId,
+        projectName: session.projectName ?? existing?.projectName ?? reauthRequired?.projectName,
         runtimeGeneration,
         incarnationGeneration: runtimeGeneration,
         screenGeneration: runtimeGeneration,
+        authorizedAtMs: Date.now(),
       };
       const sessions =
-        existing != null
-          ? state.sessions.map((item) =>
+        existing == null
+          ? [...state.sessions, nextSession]
+          : state.sessions.map((item) =>
               item.accountId === session.accountId ? nextSession : item,
-            )
-          : [...state.sessions, nextSession];
+            );
+      const reauthRequiredAccounts =
+        reauthRequired == null
+          ? state.reauthRequiredAccounts
+          : state.reauthRequiredAccounts.filter((item) => item !== reauthRequired);
       const currentAccountId = session.accountId;
 
       logStoreAction("workspaceAuth", "setSession", {
@@ -246,9 +308,10 @@ export const useWorkspaceAuthStore = create<WorkspaceAuthState>((set, get) => ({
         userUuid: session.userUuid,
       });
 
-      persist(sessions, currentAccountId);
+      persist({ sessions, reauthRequiredAccounts, currentAccountId });
       return {
         sessions,
+        reauthRequiredAccounts,
         currentAccountId,
         runtimeGeneration,
         runtimeGenerationSequence: runtimeGeneration,
@@ -257,10 +320,75 @@ export const useWorkspaceAuthStore = create<WorkspaceAuthState>((set, get) => ({
     });
   },
 
+  requireReauthorization: (accountId) => {
+    set((state) => {
+      const session = state.sessions.find((item) => item.accountId === accountId);
+      if (session == null) return state;
+
+      const account: WorkspaceReauthRequiredAccount = {
+        accountId,
+        instanceId: session.instanceId,
+        organizationId: session.organizationId,
+        organizationOrigin: session.organizationOrigin,
+        projectId: session.projectId,
+        projectName: session.projectName,
+        userUuid: session.userUuid,
+        login: session.login,
+        profile: session.profile,
+      };
+      const sessions = state.sessions.filter((item) => item.accountId !== accountId);
+      const reauthRequiredAccounts = [...state.reauthRequiredAccounts, account];
+      const isSelected = state.currentAccountId === accountId;
+      const runtimeGeneration = isSelected ? nextRuntimeGeneration(state) : state.runtimeGeneration;
+
+      persist({ ...state, sessions, reauthRequiredAccounts });
+      return {
+        sessions,
+        reauthRequiredAccounts,
+        runtimeGeneration,
+        runtimeGenerationSequence: isSelected ? runtimeGeneration : state.runtimeGenerationSequence,
+        sessionSelectionGeneration: state.sessionSelectionGeneration + (isSelected ? 1 : 0),
+      };
+    });
+  },
+
+  restoreReauthorizedSession: (account, session) => {
+    let restored = false;
+    set((state) => {
+      if (!state.reauthRequiredAccounts.includes(account)) return state;
+
+      const runtimeGeneration = nextRuntimeGeneration(state);
+      const sessions = [
+        ...state.sessions,
+        {
+          ...session,
+          runtimeGeneration,
+          incarnationGeneration: runtimeGeneration,
+          screenGeneration: runtimeGeneration,
+          authorizedAtMs: Date.now(),
+        },
+      ];
+      const reauthRequiredAccounts = state.reauthRequiredAccounts.filter(
+        (item) => item !== account,
+      );
+      const isSelected = state.currentAccountId === account.accountId;
+      persist({ ...state, sessions, reauthRequiredAccounts });
+      restored = true;
+      return {
+        sessions,
+        reauthRequiredAccounts,
+        runtimeGeneration: isSelected ? runtimeGeneration : state.runtimeGeneration,
+        runtimeGenerationSequence: runtimeGeneration,
+        sessionSelectionGeneration: state.sessionSelectionGeneration + (isSelected ? 1 : 0),
+      };
+    });
+    return restored;
+  },
+
   setCurrentAccountId: (accountId) => {
     set((state) => {
       if (state.currentAccountId === accountId) return state;
-      if (accountId != null && !state.sessions.some((session) => session.accountId === accountId)) {
+      if (accountId != null && !hasSavedAccount(state, accountId)) {
         return state;
       }
 
@@ -273,7 +401,7 @@ export const useWorkspaceAuthStore = create<WorkspaceAuthState>((set, get) => ({
 
       logStoreAction("workspaceAuth", "setCurrentAccountId", { accountId });
 
-      persist(sessions, accountId);
+      persist({ ...state, sessions, currentAccountId: accountId });
       return {
         currentAccountId: accountId,
         runtimeGeneration,
@@ -304,7 +432,7 @@ export const useWorkspaceAuthStore = create<WorkspaceAuthState>((set, get) => ({
             }
           : session,
       );
-      persist(sessions, state.currentAccountId);
+      persist({ ...state, sessions });
       applied = true;
       // Identity edits do not replace tokens or restart the messenger runtime.
       return { sessions };
@@ -336,7 +464,7 @@ export const useWorkspaceAuthStore = create<WorkspaceAuthState>((set, get) => ({
 
       logStoreAction("workspaceAuth", "updateTokens", { accountId });
 
-      persist(sessions, state.currentAccountId);
+      persist({ ...state, sessions });
       return {
         sessions,
         runtimeGeneration: active ? credentialGeneration : state.runtimeGeneration,
@@ -347,42 +475,57 @@ export const useWorkspaceAuthStore = create<WorkspaceAuthState>((set, get) => ({
 
   removeSession: (accountId) => {
     set((state) => {
-      if (!state.sessions.some((session) => session.accountId === accountId)) return state;
+      if (!hasSavedAccount(state, accountId)) return state;
 
-      const sessions = state.sessions.filter((session) => session.accountId !== accountId);
-      const active = state.currentAccountId === accountId;
-      const currentAccountId = active ? (sessions[0]?.accountId ?? null) : state.currentAccountId;
-      const runtimeGeneration = active ? nextRuntimeGeneration(state) : state.runtimeGeneration;
-      const nextSessions = active
-        ? sessions.map((session) =>
+      const authorized = state.sessions.filter((session) => session.accountId !== accountId);
+      const reauthRequiredAccounts = state.reauthRequiredAccounts.filter(
+        (account) => account.accountId !== accountId,
+      );
+      const removedSelected = state.currentAccountId === accountId;
+      const currentAccountId = removedSelected
+        ? (authorized[0]?.accountId ?? reauthRequiredAccounts[0]?.accountId ?? null)
+        : state.currentAccountId;
+      const runtimeGeneration = removedSelected
+        ? nextRuntimeGeneration(state)
+        : state.runtimeGeneration;
+      const sessions = removedSelected
+        ? authorized.map((session) =>
             session.accountId === currentAccountId
               ? { ...session, screenGeneration: runtimeGeneration }
               : session,
           )
-        : sessions;
+        : authorized;
 
       logStoreAction("workspaceAuth", "removeSession", { accountId });
 
-      persist(nextSessions, currentAccountId);
+      persist({ sessions, reauthRequiredAccounts, currentAccountId });
       return {
-        sessions: nextSessions,
+        sessions,
+        reauthRequiredAccounts,
         currentAccountId,
         runtimeGeneration,
-        runtimeGenerationSequence: active ? runtimeGeneration : state.runtimeGenerationSequence,
-        sessionSelectionGeneration: state.sessionSelectionGeneration + (active ? 1 : 0),
+        runtimeGenerationSequence: removedSelected
+          ? runtimeGeneration
+          : state.runtimeGenerationSequence,
+        sessionSelectionGeneration: state.sessionSelectionGeneration + (removedSelected ? 1 : 0),
       };
     });
   },
 
   clear: () => {
     set((state) => {
-      if (state.sessions.length === 0 && state.currentAccountId == null) return state;
+      if (
+        state.sessions.length === 0 &&
+        state.reauthRequiredAccounts.length === 0 &&
+        state.currentAccountId == null
+      )
+        return state;
       const runtimeGeneration = nextRuntimeGeneration(state);
       logStoreAction("workspaceAuth", "clear", {});
-      persist([], null);
+      const empty = { sessions: [], reauthRequiredAccounts: [], currentAccountId: null };
+      persist(empty);
       return {
-        sessions: [],
-        currentAccountId: null,
+        ...empty,
         runtimeGeneration,
         runtimeGenerationSequence: runtimeGeneration,
         sessionSelectionGeneration: state.sessionSelectionGeneration + 1,

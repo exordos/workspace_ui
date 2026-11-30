@@ -427,8 +427,15 @@ export function useLayoutWorkspaceNotifications(options: {
   owners: readonly WorkspaceNotificationOwner[];
   navigate: NavigateFunction;
   pathname: string;
+  conversationVisible?: boolean;
 }): void {
-  const { enabled, navigate, pathname, owners: routeProjections } = options;
+  const {
+    enabled,
+    navigate,
+    pathname,
+    owners: routeProjections,
+    conversationVisible = true,
+  } = options;
   const processedCandidatesRef = useRef<Set<string>>(new Set());
   const deferredCandidatesRef = useRef<Set<string>>(new Set());
   const closedMessagesRef = useRef<Set<string>>(new Set());
@@ -472,7 +479,7 @@ export function useLayoutWorkspaceNotifications(options: {
 
     let cancelled = false;
     let metadataRetryTimer: ReturnType<typeof setTimeout> | null = null;
-    const openConversationId = readOpenConversationId(pathname);
+    const openConversationId = conversationVisible ? readOpenConversationId(pathname) : null;
 
     const scheduleMetadataRetry = (observedAt: number): void => {
       if (cancelled || !Number.isFinite(observedAt) || metadataRetryTimer != null) return;
@@ -633,5 +640,5 @@ export function useLayoutWorkspaceNotifications(options: {
       cancelled = true;
       if (metadataRetryTimer != null) clearTimeout(metadataRetryTimer);
     };
-  }, [enabled, navigate, pathname, routeProjections]);
+  }, [conversationVisible, enabled, navigate, pathname, routeProjections]);
 }

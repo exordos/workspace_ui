@@ -28,11 +28,15 @@ import { buildWorkspaceSessionRequestOptions } from "./workspace-auth-request-op
 import { useWorkspaceAuthStore, workspaceAuthSessionIncarnation } from "./workspace-auth.model";
 import { recordSuccessfulWorkspaceOrganization } from "./workspace-organization-history.lib";
 import type { WorkspaceRequestOptionsOverrides } from "./workspace-auth-request-options.lib";
-import type { WorkspaceAuthProfile, WorkspaceAuthSession } from "./workspace-auth.model";
+import type {
+  WorkspaceAuthProfile,
+  WorkspaceAuthSession,
+  WorkspaceReauthRequiredAccount,
+} from "./workspace-auth.model";
 
 const TOKEN_REFRESH_SKEW_MS = 60_000;
 const TERMINAL_REFRESH_FAILURE_WINDOW_MS = 60_000;
-const TERMINAL_REFRESH_FAILURE_REMOVAL_THRESHOLD = 3;
+const TERMINAL_REFRESH_FAILURE_THRESHOLD = 3;
 const authLogger = createLogger("auth:workspace");
 interface PendingWorkspaceSessionRefresh {
   session: WorkspaceAuthSession;
@@ -40,16 +44,14 @@ interface PendingWorkspaceSessionRefresh {
   promise: Promise<WorkspaceAuthSession>;
 }
 const pendingWorkspaceSessionRefreshes = new Map<string, PendingWorkspaceSessionRefresh>();
+const pendingWorkspaceReauthorizations = new Map<string, object>();
 const terminalRefreshFailureAttemptsByAccountId = new Map<
   string,
   { count: number; firstFailureAtMs: number }
 >();
 let instanceIdFallbackCounter = 0;
 
-type WorkspaceSessionRemovalReason =
-  | "explicit-logout"
-  | "owner-mismatch"
-  | "terminal-refresh-failure";
+type WorkspaceSessionRemovalReason = "explicit-logout" | "owner-mismatch";
 
 // App supplies cleanup for resources owned outside auth and receives the removal's write guard.
 type WorkspaceSessionCleanup = (ownerKey: string, isWriteCurrent: () => boolean) => Promise<void>;
@@ -65,8 +67,8 @@ export function registerWorkspaceSessionCleanup(cleanup: WorkspaceSessionCleanup
   };
 }
 
-interface WorkspaceSessionRemovalDecision {
-  remove: boolean;
+interface WorkspaceRefreshRecoveryDecision {
+  requireReauthorization: boolean;
   terminalAttemptCount?: number;
   terminalAttemptThreshold?: number;
   terminalAttemptWindowMs?: number;
@@ -119,12 +121,22 @@ export interface CompleteWorkspaceProjectLoginParams {
   signal?: AbortSignal;
 }
 
+export interface ReauthorizeWorkspaceAccountParams {
+  accountId: string;
+  login: string;
+  password: string;
+  otpCode?: string;
+  fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
+}
+
 export class WorkspaceAuthFlowError extends Error {
   readonly code:
     | "missing-project"
     | "missing-refresh-token"
     | "missing-claims"
     | "project-mismatch"
+    | "project-login-failed"
     | "profile-load-failed"
     | "owner-mismatch"
     | "refresh-unavailable";
@@ -295,10 +307,10 @@ function resetTerminalRefreshFailureAttempts(accountId: string): void {
   terminalRefreshFailureAttemptsByAccountId.delete(accountId);
 }
 
-function shouldRemoveAfterTerminalRefreshFailure(
+function shouldReauthorizeAfterTerminalRefreshFailure(
   accountId: string,
   nowMs = Date.now(),
-): WorkspaceSessionRemovalDecision {
+): WorkspaceRefreshRecoveryDecision {
   const current = terminalRefreshFailureAttemptsByAccountId.get(accountId);
   const isWithinWindow =
     current != null && nowMs - current.firstFailureAtMs <= TERMINAL_REFRESH_FAILURE_WINDOW_MS;
@@ -307,38 +319,34 @@ function shouldRemoveAfterTerminalRefreshFailure(
     firstFailureAtMs: isWithinWindow ? current.firstFailureAtMs : nowMs,
   };
 
-  if (nextAttempt.count >= TERMINAL_REFRESH_FAILURE_REMOVAL_THRESHOLD) {
+  if (nextAttempt.count >= TERMINAL_REFRESH_FAILURE_THRESHOLD) {
     resetTerminalRefreshFailureAttempts(accountId);
     return {
-      remove: true,
+      requireReauthorization: true,
       terminalAttemptCount: nextAttempt.count,
-      terminalAttemptThreshold: TERMINAL_REFRESH_FAILURE_REMOVAL_THRESHOLD,
+      terminalAttemptThreshold: TERMINAL_REFRESH_FAILURE_THRESHOLD,
       terminalAttemptWindowMs: TERMINAL_REFRESH_FAILURE_WINDOW_MS,
     };
   }
 
   terminalRefreshFailureAttemptsByAccountId.set(accountId, nextAttempt);
   return {
-    remove: false,
+    requireReauthorization: false,
     terminalAttemptCount: nextAttempt.count,
-    terminalAttemptThreshold: TERMINAL_REFRESH_FAILURE_REMOVAL_THRESHOLD,
+    terminalAttemptThreshold: TERMINAL_REFRESH_FAILURE_THRESHOLD,
     terminalAttemptWindowMs: TERMINAL_REFRESH_FAILURE_WINDOW_MS,
   };
 }
 
-function sessionRemovalDecisionAfterRefreshFailure(
+function recoveryDecisionAfterRefreshFailure(
   accountId: string,
   failure: WorkspaceAuthRefreshFailure,
-): WorkspaceSessionRemovalDecision {
-  if (failure.reason === "owner-mismatch") {
-    resetTerminalRefreshFailureAttempts(accountId);
-    return { remove: true };
-  }
+): WorkspaceRefreshRecoveryDecision {
   if (failure.reason === "refresh-expired") {
-    return shouldRemoveAfterTerminalRefreshFailure(accountId);
+    return shouldReauthorizeAfterTerminalRefreshFailure(accountId);
   }
   resetTerminalRefreshFailureAttempts(accountId);
-  return { remove: false };
+  return { requireReauthorization: false };
 }
 
 function abortSignalError(): Error {
@@ -401,6 +409,12 @@ function findWorkspaceSession(accountId: string): WorkspaceAuthSession | undefin
     .sessions.find((session) => session.accountId === accountId);
 }
 
+function findWorkspaceReauthAccount(accountId: string): WorkspaceReauthRequiredAccount | undefined {
+  return useWorkspaceAuthStore
+    .getState()
+    .reauthRequiredAccounts.find((account) => account.accountId === accountId);
+}
+
 // A credential request cannot write on behalf of a later login, even with the same owner key.
 function isWorkspaceCredentialCurrent(session: WorkspaceAuthSession): boolean {
   const current = useWorkspaceAuthStore.getState().getRuntimeContextForOwner(session);
@@ -442,9 +456,12 @@ async function cleanupWorkspaceApplicationSession(
 }
 
 // Keep a removal's writes fenced even if the replacing login ends before the cleanup settles.
-async function revokeAndCleanupWorkspaceSession(session: WorkspaceAuthSession): Promise<void> {
-  const ownerKey = workspaceRuntimeOwnerKey(session);
-  const incarnation = workspaceAuthSessionIncarnation(session);
+async function revokeAndCleanupWorkspaceSession(
+  account: WorkspaceReauthRequiredAccount,
+  session?: WorkspaceAuthSession,
+): Promise<void> {
+  const ownerKey = workspaceRuntimeOwnerKey(account);
+  const incarnation = session == null ? undefined : workspaceAuthSessionIncarnation(session);
   const hasOwnerKey = (candidate: WorkspaceAuthSession) =>
     workspaceRuntimeOwnerKey(candidate) === ownerKey;
   let ownerReentered = false;
@@ -458,7 +475,7 @@ async function revokeAndCleanupWorkspaceSession(session: WorkspaceAuthSession): 
   const isWriteCurrent = () =>
     !ownerReentered && !useWorkspaceAuthStore.getState().sessions.some(hasOwnerKey);
   try {
-    useWorkspaceAuthStore.getState().removeSession(session.accountId);
+    useWorkspaceAuthStore.getState().removeSession(account.accountId);
     await cleanupWorkspaceApplicationSession(ownerKey, isWriteCurrent);
   } finally {
     unsubscribe();
@@ -467,20 +484,22 @@ async function revokeAndCleanupWorkspaceSession(session: WorkspaceAuthSession): 
 
 async function endWorkspaceSession(
   accountId: string,
-  session: WorkspaceAuthSession | undefined = findWorkspaceSession(accountId),
+  session = findWorkspaceSession(accountId),
   reason: WorkspaceSessionRemovalReason = "explicit-logout",
 ): Promise<void> {
-  if (session == null || !isWorkspaceCredentialCurrent(session)) return;
+  if (session != null && !isWorkspaceCredentialCurrent(session)) return;
+  const account = session ?? findWorkspaceReauthAccount(accountId);
+  if (account == null) return;
   authLogger.warn("Workspace session removal requested", {
     accountId,
     reason,
     sessionPresent: session != null,
-    organizationId: session?.organizationId,
-    projectId: session?.projectId,
-    userUuid: session?.userUuid,
+    organizationId: account.organizationId,
+    projectId: account.projectId,
+    userUuid: account.userUuid,
   });
   resetTerminalRefreshFailureAttempts(accountId);
-  await revokeAndCleanupWorkspaceSession(session);
+  await revokeAndCleanupWorkspaceSession(account, session);
   authLogger.warn("Workspace session removed", {
     accountId,
     reason,
@@ -691,7 +710,7 @@ async function refreshWorkspaceAuthSessionForAccount(
   } catch (error) {
     if (signal.aborted || !isWorkspaceCredentialCurrent(session)) throw abortSignalError();
     const failure = classifyWorkspaceAuthRefreshError(error);
-    const removalDecision = sessionRemovalDecisionAfterRefreshFailure(session.accountId, failure);
+    const recovery = recoveryDecisionAfterRefreshFailure(session.accountId, failure);
     authLogger.warn("Workspace auth refresh failed", {
       accountId: session.accountId,
       organizationId: session.organizationId,
@@ -701,17 +720,16 @@ async function refreshWorkspaceAuthSessionForAccount(
       status: "status" in failure ? failure.status : undefined,
       errorName: error instanceof Error ? error.name : typeof error,
       errorMessage: error instanceof Error ? error.message : undefined,
-      willRemoveSession: removalDecision.remove,
-      terminalAttemptCount: removalDecision.terminalAttemptCount,
-      terminalAttemptThreshold: removalDecision.terminalAttemptThreshold,
-      terminalAttemptWindowMs: removalDecision.terminalAttemptWindowMs,
+      willRemoveSession: failure.reason === "owner-mismatch",
+      willRequireReauthorization: recovery.requireReauthorization,
+      terminalAttemptCount: recovery.terminalAttemptCount,
+      terminalAttemptThreshold: recovery.terminalAttemptThreshold,
+      terminalAttemptWindowMs: recovery.terminalAttemptWindowMs,
     });
-    if (removalDecision.remove) {
-      await endWorkspaceSession(
-        session.accountId,
-        session,
-        failure.reason === "owner-mismatch" ? "owner-mismatch" : "terminal-refresh-failure",
-      );
+    if (failure.reason === "owner-mismatch") {
+      await endWorkspaceSession(session.accountId, session, "owner-mismatch");
+    } else if (recovery.requireReauthorization) {
+      useWorkspaceAuthStore.getState().requireReauthorization(session.accountId);
     }
     throw error;
   }
@@ -772,14 +790,14 @@ export function buildWorkspaceRequestOptions(
   });
 }
 
-export async function prepareWorkspaceProjectLogin({
+async function requestWorkspaceLoginCredentials({
   organizationUrl,
   login,
   password,
   otpCode,
   fetchImpl,
   signal,
-}: PrepareWorkspaceProjectLoginParams): Promise<PreparedWorkspaceProjectLogin> {
+}: PrepareWorkspaceProjectLoginParams): Promise<Omit<PreparedWorkspaceProjectLogin, "projects">> {
   const organizationOrigin = workspaceOrgOriginFromLoginServerUrlInput(organizationUrl);
   const safeOrigin = guard.nonEmpty(organizationOrigin, "workspaceAuth.organizationOrigin");
   const token = await requestWorkspaceIamLoginPasswordToken(
@@ -800,14 +818,6 @@ export async function prepareWorkspaceProjectLogin({
     throw new WorkspaceAuthFlowError("missing-claims", "Workspace IAM token has no owner claims");
   }
 
-  const iamProjects = await getWorkspaceIamProjects({
-    accessToken: token.accessToken,
-    baseUrl: safeOrigin,
-    fetchImpl,
-    signal,
-  });
-  const projects = iamProjects.map(workspaceProjectFromIamDto);
-
   return {
     organizationUrl,
     organizationOrigin: safeOrigin,
@@ -815,22 +825,46 @@ export async function prepareWorkspaceProjectLogin({
     userUuid,
     accessToken: token.accessToken,
     refreshToken,
-    projects,
   };
 }
 
-export async function completeWorkspaceProjectLogin({
+async function loadWorkspaceLoginProjects(
+  credentials: Omit<PreparedWorkspaceProjectLogin, "projects">,
+  options: { fetchImpl?: typeof fetch; signal?: AbortSignal },
+): Promise<WorkspaceAuthProject[]> {
+  const projects = await getWorkspaceIamProjects({
+    accessToken: credentials.accessToken,
+    baseUrl: credentials.organizationOrigin,
+    ...options,
+  });
+  return projects.map(workspaceProjectFromIamDto);
+}
+
+export async function prepareWorkspaceProjectLogin(
+  params: PrepareWorkspaceProjectLoginParams,
+): Promise<PreparedWorkspaceProjectLogin> {
+  const credentials = await requestWorkspaceLoginCredentials(params);
+  const projects = await loadWorkspaceLoginProjects(credentials, {
+    fetchImpl: params.fetchImpl,
+    signal: params.signal,
+  });
+
+  return { ...credentials, projects };
+}
+
+async function resolveWorkspaceProjectLogin({
   preparedLogin,
   projectId,
   fetchImpl,
   signal,
-}: CompleteWorkspaceProjectLoginParams): Promise<LoginWorkspaceWithPasswordResult> {
-  const initialState = useWorkspaceAuthStore.getState();
-  const initialSession = initialState.getCurrentSession();
-  const initialSelectionGeneration = initialState.sessionSelectionGeneration;
-  assertWorkspaceLoginCurrent(signal, initialSession, initialSelectionGeneration);
+  requireProjectClaim = false,
+}: CompleteWorkspaceProjectLoginParams & { requireProjectClaim?: boolean }): Promise<{
+  session: Omit<WorkspaceAuthSession, "runtimeGeneration" | "instanceId">;
+  serverSettings: WorkspaceMessengerServerSettingsDto;
+}> {
   const trimmedProjectId = projectId.trim();
-  if (!preparedLogin.projects.some((project) => project.id === trimmedProjectId)) {
+  const project = preparedLogin.projects.find((item) => item.id === trimmedProjectId);
+  if (project == null) {
     throw new WorkspaceAuthFlowError(
       "missing-project",
       "Selected Workspace project is unavailable",
@@ -856,7 +890,10 @@ export async function completeWorkspaceProjectLogin({
   if (userUuid !== preparedLogin.userUuid) {
     throw new WorkspaceAuthFlowError("owner-mismatch", "Workspace IAM token user mismatch");
   }
-  if (claims?.projectId != null && claims.projectId !== trimmedProjectId) {
+  if (
+    (requireProjectClaim || claims?.projectId != null) &&
+    claims?.projectId !== trimmedProjectId
+  ) {
     throw new WorkspaceAuthFlowError("project-mismatch", "Workspace IAM token project mismatch");
   }
 
@@ -881,30 +918,144 @@ export async function completeWorkspaceProjectLogin({
     projectId: trimmedProjectId,
     userUuid,
   });
-  const existing = useWorkspaceAuthStore
-    .getState()
-    .sessions.find((session) => session.accountId === accountId);
-  const session: WorkspaceAuthSession = {
-    accountId,
-    instanceId: existing?.instanceId ?? generateInstanceId(),
-    organizationId,
-    organizationOrigin: preparedLogin.organizationOrigin,
-    projectId: trimmedProjectId,
-    userUuid,
-    login: preparedLogin.login,
-    accessToken: token.accessToken,
-    refreshToken: token.refreshToken ?? preparedLogin.refreshToken,
-    expiresAtMs: expiresAtMsFromToken(token.expiresIn, claims?.expiresAtSeconds),
-    profile,
-    runtimeGeneration: existing?.runtimeGeneration ?? 0,
+  return {
+    session: {
+      accountId,
+      organizationId,
+      organizationOrigin: preparedLogin.organizationOrigin,
+      projectId: trimmedProjectId,
+      projectName: project.name,
+      userUuid,
+      login: preparedLogin.login,
+      accessToken: token.accessToken,
+      refreshToken: token.refreshToken ?? preparedLogin.refreshToken,
+      expiresAtMs: expiresAtMsFromToken(token.expiresIn, claims?.expiresAtSeconds),
+      profile,
+    },
+    serverSettings,
+  };
+}
+
+export async function completeWorkspaceProjectLogin(
+  params: CompleteWorkspaceProjectLoginParams,
+): Promise<LoginWorkspaceWithPasswordResult> {
+  const initialState = useWorkspaceAuthStore.getState();
+  const initialSession = initialState.getCurrentSession();
+  const initialSelectionGeneration = initialState.sessionSelectionGeneration;
+  assertWorkspaceLoginCurrent(params.signal, initialSession, initialSelectionGeneration);
+  const { session, serverSettings } = await resolveWorkspaceProjectLogin(params);
+  assertWorkspaceLoginCurrent(params.signal, initialSession, initialSelectionGeneration);
+  return storeWorkspaceLogin(session, serverSettings);
+}
+
+export async function reauthorizeWorkspaceAccount({
+  accountId,
+  login,
+  password,
+  otpCode,
+  fetchImpl,
+  signal,
+}: ReauthorizeWorkspaceAccountParams): Promise<WorkspaceAuthSession> {
+  const account = findWorkspaceReauthAccount(accountId);
+  if (account == null || signal?.aborted || useWorkspaceAuthStore.getState().runtimeSuspended) {
+    throw new DOMException("Workspace reauthorization is no longer current", "AbortError");
+  }
+
+  const attempt = {};
+  pendingWorkspaceReauthorizations.set(accountId, attempt);
+  const assertCurrent = () => {
+    if (
+      signal?.aborted ||
+      pendingWorkspaceReauthorizations.get(accountId) !== attempt ||
+      useWorkspaceAuthStore.getState().runtimeSuspended ||
+      findWorkspaceReauthAccount(accountId) !== account
+    ) {
+      throw new DOMException("Workspace reauthorization is no longer current", "AbortError");
+    }
   };
 
-  assertWorkspaceLoginCurrent(signal, initialSession, initialSelectionGeneration);
+  try {
+    const credentials = await requestWorkspaceLoginCredentials({
+      organizationUrl: account.organizationOrigin,
+      login,
+      password,
+      otpCode,
+      fetchImpl,
+      signal,
+    });
+    assertCurrent();
+
+    if (
+      credentials.userUuid !== account.userUuid ||
+      credentials.organizationOrigin !== account.organizationOrigin
+    ) {
+      throw new WorkspaceAuthFlowError(
+        "owner-mismatch",
+        "Workspace reauthorization account mismatch",
+      );
+    }
+
+    try {
+      const projects = await loadWorkspaceLoginProjects(credentials, { fetchImpl, signal });
+      assertCurrent();
+      const { session } = await resolveWorkspaceProjectLogin({
+        preparedLogin: { ...credentials, projects },
+        projectId: account.projectId,
+        fetchImpl,
+        signal,
+        requireProjectClaim: true,
+      });
+      assertCurrent();
+
+      if (session.accountId !== account.accountId) {
+        throw new WorkspaceAuthFlowError(
+          "owner-mismatch",
+          "Workspace reauthorization account mismatch",
+        );
+      }
+      const restored = useWorkspaceAuthStore
+        .getState()
+        .restoreReauthorizedSession(account, { ...session, instanceId: account.instanceId });
+      const restoredSession = restored ? findWorkspaceSession(accountId) : undefined;
+      if (restoredSession == null) {
+        throw new DOMException("Workspace reauthorization is no longer current", "AbortError");
+      }
+      resetTerminalRefreshFailureAttempts(accountId);
+      recordSuccessfulWorkspaceOrganization(account.organizationOrigin);
+      return restoredSession;
+    } catch (error) {
+      // Only a rejection of the password grant can prompt the user for a code.
+      if (error instanceof WorkspaceIamAuthError && error.status === 401) {
+        throw new WorkspaceAuthFlowError("project-login-failed", "Workspace project login failed");
+      }
+      throw error;
+    }
+  } catch (error) {
+    assertCurrent();
+    throw error;
+  } finally {
+    if (pendingWorkspaceReauthorizations.get(accountId) === attempt) {
+      pendingWorkspaceReauthorizations.delete(accountId);
+    }
+  }
+}
+
+function storeWorkspaceLogin(
+  session: Omit<WorkspaceAuthSession, "runtimeGeneration" | "instanceId">,
+  serverSettings: WorkspaceMessengerServerSettingsDto,
+): LoginWorkspaceWithPasswordResult {
+  const { accountId } = session;
+  const store = useWorkspaceAuthStore.getState();
+  const instanceId =
+    findWorkspaceSession(accountId)?.instanceId ??
+    findWorkspaceReauthAccount(accountId)?.instanceId ??
+    generateInstanceId();
   resetTerminalRefreshFailureAttempts(accountId);
-  useWorkspaceAuthStore.getState().setSession(session);
+  store.setSession({ ...session, instanceId });
   recordSuccessfulWorkspaceOrganization(session.organizationOrigin);
+
   return {
-    session: useWorkspaceAuthStore.getState().getCurrentSession() ?? session,
+    session: findWorkspaceSession(accountId) ?? { ...session, instanceId, runtimeGeneration: 0 },
     serverSettings,
   };
 }
@@ -970,34 +1121,24 @@ export async function loginWorkspaceWithPassword({
     projectId: trimmedProjectId,
     userUuid,
   });
-  const existing = useWorkspaceAuthStore
-    .getState()
-    .sessions.find((session) => session.accountId === accountId);
-  const session: WorkspaceAuthSession = {
-    accountId,
-    instanceId: existing?.instanceId ?? generateInstanceId(),
-    organizationId,
-    organizationOrigin: safeOrigin,
-    projectId: trimmedProjectId,
-    userUuid,
-    login: login.trim(),
-    accessToken: token.accessToken,
-    refreshToken: token.refreshToken,
-    expiresAtMs: expiresAtMsFromToken(token.expiresIn, claims?.expiresAtSeconds),
-    profile,
-    runtimeGeneration: existing?.runtimeGeneration ?? 0,
-  };
-
   assertWorkspaceLoginCurrent(signal, initialSession, initialSelectionGeneration);
-  resetTerminalRefreshFailureAttempts(accountId);
-  useWorkspaceAuthStore.getState().setSession(session);
-  recordSuccessfulWorkspaceOrganization(session.organizationOrigin);
-  return {
-    session: useWorkspaceAuthStore.getState().getCurrentSession() ?? session,
+  return storeWorkspaceLogin(
+    {
+      accountId,
+      organizationId,
+      organizationOrigin: safeOrigin,
+      projectId: trimmedProjectId,
+      userUuid,
+      login: login.trim(),
+      accessToken: token.accessToken,
+      refreshToken: token.refreshToken,
+      expiresAtMs: expiresAtMsFromToken(token.expiresIn, claims?.expiresAtSeconds),
+      profile,
+    },
     serverSettings,
-  };
+  );
 }
 
 export async function removeWorkspaceSession(accountId: string): Promise<void> {
-  await endWorkspaceSession(accountId, undefined, "explicit-logout");
+  await endWorkspaceSession(accountId);
 }
