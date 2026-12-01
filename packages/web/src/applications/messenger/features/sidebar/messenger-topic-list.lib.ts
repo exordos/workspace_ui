@@ -9,6 +9,7 @@ import {
   resolveWorkspacePassiveUnreadCount,
 } from "../../model/chats/messenger-notification-mode.lib";
 import { subscribeMessageOwnerChange } from "../../model/messages/messages-consumers";
+import { isStickerMessage } from "../../model/stickers/sticker.api";
 import type { ChatsCatalogSnapshot } from "../../model/chats/chats";
 import type {
   MessengerMessage,
@@ -74,7 +75,9 @@ function messagePreviewText(message: MessengerMessage, organizationId: string): 
     previewTextBytes -= cached.bytes;
     previewTextCache.delete(key);
   }
-  const text = summarizeWorkspaceMessageMarkdown(markdown).text;
+  const text = isStickerMessage(markdown)
+    ? t("sticker.previewLabel")
+    : summarizeWorkspaceMessageMarkdown(markdown).text;
   const bytes = (key.length + markdown.length + text.length) * 2;
   // Keep only compact summaries and their bounded comparison input, never store snapshots.
   if (bytes > MAX_PREVIEW_TEXT_BYTES) return text;

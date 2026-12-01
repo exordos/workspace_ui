@@ -601,25 +601,34 @@ describe("messenger sidebar selectors", () => {
     );
   });
 
-  it("invalidates a cached self preview when the language changes", () => {
+  it("updates cached sticker previews in chat and topic rows when the language changes", () => {
     const originalLocale = getLocale();
     const catalog = state({
       streamsById: { [STREAM_A]: stream({ lastMessageUuid: MESSAGE_A }) },
       streamIds: [STREAM_A],
+      topicsById: { [TOPIC_A]: topic({ lastMessageUuid: MESSAGE_A }) },
+      topicIds: [TOPIC_A],
     });
     const options = {
       organizationId: ORGANIZATION_ID,
       projectId: PROJECT_ID,
       currentUserUuid: AUTHOR_UUID,
-      messagesById: { [MESSAGE_A]: message() },
+      messagesById: {
+        [MESSAGE_A]: message({
+          markdown: "![sticker](urn:sticker:33f6e54d-89ea-4454-abf5-bac91a870da2)",
+        }),
+      },
     };
     try {
       setLocale("en");
-      const first = selectMessengerSidebarStreams(catalog, options);
+      const [englishRow] = selectMessengerSidebarStreams(catalog, options);
+      expect(englishRow?.preview).toMatchObject({ senderName: "You", text: "Sticker" });
+      expect(englishRow?.topics[0]?.preview).toMatchObject({ senderName: "You", text: "Sticker" });
+
       setLocale("ru");
-      const second = selectMessengerSidebarStreams(catalog, options);
-      expect(second[0]?.preview?.senderName).toBe(t("common.you"));
-      expect(second[0]?.preview?.senderName).not.toBe(first[0]?.preview?.senderName);
+      const [russianRow] = selectMessengerSidebarStreams(catalog, options);
+      expect(russianRow?.preview).toMatchObject({ senderName: "Вы", text: "Стикер" });
+      expect(russianRow?.topics[0]?.preview).toMatchObject({ senderName: "Вы", text: "Стикер" });
     } finally {
       setLocale(originalLocale);
     }

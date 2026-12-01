@@ -22,6 +22,7 @@ export interface AppDialogProps {
   showCloseButton?: boolean;
   onOpenAutoFocus?: (event: Event) => void;
   onCloseAutoFocus?: (event: Event) => void;
+  onEscapeKeyDown?: DialogPrimitive.DialogContentProps["onEscapeKeyDown"]; // Handle Escape before it reaches enclosing overlays.
 }
 
 export interface AppDialogFormFooterProps {
@@ -40,6 +41,7 @@ export interface AppDialogShellProps {
   children: ReactNode;
   onOpenAutoFocus?: (event: Event) => void;
   onCloseAutoFocus?: (event: Event) => void;
+  onEscapeKeyDown?: DialogPrimitive.DialogContentProps["onEscapeKeyDown"]; // Handle Escape for this dialog.
   modal?: boolean;
   ariaDescribedBy?: string;
   showOverlay?: boolean;

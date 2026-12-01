@@ -3,9 +3,9 @@ import { encryptedMessageLabel } from "~/applications/messenger/features/decrypt
 import { useMessagePresentation } from "~/applications/messenger/features/decrypted-message/message-presentation.hook";
 import { useKnownMessage } from "~/applications/messenger/model/messages/messages-consumers";
 import type { MessengerSidebarMessagePreview } from "~/applications/messenger/model/messenger.types";
+import { isStickerMessage } from "~/applications/messenger/model/stickers/sticker.api";
 import { useTranslation } from "~/i18n/i18n";
-import { parseWorkspaceMessageBody } from "~/shared/lib/workspace-message-render/workspace-message-parse.lib";
-import { summarizeWorkspaceMessageBody } from "~/shared/lib/workspace-message-render/workspace-message-summary.lib";
+import { summarizeWorkspaceMessageMarkdown } from "~/shared/lib/workspace-message-render/workspace-message-summary.lib";
 import { SidebarMessagePreview } from "./sidebar-message-preview.ui";
 
 function EncryptedSidebarMessagePreview({
@@ -18,12 +18,12 @@ function EncryptedSidebarMessagePreview({
     presentation?.status === "ready" && presentation.kind === "markdown"
       ? presentation.markdown
       : null;
-  const document = useMemo(
-    () => (plaintext === null ? null : parseWorkspaceMessageBody(plaintext)),
-    [plaintext],
-  );
-  let text =
-    document === null ? t("e2ee.lockedTitle") : summarizeWorkspaceMessageBody(document).text;
+  let text = useMemo(() => {
+    if (plaintext === null) return t("e2ee.lockedTitle");
+    return isStickerMessage(plaintext)
+      ? t("sticker.previewLabel")
+      : summarizeWorkspaceMessageMarkdown(plaintext).text;
+  }, [plaintext, t]);
   if (
     message !== null &&
     message.payload.kind !== "e2ee" &&

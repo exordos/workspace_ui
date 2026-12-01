@@ -83,12 +83,20 @@ vi.mock("~/features/ai-reply/ai-reply.ui", () => ({
   SmartReplySuggestions: () => null,
 }));
 
-vi.mock("~/features/sticker-picker/sticker-picker.ui", () => ({
-  StickerPicker: () => <div data-testid="sticker-picker-mock">Sticker picker</div>,
+vi.mock("~/applications/messenger/features/sticker-picker/sticker-picker.ui", () => ({
+  StickerPicker: ({ onSelect }: { onSelect: (sticker: object) => void }) => (
+    <div data-testid="sticker-picker-mock">
+      <button type="button" onClick={() => onSelect({})}>
+        Select sticker
+      </button>
+    </div>
+  ),
 }));
 
-vi.mock("~/entities/sticker/sticker.api", () => ({
+vi.mock("~/applications/messenger/model/stickers/sticker.api", () => ({
   buildStickerMarkdown: () => ":sticker:",
+  containsStickerMarkdown: (content: string) =>
+    /!\[[^\]]*\]\(\s*urn:sticker:[^)]+\)/i.test(content),
 }));
 
 afterEach(() => {
@@ -4237,6 +4245,33 @@ describe("MessageComposer AI context wiring", () => {
 
     expect(stickersTab).toHaveAttribute("aria-selected", "true");
     expect(within(picker).getByTestId("sticker-picker-mock")).toBeInTheDocument();
+  });
+
+  it("sends a selected sticker separately and keeps the draft", () => {
+    const onSend = vi.fn();
+    const onSendSticker = vi.fn();
+    renderWithProviders(
+      <MessageComposer onSend={onSend} onSendSticker={onSendSticker} initialValue="Draft text" />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /emoji/i }));
+    fireEvent.click(
+      within(screen.getByTestId("composer-media-picker")).getByRole("tab", { name: /stickers/i }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Select sticker" }));
+    expect(onSendSticker).toHaveBeenCalledWith(":sticker:");
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox")).toHaveValue("Draft text");
+  });
+
+  it("blocks sending mixed sticker Markdown and preserves the draft", () => {
+    const onSend = vi.fn();
+    const draft = "Text ![sticker](urn:sticker:11111111-1111-4111-8111-111111111111)";
+    renderWithProviders(<MessageComposer onSend={onSend} initialValue={draft} />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/send stickers by selecting/i);
+    expect(screen.getByRole("button", { name: /write a message/i })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter", code: "Enter" });
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox")).toHaveValue(draft);
   });
 
   it("renders AI tools trigger inside formatting toolbar", () => {
