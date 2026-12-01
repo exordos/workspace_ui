@@ -29,6 +29,7 @@ export function StickerMedia({
   retryEnabled = false,
   cacheMode,
   loadingPlaceholder,
+  onImageLoad,
 }: Readonly<{
   sticker: Sticker;
   retryEnabled?: boolean;
@@ -36,6 +37,7 @@ export function StickerMedia({
   style?: React.CSSProperties;
   cacheMode?: "reuse" | "revalidate";
   loadingPlaceholder?: React.ReactElement;
+  onImageLoad?: (image: HTMLImageElement) => void;
 }>) {
   const ownerKey = useWorkspaceAuthStore(() => stickerRuntimeKey());
   const revision = useStickerStore((state) => state.revision);
@@ -194,10 +196,19 @@ export function StickerMedia({
           }}
           loading={cachedPreview || loadingPlaceholder ? "eager" : "lazy"}
           draggable={false}
-          onLoad={() => {
+          onLoad={({ currentTarget: image }) => {
             const pending = state.key === key ? state.pendingPreview : undefined;
             setState({ key, url, loaded: source });
-            if (pending) useStickerStore.getState().rememberPreview(sticker, pending);
+            onImageLoad?.(image);
+            if (pending) {
+              const { naturalWidth: width, naturalHeight: height } = image;
+              // Older cards can omit dimensions. Retain the decoded size for the next mount.
+              const cachedSticker =
+                (!sticker.media.width || !sticker.media.height) && width > 0 && height > 0
+                  ? { ...sticker, media: { width, height, aspectRatio: width / height } }
+                  : sticker;
+              useStickerStore.getState().rememberPreview(cachedSticker, pending);
+            }
           }}
           onError={() => {
             mediaLog.warn("Sticker image decoding failed");
