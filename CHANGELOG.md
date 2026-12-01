@@ -6,6 +6,33 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.14] — 2026-12-01
+
+### Added
+
+- Preview image attachments in the media gallery before sending, and zoom
+  and pan images in the viewer.
+- Browse, search, favorite, and send stickers from the shared catalog.
+- Show desktop app update prompts and expose opt-in inactivity sign-out.
+- Enable person and channel suggestions, quoted replies, multi-select,
+  forwarding, and gallery previews in encrypted conversations.
+
+### Changed
+
+- Scope Messenger history, drafts, reads, and live updates to the active
+  Workspace session. Clear session caches at sign-out and let users restore
+  an expired account from the account switcher.
+
+### Fixed
+
+- Restore the unread direct-message badge and focus the composer after
+  keyboard chat navigation.
+
+### Requirements and compatibility
+
+- The sticker catalog requires Workspace Backend 3.6.0 or newer.
+- The UI itself requires no backend migration.
+
 ## [0.9.13] — 2026-11-18
 
 ### Added
