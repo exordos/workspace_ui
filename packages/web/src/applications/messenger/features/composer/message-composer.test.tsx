@@ -17,7 +17,7 @@ import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.
 import { computeFloatingPickerPosition } from "~/shared/lib/floating-panel-position.lib";
 import { HotkeysProvider, type HotkeyOverrides } from "~/shared/lib/hotkeys";
 import { renderWithProviders } from "~/test/render";
-import { MEDIA_PICKER_TAB_STORAGE_KEY } from "./message-composer-media-picker.lib";
+import { MEDIA_PICKER_TAB_STORAGE_KEY } from "./message-composer-constants.lib";
 import { resetComposerSavedSnippetsModelForTests } from "./message-composer-saved-snippets.model";
 import { MessageComposer } from "./message-composer.ui";
 

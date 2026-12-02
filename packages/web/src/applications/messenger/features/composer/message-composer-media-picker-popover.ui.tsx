@@ -6,12 +6,32 @@ import { buildStickerMarkdown } from "~/applications/messenger/model/stickers/st
 import { t } from "~/i18n/i18n";
 import { AnchoredPopover } from "~/shared/ui/anchored-popover";
 import { Icon } from "~/shared/ui/icon";
-import {
-  readLastMediaPickerTab,
-  rememberMediaPickerTab,
-} from "./message-composer-media-picker.lib";
+import { MEDIA_PICKER_TAB_STORAGE_KEY } from "./message-composer-constants.lib";
 import type { MessageComposerMediaPickerPopoverProps } from "./message-composer-media-picker-popover.types";
 import type { MediaPickerTab } from "./message-composer.types";
+
+let unsavedTab: MediaPickerTab | undefined;
+
+function readLastMediaPickerTab(): MediaPickerTab {
+  if (unsavedTab !== undefined) return unsavedTab;
+  try {
+    return window.localStorage.getItem(MEDIA_PICKER_TAB_STORAGE_KEY) === "sticker"
+      ? "sticker"
+      : "emoji";
+  } catch {
+    return "emoji";
+  }
+}
+
+function rememberMediaPickerTab(tab: MediaPickerTab): void {
+  try {
+    window.localStorage.setItem(MEDIA_PICKER_TAB_STORAGE_KEY, tab);
+    unsavedTab = undefined;
+  } catch {
+    // Keep the preference for this window if storage is unavailable.
+    unsavedTab = tab;
+  }
+}
 
 export const MessageComposerMediaPickerPopover = React.memo(
   function MessageComposerMediaPickerPopover({

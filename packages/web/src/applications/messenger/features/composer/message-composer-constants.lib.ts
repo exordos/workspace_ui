@@ -3,6 +3,7 @@
 export const QUOTE_PREVIEW_MAX = 80;
 export const MEDIA_PICKER_WIDTH = 520;
 export const MEDIA_PICKER_HEIGHT = 540;
+export const MEDIA_PICKER_TAB_STORAGE_KEY = "workspace-composer-media-picker-tab";
 export const SCHEDULE_MENU_WIDTH = 220;
 export const SCHEDULE_MENU_HEIGHT = 210;
 export const SAVED_SNIPPETS_MENU_WIDTH = 360;
