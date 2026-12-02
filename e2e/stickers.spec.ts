@@ -86,7 +86,7 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
           ? [card, peerCard].filter((entry) => requestedIds.includes(entry.id))
           : [card];
       await route.fulfill({
-        json: url.searchParams.get("category") === "gif" ? [] : cards,
+        json: cards,
         headers: { "X-Pagination-Limit": "50" },
       });
     }
@@ -132,18 +132,16 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
   ).toBeVisible();
   const draft = page.locator("textarea").first();
   await draft.fill("Unfinished text draft");
-  const mediaButton = page.getByRole("button", { name: /^эмод[зж]и$|^emoji$/i });
+  const mediaButton = page.getByRole("button", { name: /^(эмодзи и стикеры|emoji and stickers)$/i });
   const stickersTab = page.getByRole("tab", { name: /стикеры|stickers/i });
   await mediaButton.click();
-  await stickersTab.click();
   const picker = page.getByTestId("composer-media-picker");
+  await expect(picker.locator(".composer-emoji-picker")).toBeVisible();
+  const emojiPlacement = await picker.boundingBox();
+  await stickersTab.click();
+  expect(await picker.boundingBox()).toEqual(emojiPlacement);
   const pickerImage = picker.locator('[data-sticker-media-status="ready"] img');
-  const categoryFilter = picker.getByRole("combobox", { name: /категория|category/i });
-  await categoryFilter.click();
-  await picker.getByRole("option", { name: "GIF", exact: true }).click();
-  await expect(categoryFilter).toHaveText("GIF");
-  await categoryFilter.click();
-  await picker.getByRole("option", { name: /все категории|all categories/i }).click();
+  await expect(picker.getByRole("combobox", { name: /категория|category/i })).toHaveCount(0);
   await expect(picker.getByRole("button", { name: "Sticker E2E celebration" })).toBeVisible();
   await picker.getByRole("button", { name: /добавить в избранное|add to favorites/i }).click();
   await expect(
@@ -246,10 +244,8 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
   expect(await historyFrame.boundingBox()).toMatchObject(WIDE_STICKER_FRAME);
   expect(await historySticker.boundingBox()).toEqual(await historyFrame.boundingBox());
   expect(peerDownloads).toBe(1);
-  await expectWarmCatalog(async () => {
-    await mediaButton.click();
-    await stickersTab.click();
-  });
+  await expectWarmCatalog(() => mediaButton.click());
+  await expect(stickersTab).toHaveAttribute("aria-selected", "true");
   await page.goBack();
   await expect(historySticker).toHaveCount(0);
   const historyRefresh = Promise.withResolvers<void>();
@@ -288,6 +284,9 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
     await expect(loadedImage).toBeVisible();
     expect(await frame.boundingBox()).toMatchObject(WIDE_STICKER_FRAME);
     expect(await loadedImage.boundingBox()).toEqual(await frame.boundingBox());
+
+    await mediaButton.click();
+    await expect(stickersTab).toHaveAttribute("aria-selected", "true");
   } finally {
     lookup.resolve();
     catalogGate = undefined;
@@ -362,7 +361,7 @@ test("Sticker management dialog keeps the picker open and edits a card @mock", a
     });
   });
   await openStreamChatWithComposer(page);
-  await page.getByRole("button", { name: /^эмод[зж]и$|^emoji$/i }).click();
+  await page.getByRole("button", { name: /^(эмодзи и стикеры|emoji and stickers)$/i }).click();
   await page.getByRole("tab", { name: /стикеры|stickers/i }).click();
   await page
     .getByRole("button", { name: /управление каталогом стикеров|manage sticker catalog/i })

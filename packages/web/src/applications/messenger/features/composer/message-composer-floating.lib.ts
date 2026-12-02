@@ -8,14 +8,16 @@ export function getFloatingPickerStyle(
   anchor: HTMLElement | null,
   pickerWidth: number,
   pickerHeight: number,
+  { fitHeight = false }: { fitHeight?: boolean } = {},
 ): CSSProperties {
   if (typeof window === "undefined") return {};
-  const { left, top, width } = computeFloatingPickerPosition({
+  const { left, top, width, height } = computeFloatingPickerPosition({
     anchorRect: anchor?.getBoundingClientRect() ?? null,
     pickerWidth,
     pickerHeight,
     viewportWidth: window.innerWidth,
     viewportHeight: window.innerHeight,
+    fitHeight,
   });
-  return { left, top, width };
+  return fitHeight ? { left, top, width, height } : { left, top, width };
 }

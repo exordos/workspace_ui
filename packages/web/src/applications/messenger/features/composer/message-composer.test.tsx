@@ -17,6 +17,7 @@ import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.
 import { computeFloatingPickerPosition } from "~/shared/lib/floating-panel-position.lib";
 import { HotkeysProvider, type HotkeyOverrides } from "~/shared/lib/hotkeys";
 import { renderWithProviders } from "~/test/render";
+import { MEDIA_PICKER_TAB_STORAGE_KEY } from "./message-composer-media-picker.lib";
 import { resetComposerSavedSnippetsModelForTests } from "./message-composer-saved-snippets.model";
 import { MessageComposer } from "./message-composer.ui";
 
@@ -118,6 +119,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  window.localStorage.removeItem(MEDIA_PICKER_TAB_STORAGE_KEY);
   useSettingsStore.setState({ composerToolbarExpanded: false });
   resetComposerSavedSnippetsModelForTests();
 });
@@ -4078,10 +4080,12 @@ describe("MessageComposer emoji picker behavior", () => {
     await screen.findByRole("button", { name: /pick emoji/i });
 
     const props = emojiPickerMock.mock.calls.at(-1)?.[0] as
-      | { className?: string; emojiStyle?: string }
+      | { className?: string; emojiStyle?: string; width?: string; height?: string }
       | undefined;
     expect(props?.className).toContain("composer-emoji-picker");
     expect(props?.emojiStyle).toBe("native");
+    expect(props?.width).toBe("100%");
+    expect(props?.height).toBe("100%");
   });
 });
 
@@ -4134,6 +4138,19 @@ describe("computeFloatingPickerPosition", () => {
 
     expect(position.top).toBeGreaterThan(56);
   });
+
+  it("fits an enlarged picker above the anchor in a short, narrow viewport", () => {
+    const position = computeFloatingPickerPosition({
+      anchorRect: { left: 330, top: 448, bottom: 480, width: 32 },
+      pickerWidth: 520,
+      pickerHeight: 540,
+      viewportWidth: 390,
+      viewportHeight: 500,
+      fitHeight: true,
+    });
+
+    expect(position).toEqual({ left: 8, top: 8, width: 374, height: 432 });
+  });
 });
 
 describe("MessageComposer AI context wiring", () => {
@@ -4158,12 +4175,12 @@ describe("MessageComposer AI context wiring", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("does not render stickers trigger inside formatting toolbar", () => {
+  it("does not render a separate stickers trigger inside the formatting toolbar", () => {
     renderWithProviders(<MessageComposer onSend={vi.fn()} />);
     focusComposerInput();
 
     const toolbar = screen.getByRole("toolbar", { name: /message composer/i });
-    const stickersButton = within(toolbar).queryByRole("button", { name: /stickers/i });
+    const stickersButton = within(toolbar).queryByRole("button", { name: "Stickers" });
 
     expect(stickersButton).not.toBeInTheDocument();
   });
@@ -4209,7 +4226,7 @@ describe("MessageComposer AI context wiring", () => {
 
     expect(labels).toEqual([
       "Attach file",
-      "Emoji",
+      "Emoji and stickers",
       "Insert date and time",
       "Saved snippets",
       "AI",
@@ -4240,11 +4257,37 @@ describe("MessageComposer AI context wiring", () => {
     }
 
     expect(emojiTab).toHaveAttribute("aria-selected", "true");
+    expect(picker).toHaveStyle({ width: "520px", height: "540px" });
+    const emojiPlacement = picker.getAttribute("style");
 
     fireEvent.click(stickersTab);
 
     expect(stickersTab).toHaveAttribute("aria-selected", "true");
+    expect(picker.getAttribute("style")).toBe(emojiPlacement);
     expect(within(picker).getByTestId("sticker-picker-mock")).toBeInTheDocument();
+
+    fireEvent.click(emojiTab);
+    expect(picker.getAttribute("style")).toBe(emojiPlacement);
+  });
+
+  it("reopens the last tab and shares the preference with a different chat", () => {
+    const first = renderWithProviders(
+      <MessageComposer onSend={vi.fn()} draftSessionKey="topic-a" />,
+    );
+    const trigger = screen.getByRole("button", { name: "Emoji and stickers" });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("tab", { name: /stickers/i }));
+    expect(trigger).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(trigger);
+    expect(screen.queryByTestId("composer-media-picker")).not.toBeInTheDocument();
+    fireEvent.click(trigger);
+    expect(screen.getByRole("tab", { name: /stickers/i, selected: true })).toBeVisible();
+    first.unmount();
+
+    renderWithProviders(<MessageComposer onSend={vi.fn()} draftSessionKey="topic-b" />);
+    fireEvent.click(screen.getByRole("button", { name: "Emoji and stickers" }));
+    expect(screen.getByRole("tab", { name: /stickers/i, selected: true })).toBeVisible();
   });
 
   it("sends a selected sticker separately and keeps the draft", () => {

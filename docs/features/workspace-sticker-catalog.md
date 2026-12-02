@@ -19,12 +19,16 @@ that these are available.
 
 ## Behavior
 
-- The picker loads authenticated catalog pages, supports search and category filters,
-  and keeps favorites on the server. Catalog requests and client state are scoped to
-  the active Workspace runtime; favorites are associated with the authenticated user.
-- The picker keeps the first page and cursor for each category and favorites filter
-  without a search term in the runtime store. Reopening the picker or switching chats
-  in the same runtime reuses that page immediately and refreshes it in the background.
+- The composer opens emoji and stickers in a shared panel capped at 520 × 540 px.
+  The last selected tab is saved for the browser origin and reused across chats and
+  organizations.
+- The sticker tab loads authenticated catalog pages and shows both sticker and GIF
+  categories in one list with search and a favorites filter. Catalog requests and
+  client state are scoped to the active Workspace runtime. The server stores
+  favorites for the authenticated user.
+- The picker keeps the first page and cursor for the full list and the favorites list
+  when the search is empty. Reopening the picker or switching chats in the same
+  runtime reuses that page immediately and refreshes it in the background.
 - Selecting a sticker sends `![sticker](urn:sticker:<uuid>)` as a separate message,
   preserving the existing composer draft. The outgoing bubble reuses a loaded preview
   from the picker while checking the reference with the catalog. History resolves UUID
