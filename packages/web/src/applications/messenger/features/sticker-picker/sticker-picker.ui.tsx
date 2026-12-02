@@ -8,11 +8,12 @@ import {
 } from "~/applications/messenger/model/stickers/sticker.model";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { t } from "~/i18n/i18n";
-import type { StickerCategory } from "~/shared/api/messenger-stickers.api";
 import { Icon } from "~/shared/ui/icon";
 import { SearchInput } from "~/shared/ui/search-input";
-import { Select } from "~/shared/ui/select";
 import type { StickerPickerProps } from "./sticker-picker.types";
+
+const FAVORITES_FILTER_CLASS =
+  "rounded-md px-2.5 py-1 text-text-muted hover:bg-card-bg hover:text-text-primary aria-pressed:bg-card-bg aria-pressed:text-text-primary";
 
 // Mount the catalog for the current workspace owner.
 export const StickerPicker: React.FC<StickerPickerProps> = ({
@@ -55,18 +56,15 @@ function WorkspaceStickerPicker({
   const loadMore = useStickerStore((s) => s.loadMore);
   const toggle = useStickerStore((s) => s.toggleFavorite);
   const [q, setQ] = useState("");
-  const [category, setCategory] = useState<StickerCategory | undefined>();
   const [favorite, setFavorite] = useState(false);
   const search = q.trim();
   const validQuery = Array.from(search).length <= 200;
-  const cached = useStickerStore((s) =>
-    getCachedStickerFirstPage(s, { q: search, category, favorite }),
-  );
+  const cached = useStickerStore((s) => getCachedStickerFirstPage(s, { q: search, favorite }));
   useEffect(() => {
     if (!validQuery) return;
     const timeout = window.setTimeout(
       () => {
-        void load({ q: search, category, favorite: favorite || undefined });
+        void load({ q: search, favorite: favorite || undefined });
       },
       search ? 250 : 0,
     );
@@ -74,10 +72,10 @@ function WorkspaceStickerPicker({
       window.clearTimeout(timeout);
       cancelLoad();
     };
-  }, [search, category, favorite, load, validQuery, cancelLoad]);
+  }, [search, favorite, load, validQuery, cancelLoad]);
   const matchesQuery =
     (query.q?.trim() ?? "") === search &&
-    query.category === category &&
+    query.category === undefined &&
     Boolean(query.favorite) === favorite;
   const activePage = matchesQuery && hasPage;
   const visibleItems = activePage ? items : cached?.items;
@@ -86,9 +84,9 @@ function WorkspaceStickerPicker({
   const showLoading = (matchesQuery && loadingMore) || (!visibleItems && !loadError);
   return (
     <div
-      className={`flex flex-col overflow-hidden bg-bg-elevated ${embedded ? "h-[320px] w-full" : "h-[420px] w-[340px] rounded-xl border border-border-subtle shadow-lg"}`}
+      className={`flex min-h-0 flex-col overflow-hidden bg-bg-elevated ${embedded ? "w-full flex-1" : "h-[420px] w-[340px] rounded-xl border border-border-subtle shadow-lg"}`}
     >
-      <div className="flex items-center gap-2 border-b border-border-subtle px-3 py-2">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border-subtle px-3 py-2">
         <SearchInput
           value={q}
           onChange={setQ}
@@ -102,27 +100,23 @@ function WorkspaceStickerPicker({
           </button>
         )}
       </div>
-      <div className="flex gap-2 border-b border-border-subtle p-2 text-xs">
-        <button type="button" aria-pressed={!favorite} onClick={() => setFavorite(false)}>
+      <div className="flex shrink-0 gap-1 border-b border-border-subtle px-3 py-1.5 text-xs">
+        <button
+          type="button"
+          className={FAVORITES_FILTER_CLASS}
+          aria-pressed={!favorite}
+          onClick={() => setFavorite(false)}
+        >
           {t("sticker.all")}
         </button>
-        <button type="button" aria-pressed={favorite} onClick={() => setFavorite(true)}>
+        <button
+          type="button"
+          className={FAVORITES_FILTER_CLASS}
+          aria-pressed={favorite}
+          onClick={() => setFavorite(true)}
+        >
           {t("sticker.favorites")}
         </button>
-        <Select
-          aria-label={t("sticker.category")}
-          className="h-6! w-36! text-xs!"
-          size="compact"
-          value={category ?? ""}
-          onValueChange={(value) =>
-            setCategory(value === "gif" || value === "sticker" ? value : undefined)
-          }
-          options={[
-            { value: "", label: t("sticker.allCategories") },
-            { value: "gif", label: "GIF" },
-            { value: "sticker", label: t("sticker.stickers") },
-          ]}
-        />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {!validQuery ? (
@@ -138,7 +132,7 @@ function WorkspaceStickerPicker({
                   onClick={() => {
                     void (loadError.append && next
                       ? loadMore()
-                      : load({ q: search, category, favorite: favorite || undefined }));
+                      : load({ q: search, favorite: favorite || undefined }));
                   }}
                 >
                   {t("sticker.retryLoad")}
@@ -147,12 +141,12 @@ function WorkspaceStickerPicker({
             )}
             {mutationError && <p role="alert">{t("sticker.favoriteError")}</p>}
             {visibleItems && (
-              <div className="grid grid-cols-4 gap-1">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,4.75rem),1fr))] gap-1">
                 {visibleItems.map((sticker) => (
                   <div key={sticker.id} className="relative">
                     <button
                       type="button"
-                      className="flex h-20 w-full items-center justify-center rounded-lg p-1 hover:bg-card-bg-active"
+                      className="h-22 flex w-full items-center justify-center rounded-lg p-1 hover:bg-card-bg-active"
                       aria-label={sticker.alt || sticker.title}
                       onClick={() => {
                         useStickerStore.getState().rememberSelection(owner, sticker);
@@ -202,7 +196,7 @@ function WorkspaceStickerPicker({
           </>
         )}
       </div>
-      {adminAction}
+      {adminAction && <div className="shrink-0">{adminAction}</div>}
     </div>
   );
 }

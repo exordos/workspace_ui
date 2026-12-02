@@ -6,19 +6,46 @@ import { buildStickerMarkdown } from "~/applications/messenger/model/stickers/st
 import { t } from "~/i18n/i18n";
 import { AnchoredPopover } from "~/shared/ui/anchored-popover";
 import { Icon } from "~/shared/ui/icon";
-import { EMOJI_PICKER_WIDTH, MEDIA_PICKER_CONTENT_HEIGHT } from "./message-composer-constants.lib";
+import { MEDIA_PICKER_TAB_STORAGE_KEY } from "./message-composer-constants.lib";
 import type { MessageComposerMediaPickerPopoverProps } from "./message-composer-media-picker-popover.types";
+import type { MediaPickerTab } from "./message-composer.types";
+
+let unsavedTab: MediaPickerTab | undefined;
+
+function readLastMediaPickerTab(): MediaPickerTab {
+  if (unsavedTab !== undefined) return unsavedTab;
+  try {
+    return window.localStorage.getItem(MEDIA_PICKER_TAB_STORAGE_KEY) === "sticker"
+      ? "sticker"
+      : "emoji";
+  } catch {
+    return "emoji";
+  }
+}
+
+function rememberMediaPickerTab(tab: MediaPickerTab): void {
+  try {
+    window.localStorage.setItem(MEDIA_PICKER_TAB_STORAGE_KEY, tab);
+    unsavedTab = undefined;
+  } catch {
+    // Keep the preference for this window if storage is unavailable.
+    unsavedTab = tab;
+  }
+}
 
 export const MessageComposerMediaPickerPopover = React.memo(
   function MessageComposerMediaPickerPopover({
     mediaPickerStyle,
-    mediaPickerTab,
     onClose,
-    onTabChange,
     onEmojiClick,
     onStickerSelect,
   }: MessageComposerMediaPickerPopoverProps) {
     const [adminOpen, setAdminOpen] = useState(false);
+    const [mediaPickerTab, setMediaPickerTab] = useState(readLastMediaPickerTab);
+    const selectTab = (tab: MediaPickerTab) => {
+      setMediaPickerTab(tab);
+      rememberMediaPickerTab(tab);
+    };
     return (
       <AnchoredPopover
         open
@@ -26,12 +53,12 @@ export const MessageComposerMediaPickerPopover = React.memo(
           if (!adminOpen) onClose();
         }}
         panelStyle={mediaPickerStyle}
-        panelClassName="max-h-[min(400px,60vh)]"
+        panelClassName="flex flex-col"
         testId="composer-media-picker"
         ariaLabel={mediaPickerTab === "emoji" ? t("a11y.emoji") : t("a11y.stickers")}
       >
         <div
-          className="flex items-center gap-1 border-b border-border-subtle bg-card-bg px-2 py-1.5"
+          className="flex shrink-0 items-center gap-1 border-b border-border-subtle bg-card-bg px-2 py-1.5"
           role="tablist"
         >
           <button
@@ -45,7 +72,7 @@ export const MessageComposerMediaPickerPopover = React.memo(
                 : "text-text-muted hover:bg-bg hover:text-text-primary"
             }`}
             onClick={() => {
-              onTabChange("emoji");
+              selectTab("emoji");
             }}
           >
             <Icon name="mood" size={18} />
@@ -61,23 +88,25 @@ export const MessageComposerMediaPickerPopover = React.memo(
                 : "text-text-muted hover:bg-bg hover:text-text-primary"
             }`}
             onClick={() => {
-              onTabChange("sticker");
+              selectTab("sticker");
             }}
           >
             <Icon name="smile" size={18} />
           </button>
         </div>
         {mediaPickerTab === "emoji" ? (
-          <EmojiPicker
-            onEmojiClick={onEmojiClick}
-            className="composer-emoji-picker"
-            emojiStyle={EmojiStyle.NATIVE}
-            theme={document.documentElement.dataset.theme === "light" ? Theme.LIGHT : Theme.DARK}
-            width={Number(mediaPickerStyle.width ?? EMOJI_PICKER_WIDTH)}
-            height={MEDIA_PICKER_CONTENT_HEIGHT}
-            searchDisabled={false}
-            previewConfig={{ showPreview: false }}
-          />
+          <div className="min-h-0 flex-1">
+            <EmojiPicker
+              onEmojiClick={onEmojiClick}
+              className="composer-emoji-picker"
+              emojiStyle={EmojiStyle.NATIVE}
+              theme={document.documentElement.dataset.theme === "light" ? Theme.LIGHT : Theme.DARK}
+              width="100%"
+              height="100%"
+              searchDisabled={false}
+              previewConfig={{ showPreview: false }}
+            />
+          </div>
         ) : (
           <StickerPicker
             adminAction={<StickerAdmin onOpenChange={setAdminOpen} />}

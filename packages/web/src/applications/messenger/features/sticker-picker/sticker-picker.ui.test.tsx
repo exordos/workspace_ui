@@ -172,7 +172,7 @@ describe("Workspace sticker picker HTTP integration", () => {
     cleanup();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:sticker-fixture");
   });
-  it("loads more without duplicates and resets cursor on category/search changes", async () => {
+  it("loads both catalog categories, deduplicates pages, and resets the cursor on search", async () => {
     fetchMock.mockImplementation((input) => {
       const url = new URL(requestUrl(input), "https://example.com");
       if (url.pathname.endsWith("/download")) return Promise.resolve(new Response("GIF89a"));
@@ -180,7 +180,7 @@ describe("Workspace sticker picker HTTP integration", () => {
         url.searchParams.has("page_marker")
           ? stickerPageResponse([
               stickerDto(),
-              { ...stickerDto(OTHER_STICKER_ID), alt_text: "Second" },
+              { ...stickerDto(OTHER_STICKER_ID), category: "gif", alt_text: "Second" },
             ])
           : stickerPageResponse([stickerDto()], "opaque-marker"),
       );
@@ -189,10 +189,12 @@ describe("Workspace sticker picker HTTP integration", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
     await screen.findByRole("button", { name: "Second" });
     expect(screen.getAllByRole("button", { name: "Happy celebration" })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("combobox", { name: "Category" }));
-    fireEvent.click(screen.getByRole("option", { name: "GIF" }));
-    await waitFor(() => expect(requestUrl(catalogCalls().at(-1)?.[0])).toContain("category=gif"));
-    expect(requestUrl(catalogCalls().at(-1)?.[0])).not.toContain("page_marker");
+    expect(screen.queryByRole("combobox", { name: "Category" })).not.toBeInTheDocument();
+    expect(
+      catalogCalls()
+        .map(([input]) => requestUrl(input))
+        .join("\n"),
+    ).not.toContain("category=");
     fireEvent.change(screen.getByRole("searchbox", { name: "Search stickers" }), {
       target: { value: "happy" },
     });

@@ -47,8 +47,8 @@ import {
   COMPOSER_TEXTAREA_MAX_HEIGHT_PX,
   COMPOSER_TEXTAREA_MIN_HEIGHT_PX,
   COMPOSER_TEXTAREA_RESIZE_HANDLE_MIN_HEIGHT_PX,
-  EMOJI_PICKER_HEIGHT,
-  EMOJI_PICKER_WIDTH,
+  MEDIA_PICKER_HEIGHT,
+  MEDIA_PICKER_WIDTH,
   SAVED_SNIPPETS_MENU_HEIGHT,
   SAVED_SNIPPETS_MENU_WIDTH,
   SCHEDULE_MENU_HEIGHT,
@@ -56,8 +56,6 @@ import {
   SCHEDULE_MAX_WAKE_DELAY_MS,
   SCHEDULE_MIN_WAKE_DELAY_MS,
   SCHEDULE_RETRY_DELAY_MS,
-  STICKER_PICKER_HEIGHT,
-  STICKER_PICKER_WIDTH,
 } from "./message-composer-constants.lib";
 import { useComposerDraft } from "./message-composer-draft.hook";
 import { getFloatingPickerStyle } from "./message-composer-floating.lib";
@@ -117,7 +115,6 @@ import type { ScheduleMenuOption } from "./message-composer-schedule-popover.typ
 import type {
   MessageComposerActionCapability,
   ComposerMode,
-  MediaPickerTab,
   MessageComposerProps,
   MessageComposerSendResult,
   ScheduledComposerMessage,
@@ -197,7 +194,7 @@ interface MessageComposerToolbarRowProps {
   aiButtonAnchorRef: React.RefObject<HTMLSpanElement | null>;
   emojiButtonRef: React.RefObject<HTMLButtonElement | null>;
   aiMenuOpen: boolean;
-  emojiPickerOpen: boolean;
+  mediaPickerOpen: boolean;
 }
 
 interface MessageComposerCompactLeadingControlsProps {
@@ -246,7 +243,7 @@ interface MessageComposerCompactActionControlsProps {
   onAttachClick: () => void;
   onToggleMediaPicker: () => void;
   emojiButtonRef: React.RefObject<HTMLButtonElement | null>;
-  emojiPickerOpen: boolean;
+  mediaPickerOpen: boolean;
   verticalRail?: boolean;
 }
 
@@ -259,7 +256,7 @@ const MessageComposerCompactSecondaryActionControls =
       onAttachClick,
       onToggleMediaPicker,
       emojiButtonRef,
-      emojiPickerOpen,
+      mediaPickerOpen,
       verticalRail = false,
     }) {
       const attachLabel = resolveToolbarActionLabel(
@@ -293,13 +290,13 @@ const MessageComposerCompactSecondaryActionControls =
             ref={emojiButtonRef}
             type="button"
             className={`${TOOLBAR_BTN} flex-shrink-0 ${
-              emojiPickerOpen ? "text-icon-active" : "text-composer-icon"
+              mediaPickerOpen ? "text-icon-active" : "text-composer-icon"
             }`}
             onClick={onToggleMediaPicker}
             disabled={disabled}
-            aria-label={t("a11y.emoji")}
-            title={t("a11y.emoji")}
-            aria-pressed={emojiPickerOpen}
+            aria-label={t("a11y.emojiAndStickers")}
+            title={t("a11y.emojiAndStickers")}
+            aria-pressed={mediaPickerOpen}
           >
             <MessageComposerEmojiIcon />
           </button>
@@ -338,7 +335,7 @@ const MessageComposerToolbarRow = React.memo<MessageComposerToolbarRowProps>(
     aiButtonAnchorRef,
     emojiButtonRef,
     aiMenuOpen,
-    emojiPickerOpen,
+    mediaPickerOpen,
   }) {
     const attachLabel = resolveToolbarActionLabel(
       uploadSupported,
@@ -418,12 +415,12 @@ const MessageComposerToolbarRow = React.memo<MessageComposerToolbarRowProps>(
       <button
         ref={emojiButtonRef}
         type="button"
-        className={`${TOOLBAR_BTN} ${emojiPickerOpen ? "text-icon-active" : "text-composer-icon"}`}
+        className={`${TOOLBAR_BTN} ${mediaPickerOpen ? "text-icon-active" : "text-composer-icon"}`}
         onClick={onToggleMediaPicker}
         disabled={disabled}
-        aria-label={t("a11y.emoji")}
-        title={t("a11y.emoji")}
-        aria-pressed={emojiPickerOpen}
+        aria-label={t("a11y.emojiAndStickers")}
+        title={t("a11y.emojiAndStickers")}
+        aria-pressed={mediaPickerOpen}
       >
         <MessageComposerEmojiIcon />
       </button>
@@ -542,7 +539,6 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
   );
   const [heightButtonVisible, setHeightButtonVisible] = useState(false);
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
-  const [mediaPickerTab, setMediaPickerTab] = useState<MediaPickerTab>("emoji");
   const [mediaPickerStyle, setMediaPickerStyle] = useState<React.CSSProperties>({});
   const [scheduleMenuOpen, setScheduleMenuOpen] = useState(false);
   const [scheduleMenuStyle, setScheduleMenuStyle] = useState<React.CSSProperties>({});
@@ -1652,41 +1648,36 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
     resizeTextareaToContent();
   }, [mode, resizeTextareaToContent, value]);
 
-  const updateMediaPickerPosition = useCallback((tab: MediaPickerTab) => {
-    const anchor = emojiButtonRef.current;
-    const pickerWidth = tab === "emoji" ? EMOJI_PICKER_WIDTH : STICKER_PICKER_WIDTH;
-    const pickerHeight = tab === "emoji" ? EMOJI_PICKER_HEIGHT : STICKER_PICKER_HEIGHT;
-    setMediaPickerStyle(getFloatingPickerStyle(anchor, pickerWidth, pickerHeight));
+  const updateMediaPickerPosition = useCallback(() => {
+    setMediaPickerStyle(
+      getFloatingPickerStyle(emojiButtonRef.current, MEDIA_PICKER_WIDTH, MEDIA_PICKER_HEIGHT, {
+        fitHeight: true,
+      }),
+    );
   }, []);
 
   React.useEffect(() => {
     if (!mediaPickerOpen) return;
-    updateMediaPickerPosition(mediaPickerTab);
-    const handleWindowChange = () => updateMediaPickerPosition(mediaPickerTab);
-    window.addEventListener("resize", handleWindowChange);
-    window.addEventListener("scroll", handleWindowChange, true);
+    updateMediaPickerPosition();
+    window.addEventListener("resize", updateMediaPickerPosition);
+    window.addEventListener("scroll", updateMediaPickerPosition, true);
     return () => {
-      window.removeEventListener("resize", handleWindowChange);
-      window.removeEventListener("scroll", handleWindowChange, true);
+      window.removeEventListener("resize", updateMediaPickerPosition);
+      window.removeEventListener("scroll", updateMediaPickerPosition, true);
     };
-  }, [mediaPickerOpen, mediaPickerTab, updateMediaPickerPosition]);
+  }, [mediaPickerOpen, updateMediaPickerPosition]);
 
-  const toggleMediaPicker = useCallback(
-    (tab: MediaPickerTab) => {
-      const shouldCloseCurrentTab = mediaPickerOpen && mediaPickerTab === tab;
-      if (shouldCloseCurrentTab) {
-        setMediaPickerOpen(false);
-        return;
-      }
-      setMediaPickerTab(tab);
-      setAiMenuOpen(false);
-      setScheduleMenuOpen(false);
-      setSavedSnippetsMenuOpen(false);
-      setMediaPickerOpen(true);
-      updateMediaPickerPosition(tab);
-    },
-    [mediaPickerOpen, mediaPickerTab, updateMediaPickerPosition],
-  );
+  const toggleMediaPicker = useCallback(() => {
+    if (mediaPickerOpen) {
+      setMediaPickerOpen(false);
+      return;
+    }
+    setAiMenuOpen(false);
+    setScheduleMenuOpen(false);
+    setSavedSnippetsMenuOpen(false);
+    setMediaPickerOpen(true);
+    updateMediaPickerPosition();
+  }, [mediaPickerOpen, updateMediaPickerPosition]);
 
   const updateScheduleMenuPosition = useCallback(() => {
     setScheduleMenuStyle(
@@ -1968,7 +1959,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
       onToggleScheduleMenu={toggleScheduleMenu}
       onToggleSavedSnippetsMenu={toggleSavedSnippetsMenu}
       onToggleAiUnavailablePopover={toggleAiUnavailablePopover}
-      onToggleMediaPicker={() => toggleMediaPicker("emoji")}
+      onToggleMediaPicker={toggleMediaPicker}
       onValueChange={setValue}
       textareaRef={textareaRef}
       scheduleButtonRef={scheduleButtonRef}
@@ -1976,7 +1967,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
       aiButtonAnchorRef={aiButtonAnchorRef}
       emojiButtonRef={emojiButtonRef}
       aiMenuOpen={aiMenuOpen}
-      emojiPickerOpen={mediaPickerOpen && mediaPickerTab === "emoji"}
+      mediaPickerOpen={mediaPickerOpen}
     />
   );
   const writeBody = (
@@ -2027,9 +2018,9 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
       uploadSupported={uploadSupported}
       uploadCapability={uploadCapability}
       onAttachClick={handleAttachClick}
-      onToggleMediaPicker={() => toggleMediaPicker("emoji")}
+      onToggleMediaPicker={toggleMediaPicker}
       emojiButtonRef={emojiButtonRef}
-      emojiPickerOpen={mediaPickerOpen && mediaPickerTab === "emoji"}
+      mediaPickerOpen={mediaPickerOpen}
       verticalRail={compactControlRailVisible}
     />
   ) : null;
@@ -2203,12 +2194,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
         {mediaPickerOpen && (
           <MessageComposerMediaPickerPopover
             mediaPickerStyle={mediaPickerStyle}
-            mediaPickerTab={mediaPickerTab}
             onClose={() => setMediaPickerOpen(false)}
-            onTabChange={(tab) => {
-              setMediaPickerTab(tab);
-              updateMediaPickerPosition(tab);
-            }}
             onEmojiClick={handleEmojiClick}
             onStickerSelect={(markdown) => {
               setMediaPickerOpen(false);

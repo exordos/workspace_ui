@@ -71,7 +71,7 @@ describe("StickerMessage", () => {
 
     const frame = container.querySelector("[data-sticker-message]");
     const image = screen.getByAltText(STICKER.alt);
-    expect(frame).toHaveStyle({ width: "240px", height: "135px" });
+    expect(frame).toHaveStyle({ width: "240px", aspectRatio: "1.7777777777777777" });
     expect(image).toHaveAttribute("src", "blob:workspace-sticker");
     expect(image).not.toBeVisible();
     fireEvent.load(image);
@@ -82,12 +82,12 @@ describe("StickerMessage", () => {
     finishLookup(null);
     expect(await screen.findByText("Sticker unavailable")).toBeVisible();
     expect(container.querySelector("[data-sticker-message]")).toBe(frame);
-    expect(frame).toHaveStyle({ width: "240px", height: "135px" });
+    expect(frame).toHaveStyle({ width: "240px", aspectRatio: "1.7777777777777777" });
     expect(useStickerStore.getState().cachedStickers.has(STICKER.id)).toBe(false);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:workspace-sticker");
   });
 
-  it("keeps the cold frame and placeholder until the actual image loads", async () => {
+  it("sizes a cold frame from catalog dimensions before the actual image loads", async () => {
     const lookup = Promise.withResolvers<Sticker>();
     const resolve = vi.fn(() => lookup.promise);
 
@@ -96,7 +96,7 @@ describe("StickerMessage", () => {
     );
 
     const frame = container.querySelector("[data-sticker-message]");
-    expect(frame).toHaveStyle({ width: "160px", height: "160px" });
+    expect(frame).toHaveStyle({ width: "160px", aspectRatio: "1" });
     expect(screen.getByRole("status")).toBeVisible();
 
     lookup.resolve(STICKER);
@@ -109,13 +109,41 @@ describe("StickerMessage", () => {
     expect(image).not.toBeVisible();
     expect(screen.getByRole("status")).toBeVisible();
     expect(container.querySelector("[data-sticker-message]")).toBe(frame);
-    expect(frame).toHaveStyle({ width: "160px", height: "160px" });
+    expect(frame).toHaveStyle({ width: "240px", aspectRatio: "1.7777777777777777" });
 
     fireEvent.load(image);
     expect(image).toBeVisible();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    expect(frame).toHaveStyle({ width: "160px", height: "160px" });
+    expect(frame).toHaveStyle({ width: "240px", aspectRatio: "1.7777777777777777" });
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("uses decoded dimensions for an older card and applies them immediately on remount", async () => {
+    const sticker = { ...STICKER, media: {} };
+    const pending = Promise.withResolvers<Sticker>();
+    const view = (resolve: StickerCatalogRepository["resolve"]) => (
+      <StickerMessage reference={sticker.reference} repository={createRepository(resolve)} />
+    );
+    const first = renderWithProviders(view(() => Promise.resolve(sticker)));
+    const frame = first.container.querySelector("[data-sticker-message]");
+    const image = await screen.findByAltText(sticker.alt);
+    expect(frame).toHaveStyle({ width: "160px", aspectRatio: "1" });
+
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(480);
+    vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(192);
+    fireEvent.load(image);
+    expect(frame).toHaveStyle({ width: "240px", aspectRatio: "2.5" });
+    first.unmount();
+
+    const warm = renderWithProviders(view(() => pending.promise));
+    const warmFrame = warm.container.querySelector("[data-sticker-message]");
+    expect(warmFrame).toHaveStyle({ width: "240px", aspectRatio: "2.5" });
+    await act(() => {
+      pending.resolve(sticker);
+      return pending.promise;
+    });
+    expect(warmFrame).toHaveStyle({ width: "240px", aspectRatio: "2.5" });
+    expect(downloadSticker).toHaveBeenCalledOnce();
   });
 
   it("removes bytes cached by another surface while a missing-card lookup was pending", async () => {

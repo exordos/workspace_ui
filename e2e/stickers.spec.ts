@@ -12,6 +12,11 @@ const ID = "11111111-1111-4111-8111-111111111111";
 const PEER_STICKER_ID = "22222222-2222-4222-8222-222222222222";
 const OTHER_TOPIC = "66666666-6666-4666-8666-666666666666";
 const MARKDOWN = `![sticker](urn:sticker:${ID})`;
+const WIDE_STICKER_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAeAAAADAAQAAAAD0dI26AAAAPUlEQVR4nO3LMQ0AAAwDoPo33VpYshd+0ofIsizLsizLsizLsizLsizLsizLsizLsizLsizLsizLsizLVwPlitWVoxJUkwAAAABJRU5ErkJggg==",
+  "base64",
+);
+const WIDE_STICKER_FRAME = { width: 240, height: 96 };
 
 test("Workspace sticker send and history reload @mock", async ({ authenticatedPage: page }) => {
   await useCurrentOrigin(page);
@@ -40,7 +45,7 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
       emoji: [],
       tags: [],
       category: "sticker",
-      media: { format: "gif", url: `/api/workspace/v1/messenger/stickers/${ID}/actions/download` },
+      media: { format: "png", url: `/api/workspace/v1/messenger/stickers/${ID}/actions/download` },
       is_favorite: favorite,
     };
     if (url.pathname.endsWith("/download")) {
@@ -55,8 +60,8 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
         return;
       }
       await route.fulfill({
-        contentType: "image/gif",
-        body: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"),
+        contentType: "image/png",
+        body: WIDE_STICKER_PNG,
       });
     } else if (url.pathname.endsWith("/star/invoke")) {
       favorite = true;
@@ -81,7 +86,7 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
           ? [card, peerCard].filter((entry) => requestedIds.includes(entry.id))
           : [card];
       await route.fulfill({
-        json: url.searchParams.get("category") === "gif" ? [] : cards,
+        json: cards,
         headers: { "X-Pagination-Limit": "50" },
       });
     }
@@ -127,18 +132,16 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
   ).toBeVisible();
   const draft = page.locator("textarea").first();
   await draft.fill("Unfinished text draft");
-  const mediaButton = page.getByRole("button", { name: /^эмод[зж]и$|^emoji$/i });
+  const mediaButton = page.getByRole("button", { name: /^(эмодзи и стикеры|emoji and stickers)$/i });
   const stickersTab = page.getByRole("tab", { name: /стикеры|stickers/i });
   await mediaButton.click();
-  await stickersTab.click();
   const picker = page.getByTestId("composer-media-picker");
+  await expect(picker.locator(".composer-emoji-picker")).toBeVisible();
+  const emojiPlacement = await picker.boundingBox();
+  await stickersTab.click();
+  expect(await picker.boundingBox()).toEqual(emojiPlacement);
   const pickerImage = picker.locator('[data-sticker-media-status="ready"] img');
-  const categoryFilter = picker.getByRole("combobox", { name: /категория|category/i });
-  await categoryFilter.click();
-  await picker.getByRole("option", { name: "GIF", exact: true }).click();
-  await expect(categoryFilter).toHaveText("GIF");
-  await categoryFilter.click();
-  await picker.getByRole("option", { name: /все категории|all categories/i }).click();
+  await expect(picker.getByRole("combobox", { name: /категория|category/i })).toHaveCount(0);
   await expect(picker.getByRole("button", { name: "Sticker E2E celebration" })).toBeVisible();
   await picker.getByRole("button", { name: /добавить в избранное|add to favorites/i }).click();
   await expect(
@@ -209,6 +212,24 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
   await expect(image).toBeVisible();
   expect(downloadCount).toBe(downloadsBeforeSend);
 
+  const imageBounds = await image.boundingBox();
+  if (!imageBounds) throw new Error("Expected a visible sticker");
+  expect(imageBounds).toMatchObject(WIDE_STICKER_FRAME);
+  await image.hover();
+  const bubble = page.locator("[data-workspace-message-bubble]").filter({ has: image });
+  const reply = bubble.locator('[data-workspace-message-quick-action="reply"]');
+  const reaction = bubble.locator('[data-workspace-message-quick-action="reaction"]');
+  await expect(bubble.locator("[data-workspace-message-quick-actions]")).toHaveCSS("opacity", "1");
+  const imageBottom = imageBounds.y + imageBounds.height;
+  expect(await reply.boundingBox()).toMatchObject({ y: expect.closeTo(imageBounds.y - 12) });
+  const reactionBounds = await reaction.boundingBox();
+  if (!reactionBounds) throw new Error("Expected a visible quick reaction");
+  expect(reactionBounds.y).toBeLessThan(imageBottom);
+  expect(reactionBounds.y + reactionBounds.height).toBeGreaterThan(imageBottom - 12);
+  const time = await bubble.locator("[data-sticker-message-meta-overlay]").boundingBox();
+  if (!time) throw new Error("Expected a visible sticker timestamp");
+  expect(time.y + time.height).toBeCloseTo(imageBottom - 6);
+
   const sidebar = page.getByRole("navigation", { name: "Chat list" });
   await sidebar.getByRole("link", { name: "General", exact: true }).hover();
   await sidebar.getByTestId("sidebar-stream-expand-chevron").click({ timeout: 5000 });
@@ -217,11 +238,14 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
   await expect(page).toHaveURL(new RegExp(`/topic/${OTHER_TOPIC}$`));
   const historySticker = page.getByRole("img", { name: "Sticker from history" });
   await expect(historySticker).toBeVisible();
+  const historyFrame = page
+    .locator('[data-sticker-media-frame="true"]')
+    .filter({ has: historySticker });
+  expect(await historyFrame.boundingBox()).toMatchObject(WIDE_STICKER_FRAME);
+  expect(await historySticker.boundingBox()).toEqual(await historyFrame.boundingBox());
   expect(peerDownloads).toBe(1);
-  await expectWarmCatalog(async () => {
-    await mediaButton.click();
-    await stickersTab.click();
-  });
+  await expectWarmCatalog(() => mediaButton.click());
+  await expect(stickersTab).toHaveAttribute("aria-selected", "true");
   await page.goBack();
   await expect(historySticker).toHaveCount(0);
   const historyRefresh = Promise.withResolvers<void>();
@@ -233,6 +257,7 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
     await secondTopic.click({ timeout: 5000 });
     await refreshing;
     await expect(historySticker).toBeVisible();
+    expect(await historyFrame.boundingBox()).toMatchObject(WIDE_STICKER_FRAME);
     expect(peerDownloads).toBe(1);
   } finally {
     historyRefresh.resolve();
@@ -255,8 +280,13 @@ test("Workspace sticker send and history reload @mock", async ({ authenticatedPa
     expect(await frame.boundingBox()).toMatchObject(frameSize);
 
     await retry.click();
-    await expect(frame.locator('[data-sticker-media-status="ready"] img')).toBeVisible();
-    expect(await frame.boundingBox()).toMatchObject(frameSize);
+    const loadedImage = frame.locator('[data-sticker-media-status="ready"] img');
+    await expect(loadedImage).toBeVisible();
+    expect(await frame.boundingBox()).toMatchObject(WIDE_STICKER_FRAME);
+    expect(await loadedImage.boundingBox()).toEqual(await frame.boundingBox());
+
+    await mediaButton.click();
+    await expect(stickersTab).toHaveAttribute("aria-selected", "true");
   } finally {
     lookup.resolve();
     catalogGate = undefined;
@@ -331,7 +361,7 @@ test("Sticker management dialog keeps the picker open and edits a card @mock", a
     });
   });
   await openStreamChatWithComposer(page);
-  await page.getByRole("button", { name: /^эмод[зж]и$|^emoji$/i }).click();
+  await page.getByRole("button", { name: /^(эмодзи и стикеры|emoji and stickers)$/i }).click();
   await page.getByRole("tab", { name: /стикеры|stickers/i }).click();
   await page
     .getByRole("button", { name: /управление каталогом стикеров|manage sticker catalog/i })

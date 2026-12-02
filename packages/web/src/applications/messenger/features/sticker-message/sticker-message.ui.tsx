@@ -20,11 +20,10 @@ interface StickerMessageProps {
   repository?: StickerCatalogRepository;
 }
 
-const DEFAULT_FRAME_SIZE = 160;
-const MIN_FRAME_SIZE = 112;
+const DEFAULT_FRAME_SIZE = { width: 160, aspectRatio: 1 };
 const MAX_FRAME_SIZE = 240;
 
-function stickerFrameSize(media?: Sticker["media"]): { width: number; height: number } {
+function stickerFrameSize(media?: Sticker["media"]) {
   const { width, height } = media ?? {};
   if (
     width == null ||
@@ -34,15 +33,11 @@ function stickerFrameSize(media?: Sticker["media"]): { width: number; height: nu
     width <= 0 ||
     height <= 0
   ) {
-    return { width: DEFAULT_FRAME_SIZE, height: DEFAULT_FRAME_SIZE };
+    return undefined;
   }
 
   const scale = Math.min(1, MAX_FRAME_SIZE / Math.max(width, height));
-  // Leave room for the placeholder, timestamp, and retry on narrow stickers.
-  return {
-    width: Math.max(MIN_FRAME_SIZE, Math.round(width * scale)),
-    height: Math.max(MIN_FRAME_SIZE, Math.round(height * scale)),
-  };
+  return { width: width * scale, aspectRatio: width / height };
 }
 
 function StickerPlaceholder({
@@ -84,6 +79,7 @@ export function StickerMessage({
     useCached ? store.cachedStickers.get(stickerId)?.sticker : undefined,
   );
   const [lookup, setLookup] = useState<{ key: string; sticker: Sticker | null }>();
+  const [decoded, setDecoded] = useState<{ key: string; size: typeof DEFAULT_FRAME_SIZE }>();
 
   useEffect(() => {
     if (!loadEnabled) return;
@@ -113,12 +109,15 @@ export function StickerMessage({
 
   const resolvedSticker = lookup?.key === key ? lookup.sticker : cachedSticker;
   const sticker = loadEnabled ? resolvedSticker : null;
-  // Size the frame from the initial cache entry so later metadata cannot reflow the timeline.
-  const frameSize = stickerFrameSize(initial?.sticker?.media);
+  // Keep the opening dimensions stable for cached stickers during revalidation.
+  const catalogSize =
+    stickerFrameSize(initial?.sticker?.media) ?? stickerFrameSize(resolvedSticker?.media);
+  const frameSize =
+    catalogSize ?? (decoded?.key === key ? decoded.size : undefined) ?? DEFAULT_FRAME_SIZE;
 
   return (
     <div
-      className="relative max-w-full overflow-hidden rounded-xl"
+      className="relative max-w-full overflow-hidden rounded-xl [&:has([data-sticker-media-status=unavailable])]:min-h-28 [&:has([data-sticker-media-status=unavailable])]:min-w-[min(100%,7rem)]"
       style={frameSize}
       data-sticker-message="true"
       data-sticker-load-enabled={loadEnabled}
@@ -132,6 +131,14 @@ export function StickerMessage({
           retryEnabled
           loadingPlaceholder={<StickerPlaceholder status="loading" />}
           className="absolute inset-0 flex items-center justify-center"
+          onImageLoad={
+            catalogSize
+              ? undefined
+              : ({ naturalWidth, naturalHeight }) => {
+                  const size = stickerFrameSize({ width: naturalWidth, height: naturalHeight });
+                  if (size) setDecoded({ key, size });
+                }
+          }
         />
       ) : (
         <StickerPlaceholder status={sticker === undefined ? "loading" : "unavailable"} />
