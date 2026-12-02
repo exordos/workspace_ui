@@ -6,6 +6,16 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.15] — 2026-12-02
+
+### Fixed
+
+- Match chat sticker frames to image proportions when sending stickers and loading
+  chat history. Keep message actions and timestamps aligned with the sticker.
+
+- Keep the sticker picker anchored to the composer when switching tabs, and keep
+  Retry visible when a sticker fails to load.
+
 ## [0.9.14] — 2026-12-01
 
 ### Added
