@@ -31,7 +31,6 @@ export interface MailSidebarFolder {
   kind: MailFolderKind;
   name?: string; // Omit to use the localized standard folder name.
   count?: number; // Count displayed on the row, when greater than zero.
-  canClear?: boolean; // Defaults to true for Trash.
 }
 
 /** A visible mail account and its currently available folders. */
@@ -46,6 +45,11 @@ export interface MailSidebarAccount {
   connectionStatus?: "connecting" | "error";
   connectionError?: string;
   removeAction?: MailAccountRemoval;
+  outbox?: {
+    selected: boolean;
+    attentionCount: number;
+    onSelect: () => void;
+  };
 }
 
 export interface MailSidebarVisibleFolder {
@@ -68,7 +72,6 @@ export interface MailSidebarProps {
   error?: string;
   onRetry?: () => void;
   onRemoveAccount?: (accountId: string, action: MailAccountRemoval) => Promise<string | undefined>;
-  onClearFolder?: (accountId: string, folderId: string) => void;
   onCreateFolder?: (accountId: string, name: string) => FolderCommand;
   folderActions?: {
     rename: (accountId: string, folderId: string, name: string) => FolderCommand;
@@ -103,7 +106,6 @@ interface AccountGroupProps extends Pick<
   | "activeAccountId"
   | "activeFolderId"
   | "onSelectFolder"
-  | "onClearFolder"
   | "onCreateFolder"
   | "onRemoveAccount"
   | "folderActions"
@@ -119,7 +121,6 @@ function AccountGroup({
   activeAccountId,
   activeFolderId,
   onSelectFolder,
-  onClearFolder,
   onCreateFolder,
   onRemoveAccount,
   folderActions,
@@ -132,7 +133,6 @@ function AccountGroup({
   const [removingFolder, setRemovingFolder] = useState<{
     id: string;
     name: string;
-    clear?: true;
   }>();
   const [folderPending, setFolderPending] = useState(false);
   const [folderError, setFolderError] = useState<string>();
@@ -143,7 +143,25 @@ function AccountGroup({
   const initial = Array.from(account.address.trim())[0]?.toLocaleUpperCase(locale) ?? "";
   const accountTone = account.avatarTone ? avatarToneStyles[account.avatarTone] : "";
   const accountSelected = account.id === activeAccountId;
-  const removeAction = account.removeAction;
+  const { outbox, removeAction } = account;
+  const lastDraft = account.folders.findLastIndex(({ kind }) => kind === "drafts");
+  const outboxRow =
+    outbox == null ? null : (
+      <MailboxNavigationRow
+        key="outbox"
+        name={t("mail.outbox.title")}
+        selected={outbox.selected}
+        onSelect={outbox.onSelect}
+        icon="send_outline"
+        count={outbox.attentionCount}
+        countDescription={
+          outbox.attentionCount > 0
+            ? t("mail.outbox.attentionCount", { count: outbox.attentionCount })
+            : undefined
+        }
+      />
+    );
+  const visibleOutboxRow = expanded ? outboxRow : null;
 
   const openFolderForm = (folder?: { id: string; name: string }) => {
     setEditingFolder(folder ?? "new");
@@ -186,10 +204,9 @@ function AccountGroup({
 
   const submitRemoval = async () => {
     if (removingFolder == null || folderPending) return;
-    if (removingFolder.clear) onClearFolder?.(account.id, removingFolder.id);
-    else if (!(await runFolderCommand(() => folderActions?.delete(account.id, removingFolder.id))))
-      return;
-    setRemovingFolder(undefined);
+    if (await runFolderCommand(() => folderActions?.delete(account.id, removingFolder.id))) {
+      setRemovingFolder(undefined);
+    }
   };
 
   const closeRemoval = () => {
@@ -245,54 +262,23 @@ function AccountGroup({
           {t(`mail.connect.${account.connectionStatus}`)}
         </p>
       )}
-      <ul id={foldersId} hidden={!expanded} className="mt-2">
-        {account.folders.map((folder) => {
+      <ul id={foldersId} aria-label={account.address} hidden={!expanded} className="mt-2">
+        {account.folders.flatMap((folder, index) => {
           const name = folder.name ?? t(`mail.sidebar.folders.${folder.kind}`);
           const selected = accountSelected && activeFolderId === folder.id;
-          const clearable = folder.canClear ?? folder.kind === "trash";
-          let iconTone = selected
-            ? "text-text-primary"
-            : "text-icon-base group-hover:text-text-secondary";
-          if (folder.kind === "trash") iconTone = "text-danger";
-          return (
-            <li
+          return [
+            <MailboxNavigationRow
               key={folder.id}
-              data-mail-account-id={account.id}
-              data-mail-folder-id={folder.id}
-              className={`border-border-subtle/80 group relative flex min-h-[42px] min-w-0 items-stretch border-b ${selected ? "rounded-lg border-b-transparent bg-card-bg-active" : "hover:bg-sidebar-item-hover"}`}
+              name={name}
+              selected={selected}
+              onSelect={() => onSelectFolder(account.id, folder.id)}
+              icon={folderIcons[folder.kind]}
+              iconSize={folderIconSizes[folder.kind]}
+              dangerIcon={folder.kind === "trash"}
+              count={folder.count}
+              accountId={account.id}
+              folderId={folder.id}
             >
-              <button
-                type="button"
-                aria-current={selected ? "page" : undefined}
-                title={name}
-                onClick={() => onSelectFolder(account.id, folder.id)}
-                className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 text-left text-sm text-text-primary"
-              >
-                <span className={`grid size-7 shrink-0 place-items-center ${iconTone}`}>
-                  <Icon name={folderIcons[folder.kind]} size={folderIconSizes[folder.kind] ?? 28} />
-                </span>
-                <span className="min-w-0 flex-1 truncate">{name}</span>
-                {folder.count != null && folder.count > 0 ? (
-                  <Badge count={folder.count} size="sm" className="shrink-0" />
-                ) : null}
-              </button>
-              {clearable ? (
-                <Button
-                  type="button"
-                  variant="neutral"
-                  appearance="ghost"
-                  aria-label={t("mail.sidebar.clearNamed", { name })}
-                  disabled={onClearFolder == null}
-                  onClick={(event) => {
-                    folderActionButton.current = event.currentTarget;
-                    setFolderError(undefined);
-                    setRemovingFolder({ id: folder.id, name, clear: true });
-                  }}
-                  className="h-auto! px-3! text-text-secondary! shrink-0"
-                >
-                  {t("mail.sidebar.clear")}
-                </Button>
-              ) : null}
               {folder.kind === "custom" && folderActions != null ? (
                 <DropdownMenu
                   open={folderMenu === folder.id}
@@ -331,16 +317,18 @@ function AccountGroup({
                   }
                 />
               ) : null}
-            </li>
-          );
+            </MailboxNavigationRow>,
+            index === lastDraft ? visibleOutboxRow : null,
+          ];
         })}
+        {lastDraft < 0 ? visibleOutboxRow : null}
         <li>
           {editingFolder != null ? (
             <form
               className="flex items-center gap-2 p-2"
               onSubmit={(event) => void submitFolderName(event)}
             >
-              <CompactTextField className="min-w-0 flex-1">
+              <CompactTextField className="keyboard-focus-fields keyboard-focus-field-ring min-w-0 flex-1">
                 <CompactTextFieldInput
                   name="folderName"
                   ref={folderNameInput}
@@ -400,6 +388,11 @@ function AccountGroup({
           )}
         </li>
       </ul>
+      {!expanded && outboxRow != null ? (
+        <ul aria-label={account.address} className="mt-2">
+          {outboxRow}
+        </ul>
+      ) : null}
       {folderPending ? (
         <p role="status" className="px-3 py-1 text-sm text-text-secondary">
           {t("mail.actions.pending")}
@@ -416,9 +409,7 @@ function AccountGroup({
           if (!open) closeRemoval();
         }}
         showCloseButton={!folderPending}
-        title={t(removingFolder?.clear ? "mail.sidebar.clearNamed" : "mail.sidebar.deleteNamed", {
-          name: removingFolder?.name ?? "",
-        })}
+        title={t("mail.sidebar.deleteNamed", { name: removingFolder?.name ?? "" })}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           (folderActionButton.current?.isConnected
@@ -429,16 +420,14 @@ function AccountGroup({
         footer={
           <AppDialogFormFooter
             cancelLabel={t("common.cancel")}
-            submitLabel={t(removingFolder?.clear ? "mail.sidebar.clear" : "common.delete")}
+            submitLabel={t("common.delete")}
             isSubmitting={folderPending}
             onCancel={closeRemoval}
             onSubmit={() => void submitRemoval()}
           />
         }
       >
-        <p className="text-sm text-text-secondary">
-          {t(removingFolder?.clear ? "mail.sidebar.clearConfirm" : "mail.sidebar.deleteConfirm")}
-        </p>
+        <p className="text-sm text-text-secondary">{t("mail.sidebar.deleteConfirm")}</p>
         {folderError != null ? (
           <p role="alert" className="mt-2 text-sm text-danger">
             {folderError}
@@ -512,6 +501,72 @@ function useVisibleFolders(
   return accountList;
 }
 
+function MailboxNavigationRow({
+  name,
+  selected,
+  onSelect,
+  icon,
+  iconSize = 28,
+  dangerIcon = false,
+  count = 0,
+  countDescription,
+  accountId,
+  folderId,
+  children,
+}: Readonly<{
+  name: string;
+  selected: boolean;
+  onSelect: () => void;
+  icon: IconName;
+  iconSize?: number;
+  dangerIcon?: boolean;
+  count?: number;
+  countDescription?: string;
+  accountId?: string;
+  folderId?: string;
+  children?: ReactNode;
+}>) {
+  const countId = useId();
+  let iconTone = selected ? "text-text-primary" : "text-icon-base group-hover:text-text-secondary";
+  if (dangerIcon) iconTone = "text-danger";
+  const badge =
+    countDescription != null ? (
+      <span aria-hidden="true">
+        <Badge count={count} size="sm" className="bg-indicator-yellow! text-on-accent!" />
+      </span>
+    ) : (
+      <Badge count={count} size="sm" className="shrink-0" />
+    );
+  return (
+    <li
+      data-mail-account-id={accountId}
+      data-mail-folder-id={folderId}
+      className={`border-border-subtle/80 group relative flex min-h-[42px] min-w-0 items-stretch border-b ${selected ? "rounded-lg border-b-transparent bg-card-bg-active" : "hover:bg-sidebar-item-hover"}`}
+    >
+      <button
+        type="button"
+        aria-current={selected ? "page" : undefined}
+        aria-describedby={countDescription != null ? countId : undefined}
+        title={folderId == null ? undefined : name}
+        onClick={onSelect}
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 text-left text-sm text-text-primary"
+      >
+        <span className={`grid size-7 shrink-0 place-items-center ${iconTone}`}>
+          <Icon name={icon} size={iconSize} />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        {count > 0 ? badge : null}
+      </button>
+      {children}
+      {countDescription != null ? (
+        <span id={countId} className="sr-only">
+          {countDescription}
+        </span>
+      ) : null}
+    </li>
+  );
+}
+
 /** Present folder navigation within a desktop workspace shell. */
 export function MailSidebar({
   accounts,
@@ -525,7 +580,6 @@ export function MailSidebar({
   error,
   onRetry,
   onRemoveAccount,
-  onClearFolder,
   onCreateFolder,
   folderActions,
   className = "",
@@ -579,7 +633,6 @@ export function MailSidebar({
               activeAccountId={activeAccountId}
               activeFolderId={activeFolderId}
               onSelectFolder={onSelectFolder}
-              onClearFolder={onClearFolder}
               onCreateFolder={onCreateFolder}
               onRemoveAccount={onRemoveAccount}
               folderActions={folderActions}

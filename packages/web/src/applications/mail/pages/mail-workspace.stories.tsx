@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { getLocale, t, useTranslation } from "~/i18n/i18n";
 import { AppDialog } from "~/shared/ui/app-dialog";
 import { Avatar } from "~/shared/ui/avatar";
@@ -7,6 +7,9 @@ import { Badge } from "~/shared/ui/badge";
 import { Button } from "~/shared/ui/button";
 import { Icon } from "~/shared/ui/icon";
 import { MailActions } from "../features/actions/mail-actions.ui";
+import { MailOutbox } from "../features/compose";
+import { useLoadedMailListSearch } from "../features/mailbox/mail-list-search.hook";
+import { needsMailOutboxAttention } from "../model/messages/mail-outgoing.model";
 import {
   previewAccounts,
   previewAttachments,
@@ -26,6 +29,7 @@ import type {
   MailReaderMessage,
   MailReaderRsvp,
 } from "../features/reading/mail-reader.ui";
+import type { MailOutboxItem } from "../model/messages/mail-outgoing.model";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 type InitialState = "inbox" | "selected" | "reader" | "compose";
@@ -283,6 +287,10 @@ function MailPreview({ initialState = "inbox" }: Readonly<{ initialState?: Initi
     );
   };
 
+  const list = useLoadedMailListSearch(
+    visibleMessages,
+    JSON.stringify([folder.accountId, folder.id]),
+  );
   const announcementPosition = compose?.open && compose.minimized ? "bottom-16" : "bottom-3";
   return (
     <div className="relative flex h-dvh min-h-0 flex-col overflow-hidden bg-bg">
@@ -299,13 +307,6 @@ function MailPreview({ initialState = "inbox" }: Readonly<{ initialState?: Initi
             setAnnouncement("");
           },
           onCompose: () => startCompose("new"),
-          onClearFolder: (accountId, folderId) => {
-            update(
-              messages.filter((mail) => mail.accountId === accountId && mail.folderId === folderId),
-              () => ({ folderId: "removed", unread: false }),
-            );
-            setSelection(new Set());
-          },
           onCreateFolder: (accountId, name) => {
             const id = `custom-${folderSequence.current++}`;
             setCustomFolders((previous) => ({
@@ -316,7 +317,7 @@ function MailPreview({ initialState = "inbox" }: Readonly<{ initialState?: Initi
         }}
         list={{
           title: activeFolderName,
-          messages: visibleMessages,
+          ...list,
           selectedIds: selection,
           onSelectionChange: setSelection,
           onOpenMessage: (id) => {
@@ -464,6 +465,81 @@ export const Inbox: Story = { args: { initialState: "inbox" } };
 export const Selected: Story = { args: { initialState: "selected" } };
 export const Reader: Story = { args: { initialState: "reader" } };
 export const Compose: Story = { args: { initialState: "compose" } };
+
+const previewOutboxReply = fn(async () => {});
+
+function OutgoingDeliveryPreview() {
+  const { t, locale } = useTranslation();
+  const list = useLoadedMailListSearch([]);
+  const [selectedAccount, setSelectedAccount] = useState(previewInitialAccount);
+  const russian = locale === "ru";
+  const attempts = [
+    {
+      serverUuid: "edba8a2c-f167-4d23-a346-34fbda27aa2d",
+      mailboxUuid: previewInitialAccount,
+      status: "failed",
+      subject: russian ? "Материалы для встречи" : "Meeting materials",
+    },
+    {
+      serverUuid: "bc9ee6aa-9908-4932-b864-dd08697a5840",
+      mailboxUuid: "design",
+      status: "retryable",
+      subject: russian ? "Обновление макета" : "Design update",
+    },
+    {
+      serverUuid: "54efc12c-215b-47bd-8909-1c3974154adb",
+      mailboxUuid: previewInitialAccount,
+      status: "queued",
+      subject: russian ? "Отчёт за неделю" : "Weekly report",
+    },
+  ] satisfies readonly MailOutboxItem[];
+  const selectedMailbox = previewAccounts.find(({ id }) => id === selectedAccount);
+
+  return (
+    <div className="relative flex h-dvh min-h-0 flex-col overflow-hidden bg-bg">
+      <PreviewFrameHeader />
+      <MailWorkspace
+        sidebar={{
+          accounts: previewAccounts.map((account) => {
+            const mailboxAttempts = attempts.filter(
+              ({ mailboxUuid }) => mailboxUuid === account.id,
+            );
+            if (mailboxAttempts.length === 0) return account;
+            return {
+              ...account,
+              outbox: {
+                selected: account.id === selectedAccount,
+                attentionCount: mailboxAttempts.filter(needsMailOutboxAttention).length,
+                onSelect: () => setSelectedAccount(account.id),
+              },
+            };
+          }),
+          activeAccountId: selectedAccount,
+          onSelectFolder: () => {},
+          onCompose: () => {},
+        }}
+        list={{
+          title: t("mail.outbox.title"),
+          ...list,
+          selectedIds: new Set(),
+          onSelectionChange: () => {},
+          onOpenMessage: () => {},
+        }}
+        listState={
+          <MailOutbox
+            key={selectedAccount}
+            attempts={attempts.filter(({ mailboxUuid }) => mailboxUuid === selectedAccount)}
+            mailboxLabel={selectedMailbox?.address}
+            onRetry={previewOutboxReply}
+            onCopyFailed={previewOutboxReply}
+          />
+        }
+      />
+    </div>
+  );
+}
+
+export const OutgoingDelivery: Story = { render: () => <OutgoingDeliveryPreview /> };
 
 export const DraftRecovery: Story = {
   args: { initialState: "compose" },

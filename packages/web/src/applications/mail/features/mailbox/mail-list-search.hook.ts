@@ -1,12 +1,60 @@
-import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "~/i18n/i18n";
 import type { MailListFilters } from "./mail-list-toolbar.ui";
+import type { MailListItem } from "./mail-list.ui";
 import type { MailMessageDestination } from "../../model/mailboxes/mailboxes.model";
 import type { createMailMessages } from "../../model/messages/mail-messages.model";
 import type {
   MailSearchIntent,
   MailSearchQuery,
 } from "../../model/messages/mail-search-intent.lib";
+
+const EMPTY_FILTERS: MailListFilters = {
+  query: "",
+  unreadOnly: false,
+  starredOnly: false,
+  attachmentsOnly: false,
+};
+
+/** Search loaded rows when there is no folder search model, such as in Drafts. */
+export function useLoadedMailListSearch(messages: readonly MailListItem[], scope?: string) {
+  const { locale } = useTranslation();
+  const [input, setInput] = useState({ scope, filters: EMPTY_FILTERS });
+  const scopeChanged = input.scope !== scope;
+  if (scopeChanged) setInput({ scope, filters: EMPTY_FILTERS });
+  const filters = scopeChanged ? EMPTY_FILTERS : input.filters;
+  const visibleMessages = useMemo(() => {
+    const term = filters.query.trim().toLocaleLowerCase(locale);
+    if (term === "" && !filters.unreadOnly && !filters.starredOnly && !filters.attachmentsOnly)
+      return messages;
+    return messages.filter((message) => {
+      if (filters.unreadOnly && !message.unread) return false;
+      if (filters.starredOnly && !message.starred) return false;
+      if (filters.attachmentsOnly && !message.hasAttachments) return false;
+      return (
+        term === "" ||
+        [message.senderName, message.senderAddress, message.subject, message.preview].some(
+          (field) => field?.toLocaleLowerCase(locale).includes(term),
+        )
+      );
+    });
+  }, [filters, locale, messages]);
+  return {
+    messages: visibleMessages,
+    search: {
+      filters,
+      onFiltersChange: (filters: MailListFilters) => setInput({ scope, filters }),
+      hasUnfilteredMessages: messages.length > 0,
+    },
+  };
+}
 
 function toSearchQuery(
   destination: MailMessageDestination | null,
@@ -75,7 +123,7 @@ export function useMailListSearch(
     intent,
     snapshot,
     controls: {
-      filters: scopeChanged ? undefined : input?.filters,
+      filters: scopeChanged ? EMPTY_FILTERS : (input?.filters ?? EMPTY_FILTERS),
       onFiltersChange: (filters: MailListFilters) => {
         const nextIntent = messages.setSearchQuery(toSearchQuery(destination, filters));
         setInput({ destination, runtimeGeneration, filters, intent: nextIntent });

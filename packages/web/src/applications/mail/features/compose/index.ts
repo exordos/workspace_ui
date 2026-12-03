@@ -1,6 +1,6 @@
 export { MailCompose } from "./mail-compose.ui";
 export { useMailComposeProps } from "./mail-compose-props.hook";
-export { MailOutgoingStatus } from "./mail-outgoing-status.ui";
+export { MailOutbox } from "./mail-outbox.ui";
 export type {
   MailComposeAttachment,
   MailComposeDraft,

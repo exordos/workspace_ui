@@ -103,10 +103,6 @@ export function useMailComposeDraft(
   return {
     draft,
     conflict: savedCopy?.conflict,
-    hasUnsavedChanges:
-      savedCopy != null &&
-      savedCopy.revision > 0 &&
-      savedCopy.revision !== savedCopy.confirmedRevision,
     queries,
     usedAddresses: readAddresses(draft),
     readyDraft: applyPendingRecipients(draft, queries),

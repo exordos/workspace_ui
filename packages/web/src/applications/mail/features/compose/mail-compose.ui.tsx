@@ -5,12 +5,12 @@ import { useTranslation } from "~/i18n/i18n";
 import CollapseIcon from "~/shared/assets/icons/composer-collapse-content.svg?react";
 import ExpandIcon from "~/shared/assets/icons/composer-expand-content.svg?react";
 import MinimizeIcon from "~/shared/assets/icons/composer-minimize.svg?react";
-import { sanitizeHtmlToFragment } from "~/shared/lib/html";
 import { DialogCloseIconButton } from "~/shared/ui/app-dialog";
 import { AttachmentCard, AttachmentCardList } from "~/shared/ui/attachment-card";
 import { Button } from "~/shared/ui/button";
 import { DropdownMenu } from "~/shared/ui/dropdown-menu";
 import { Icon } from "~/shared/ui/icon";
+import { readMailMessageText } from "../../model/messages/mail-message-text.lib";
 import {
   MailComposeDiscardDialog,
   MailComposeLinkDialog,
@@ -77,7 +77,6 @@ export function MailCompose({
   sendRecovery,
   onSend,
   onSchedule,
-  onSave,
   onDiscard,
 }: Readonly<MailComposeProps>) {
   const { t } = useTranslation();
@@ -123,9 +122,7 @@ export function MailCompose({
   const dialogOpen = open && !minimized;
   const { conflict } = model;
   const scheduleAllowed = !!onSchedule && !!model.readyDraft && conflict == null;
-  const canSave =
-    conflict == null &&
-    (workingCopy == null || model.draft.attachments.every(({ urn }) => urn != null));
+  const sendActionLabel = phase == null ? sendLabel : t(`mail.compose.${phase}`);
 
   function chooseFile(replaceId?: string) {
     replacementId.current = replaceId;
@@ -235,7 +232,7 @@ export function MailCompose({
         <Dialog.Portal container={container}>
           <Dialog.Overlay className="mail-compose-scrim" data-anchored={!!container} />
           <Dialog.Content
-            className="mail-compose-dialog"
+            className="mail-compose-dialog keyboard-focus-fields"
             data-anchored={!!container}
             data-large={large}
             aria-describedby={undefined}
@@ -406,13 +403,7 @@ export function MailCompose({
                 <details>
                   <summary>{t("mail.compose.serverDraft")}</summary>
                   <p>{conflict.subject}</p>
-                  <p className="line-clamp-3">
-                    {conflict.payload.parts
-                      .map(({ kind, content }) =>
-                        kind === "html" ? sanitizeHtmlToFragment(content)?.textContent : content,
-                      )
-                      .join(" ")}
-                  </p>
+                  <p className="line-clamp-3">{readMailMessageText(conflict.payload.parts)}</p>
                 </details>
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -444,10 +435,11 @@ export function MailCompose({
                       : !onSend || !model.readyDraft || conflict != null
                   }
                   className="mail-compose-send"
+                  title={phase == null ? undefined : sendActionLabel}
                   leadingIcon={<Icon name="send_outline" size={28} />}
                   onClick={sendRecovery?.retry ?? (() => submit())}
                 >
-                  {phase == null ? sendLabel : t(`mail.compose.${phase}`)}
+                  <span className="truncate">{sendActionLabel}</span>
                 </Button>
                 <DropdownMenu
                   open={sendMenuOpen}
@@ -482,34 +474,17 @@ export function MailCompose({
                   }
                 />
               </div>
-              <div className="flex items-center gap-2">
-                {model.hasUnsavedChanges && conflict == null && (
-                  <span role="status" className="text-sm">
-                    {t("mail.compose.unsavedDraft")}
-                  </span>
-                )}
-                {onSave != null ? (
-                  <Button
-                    type="button"
-                    variant="neutral"
-                    disabled={!canSave || sendBlocked}
-                    onClick={onSave}
-                  >
-                    {t("mail.compose.saveDraft")}
-                  </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  variant="neutral"
-                  disabled={sendBlocked}
-                  className="mail-compose-delete"
-                  aria-label={t("mail.compose.discard")}
-                  leadingIcon={<Icon name="delete" size={20} />}
-                  onClick={(event) => showPanel("discard", event.currentTarget)}
-                >
-                  {t("common.delete")}
-                </Button>
-              </div>
+              <Button
+                type="button"
+                variant="neutral"
+                disabled={sendBlocked}
+                className="mail-compose-delete"
+                aria-label={t("mail.compose.discard")}
+                leadingIcon={<Icon name="delete" size={20} />}
+                onClick={(event) => showPanel("discard", event.currentTarget)}
+              >
+                {t("common.delete")}
+              </Button>
             </footer>
             {panel === "link" && (
               <MailComposeLinkDialog

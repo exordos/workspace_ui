@@ -9,6 +9,7 @@ import {
   mailCacheFallbackKey,
   openMailCacheDb,
   readMailCacheRequest as get,
+  waitForMailCacheCommit,
 } from "./mail-cache-db";
 import type {
   MailCacheCatalogRow,
@@ -60,10 +61,7 @@ export function createMailCacheReader(owner: WorkspaceRuntimeOwner, loginId: str
       const db = await openMailCacheDb();
       if (!isCurrent()) return;
       const tx = db.transaction([owners, ...storeNames]);
-      const complete = new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onabort = () => reject(new Error("Mail cache read aborted", { cause: tx.error }));
-      });
+      const complete = waitForMailCacheCommit(tx);
       const result = async () => {
         const row = await get<MailCacheOwnerRow | undefined>(tx.objectStore(owners).get(ownerKey));
         if (row?.loginId !== loginId || row.revoked) return;

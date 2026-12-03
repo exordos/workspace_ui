@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "~/i18n/i18n";
+import { useLoadedMailListSearch } from "./mail-list-search.hook";
 import { MailList } from "./mail-list.ui";
 import type { MailListItem } from "./mail-list.ui";
 import type { MailActionId } from "../actions/mail-actions.ui";
@@ -80,13 +81,14 @@ function FolderExample({
     }
     return next;
   };
+  const list = useLoadedMailListSearch(visibleMessages);
 
   return (
     <div className="flex h-screen min-h-0">
       <MailList
         title={t("mail.sidebar.folders.archive")}
         now={screenDate}
-        messages={visibleMessages}
+        {...list}
         selectedIds={selectedIds}
         onSelectionChange={setSelectedIds}
         onOpenMessage={(id) => {

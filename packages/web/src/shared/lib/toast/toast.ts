@@ -7,18 +7,19 @@
  */
 
 import { useToastStore } from "./toast.model";
+import type { ToastOptions } from "./toast.types";
 
 export const toast = {
-  error(message: string): string | null {
-    return useToastStore.getState().push(message, "error");
+  error(message: string, options?: ToastOptions): string | null {
+    return useToastStore.getState().push(message, "error", options);
   },
-  success(message: string): string | null {
-    return useToastStore.getState().push(message, "success");
+  success(message: string, options?: ToastOptions): string | null {
+    return useToastStore.getState().push(message, "success", options);
   },
-  info(message: string): string | null {
-    return useToastStore.getState().push(message, "info");
+  info(message: string, options?: ToastOptions): string | null {
+    return useToastStore.getState().push(message, "info", options);
   },
-  dismiss(id: string): void {
-    useToastStore.getState().dismiss(id);
+  dismiss(id: string): boolean {
+    return useToastStore.getState().dismiss(id);
   },
 };

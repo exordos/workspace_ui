@@ -16,10 +16,13 @@ export function moveActiveListboxOption(
   options: readonly ListboxOption[],
   activeValue: string | null,
   direction: 1 | -1,
+  loop = false,
 ): string | null {
   const enabled = options.filter((option) => !option.disabled);
+  if (enabled.length === 0) return null;
   const index = enabled.findIndex((option) => option.value === activeValue);
   const initialIndex = direction === 1 ? 0 : enabled.length - 1;
   const nextIndex = index < 0 ? initialIndex : index + direction;
+  if (loop) return enabled[(nextIndex + enabled.length) % enabled.length]?.value ?? null;
   return enabled[Math.max(0, Math.min(enabled.length - 1, nextIndex))]?.value ?? null;
 }

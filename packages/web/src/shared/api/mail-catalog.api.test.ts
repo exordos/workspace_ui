@@ -26,6 +26,7 @@ const folder = {
   name: "Inbox",
   kind: "inbox",
   unread_count: 7,
+  created_at: "2026-12-01T10:00:00.001234Z",
 };
 
 function client(fetchImpl: typeof fetch) {
@@ -89,7 +90,7 @@ describe("Mail catalog API", () => {
     );
   });
 
-  it("loads Mail folders and preserves nullable ownership and unread counts", async () => {
+  it("preserves folder ownership, unread counts and creation timestamps", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       Response.json([folder], {
         headers: { "X-Pagination-Marker": "next-folder", "X-Pagination-Limit": "1" },

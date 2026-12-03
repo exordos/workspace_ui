@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "~/i18n/i18n";
 import { Icon } from "~/shared/ui/icon";
+import { getListboxOptionId, Listbox, moveActiveListboxOption } from "~/shared/ui/listbox";
 import {
   mailAddressKey,
   parseMailRecipient,
@@ -44,7 +45,7 @@ export function MailRecipientField({
   const ownInputRef = useRef<HTMLInputElement>(null);
   const inputRef = givenInputRef ?? ownInputRef;
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(-1);
+  const [activeEmail, setActiveEmail] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
   const normalizedQuery = query.trim().toLowerCase();
   const matches =
@@ -59,12 +60,18 @@ export function MailRecipientField({
           )
           .slice(0, 6)
       : [];
-  const highlighted = matches[activeIndex];
+  const listId = `${id}-suggestions`;
+  const options = matches.map(({ email, name }) => ({
+    value: email,
+    label: name?.length ? name : email,
+    description: name ? email : undefined,
+  }));
+  const highlighted = matches.find(({ email }) => email === activeEmail);
 
   function select(recipient: MailComposeRecipient) {
     onAdd([recipient]);
     onQueryChange("");
-    setActiveIndex(-1);
+    setActiveEmail(null);
     setInvalid(false);
     inputRef.current?.focus();
   }
@@ -79,13 +86,7 @@ export function MailRecipientField({
   function moveHighlight(event: KeyboardEvent<HTMLInputElement>, direction: 1 | -1) {
     if (!matches.length) return;
     event.preventDefault();
-    const entryIndex = direction === 1 ? 0 : matches.length - 1;
-    const next =
-      activeIndex === -1 ? entryIndex : (activeIndex + direction + matches.length) % matches.length;
-    setActiveIndex(next);
-    event.currentTarget.ownerDocument.getElementById(`${id}-option-${next}`)?.scrollIntoView?.({
-      block: "nearest",
-    });
+    setActiveEmail(moveActiveListboxOption(options, highlighted?.email ?? null, direction, true));
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -112,7 +113,7 @@ export function MailRecipientField({
         event.preventDefault();
         event.stopPropagation();
         setShowSuggestions(false);
-        setActiveIndex(-1);
+        setActiveEmail(null);
         break;
       case "Backspace": {
         const last = recipients.at(-1);
@@ -138,7 +139,7 @@ export function MailRecipientField({
     onAdd(valid);
     onQueryChange(unresolved.join("; "));
     setInvalid(unresolved.length > 0);
-    setActiveIndex(-1);
+    setActiveEmail(null);
   }
 
   return (
@@ -159,14 +160,16 @@ export function MailRecipientField({
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={matches.length > 0}
-        aria-controls={matches.length > 0 ? `${id}-suggestions` : undefined}
-        aria-activedescendant={highlighted ? `${id}-option-${activeIndex}` : undefined}
+        aria-controls={matches.length > 0 ? listId : undefined}
+        aria-activedescendant={
+          highlighted ? getListboxOptionId(listId, highlighted.email) : undefined
+        }
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? `${id}-error` : undefined}
         onFocus={() => setShowSuggestions(true)}
         onBlur={() => {
           setShowSuggestions(false);
-          setActiveIndex(-1);
+          setActiveEmail(null);
           if (!query.trim()) return;
           const pending = parseMailRecipient(query);
           if (pending) {
@@ -177,39 +180,25 @@ export function MailRecipientField({
         onChange={(event) => {
           onQueryChange(event.target.value);
           setShowSuggestions(true);
-          setActiveIndex(-1);
+          setActiveEmail(null);
           setInvalid(false);
         }}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />
       {matches.length > 0 && (
-        <ul
-          id={`${id}-suggestions`}
-          role="listbox"
-          aria-label={label}
+        <Listbox
+          id={listId}
+          ariaLabel={label}
+          options={options}
+          activeValue={highlighted?.email ?? null}
           className="absolute inset-x-0 top-16 z-10 max-h-44 overflow-y-auto rounded-lg border border-border-subtle bg-bg-elevated p-1 shadow-lg"
-        >
-          {matches.map((contact, index) => (
-            <li key={contact.email} role="presentation">
-              <button
-                type="button"
-                id={`${id}-option-${index}`}
-                role="option"
-                aria-selected={activeIndex === index}
-                tabIndex={-1}
-                className="flex w-full min-w-0 flex-col rounded-md px-2 py-1.5 text-left text-sm hover:bg-card-bg-active aria-selected:bg-card-bg-active"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => select(contact)}
-              >
-                {contact.name && <span className="max-w-full truncate">{contact.name}</span>}
-                <span className="max-w-full truncate text-xs text-text-secondary">
-                  {contact.email}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+          optionClassName="mail-compose-recipient-option w-full min-w-0 rounded-md px-2 py-1.5 text-left text-sm"
+          onSelect={(email) => {
+            const recipient = matches.find((contact) => contact.email === email);
+            if (recipient != null) select(recipient);
+          }}
+        />
       )}
       {invalid && (
         <p id={`${id}-error`} className="mt-1 text-xs text-danger">

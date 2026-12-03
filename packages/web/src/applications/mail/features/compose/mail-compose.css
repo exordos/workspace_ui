@@ -68,6 +68,14 @@
   background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
 }
 
+.mail-compose-recipient-option [id],
+.mail-compose-recipient-option:not([aria-describedby]) {
+  margin-top: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+}
+
 .mail-compose-icon {
   display: inline-flex;
   align-items: center;
@@ -241,7 +249,6 @@
 .mail-compose-footer {
   display: flex;
   flex: 0 0 auto;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -250,7 +257,7 @@
 .mail-compose-footer .mail-compose-send {
   min-height: 40px;
   gap: 8px;
-  min-width: 124px;
+  min-width: min(124px, calc(100% - 44px));
   font-weight: 500;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
@@ -267,6 +274,7 @@
 }
 
 .mail-compose-footer .mail-compose-delete {
+  flex: 0 0 auto;
   min-height: 40px;
   background: var(--color-card-bg-active);
   color: var(--color-indicator-red);

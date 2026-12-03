@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "~/i18n/i18n";
-import type { Locale } from "~/i18n/i18n";
 import { Button } from "~/shared/ui/button";
 import { Spinner } from "~/shared/ui/loading";
 import { ScrollArea } from "~/shared/ui/scroll-area";
@@ -50,9 +49,10 @@ export interface MailListProps {
   onRetry?: () => void;
   gapBeforeId?: string | null;
   onLoadMore?: () => void;
-  search?: {
-    filters?: MailListFilters;
+  search: {
+    filters: MailListFilters;
     onFiltersChange: (filters: MailListFilters) => void;
+    hasUnfilteredMessages?: boolean;
     scopeLabel?: string;
     scannedCount?: number;
   };
@@ -97,25 +97,6 @@ function groupMessages(messages: readonly MailListItem[], today: number, preserv
     else groups.older.push(message);
   }
   return groups;
-}
-
-// Search rendered row content and the supplied address before grouping it by date.
-function filterMessages(
-  messages: readonly MailListItem[],
-  filters: MailListFilters,
-  locale: Locale,
-) {
-  const { query, unreadOnly, starredOnly, attachmentsOnly } = filters;
-  const term = query.trim().toLocaleLowerCase(locale);
-  return messages.filter((message) => {
-    if (unreadOnly && !message.unread) return false;
-    if (starredOnly && !message.starred) return false;
-    if (attachmentsOnly && !message.hasAttachments) return false;
-    if (term.length === 0) return true;
-    return [message.senderName, message.senderAddress, message.subject, message.preview].some(
-      (field) => field?.toLocaleLowerCase(locale).includes(term),
-    );
-  });
 }
 
 interface MailMessageGroupsProps {
@@ -431,13 +412,6 @@ export function MailList({
   className = "",
 }: Readonly<MailListProps>) {
   const { t, locale } = useTranslation();
-  const [filters, setFilters] = useState<MailListFilters>({
-    query: "",
-    unreadOnly: false,
-    starredOnly: false,
-    attachmentsOnly: false,
-  });
-  const modelFiltered = search != null;
   const hasSelection = selectedIds.size > 0;
   const toggleStar =
     onAction != null && (enabledActions == null || enabledActions.has("toggleStar"))
@@ -449,15 +423,11 @@ export function MailList({
     [locale],
   );
 
-  const visibleMessages = useMemo(
-    () => (modelFiltered ? messages : filterMessages(messages, filters, locale)),
-    [filters, locale, messages, modelFiltered],
-  );
   const groupedMessages = useMemo(
-    () => groupMessages(visibleMessages, today, preserveOrder),
-    [visibleMessages, today, preserveOrder],
+    () => groupMessages(messages, today, preserveOrder),
+    [messages, today, preserveOrder],
   );
-  const selection = useMailListSelection(selectedIds, visibleMessages, onSelectionChange, move);
+  const selection = useMailListSelection(selectedIds, messages, onSelectionChange, move);
 
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape cancels selection for the focused control in this region.
@@ -476,17 +446,17 @@ export function MailList({
       </header>
       <MailListToolbar
         draftsView={draftsView}
-        filters={search?.filters ?? filters}
-        onFiltersChange={search?.onFiltersChange ?? setFilters}
+        filters={search.filters}
+        onFiltersChange={search.onFiltersChange}
         selecting={selection.selecting}
         onToggleSelectionMode={selection.toggleSelectionMode}
         selectModeButton={selection.selectModeButton}
         allVisibleSelected={selection.allVisibleSelected}
         someVisibleSelected={selection.someVisibleSelected}
-        visibleCount={visibleMessages.length}
+        visibleCount={messages.length}
         toggleVisibleSelection={selection.toggleVisibleSelection}
       />
-      {search?.scopeLabel != null ? (
+      {search.scopeLabel != null ? (
         <p className="text-sm text-text-secondary" role="status">
           {search.scopeLabel}
           {search.scannedCount != null
@@ -517,10 +487,10 @@ export function MailList({
       ) : null}
       {batchNotice}
       <MailListBody
-        hasMessages={messages.length > 0}
-        hasSearch={search?.scopeLabel != null}
+        hasMessages={search.hasUnfilteredMessages ?? messages.length > 0}
+        hasSearch={search.scopeLabel != null}
         draftsView={draftsView}
-        visibleMessages={visibleMessages}
+        visibleMessages={messages}
         loading={loading}
         loadingMore={loadingMore}
         error={error}

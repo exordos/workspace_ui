@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "~/i18n/i18n";
-import { sanitizeHtmlToFragment } from "~/shared/lib/html";
 import { getMailDestinationKey } from "../../model/mailboxes/mailboxes.model";
-import { useMailListSearch } from "./mail-list-search.hook";
+import { utcMailTimestamp } from "../../model/messages/mail-message-change.lib";
+import { readMailMessageText } from "../../model/messages/mail-message-text.lib";
+import { useLoadedMailListSearch, useMailListSearch } from "./mail-list-search.hook";
 import type { MailListItem, MailListProps } from "./mail-list.ui";
-import type { MailSidebarAccount, MailSidebarProps } from "./mail-sidebar.ui";
-import type { createMailDrafts } from "../../model/drafts/mail-drafts.model";
+import type { MailSidebarAccount, MailSidebarFolder, MailSidebarProps } from "./mail-sidebar.ui";
+import type { createMailDrafts, MailDraftWorkingCopy } from "../../model/drafts/mail-drafts.model";
 import type {
   createMailboxes,
   MailDestination,
@@ -25,16 +26,32 @@ const CONNECTION_STATUS = {
   active: undefined,
   error: "error",
 } as const;
+const FOLDER_ORDER: Record<MailSidebarFolder["kind"], number> = {
+  inbox: 0,
+  starred: 1,
+  sent: 2,
+  drafts: 3,
+  archive: 4,
+  spam: 5,
+  trash: 6,
+  custom: 7,
+};
+
+function compareFolderDates(left: string | undefined, right: string | undefined): number {
+  const leftKey = left == null ? "" : utcMailTimestamp(left);
+  const rightKey = right == null ? "" : utcMailTimestamp(right);
+  if (leftKey === rightKey) return 0;
+  return leftKey < rightKey ? -1 : 1;
+}
+
+function shortenPreview(content: string): string {
+  return content.replace(/\s+/g, " ").trim().slice(0, 160);
+}
 
 function getPreview(payload: MailMessageRecord["message"]["payload"]): string {
   const cached = previews.get(payload);
   if (cached != null) return cached;
-  const text = payload.parts.find((part) => part.kind === "text" && part.content.trim() !== "");
-  const html = payload.parts.find((part) => part.kind === "html");
-  const content =
-    text?.content ??
-    (html == null ? "" : (sanitizeHtmlToFragment(html.content)?.textContent ?? ""));
-  const preview = content.replace(/\s+/g, " ").trim().slice(0, 160);
+  const preview = shortenPreview(readMailMessageText(payload.parts));
   previews.set(payload, preview);
   return preview;
 }
@@ -96,21 +113,32 @@ export function useMailSidebarProps(
         connectionStatus: CONNECTION_STATUS[mailbox.status],
         connectionError: mailbox.errorDescription ?? undefined,
         removeAction: mailbox.folders.length === 0 ? "delete" : "disable",
-        folders: [
-          { id: getMailDestinationKey(mailbox.starred), kind: "starred" },
-          ...mailbox.folders.map((folder) => ({
-            id: folder.uuid,
-            kind: folder.kind,
-            name: folder.kind === "custom" ? folder.name : undefined,
-            count: folder.unread_count,
-            canClear: false,
-          })),
-          {
-            id: getMailDestinationKey({ externalAccountUuid: mailbox.uuid, workspaceDrafts: true }),
-            kind: "drafts",
-            name: t("mail.sidebar.folders.workspaceDrafts"),
-          },
-        ],
+        folders: (
+          [
+            { id: getMailDestinationKey(mailbox.starred), kind: "starred" },
+            ...mailbox.folders.map((folder) => ({
+              id: folder.uuid,
+              kind: folder.kind,
+              name: folder.kind === "custom" ? folder.name : undefined,
+              count: folder.unread_count,
+            })),
+            {
+              id: getMailDestinationKey({
+                externalAccountUuid: mailbox.uuid,
+                workspaceDrafts: true,
+              }),
+              kind: "drafts",
+              name: t("mail.sidebar.folders.workspaceDrafts"),
+            },
+          ] satisfies MailSidebarFolder[]
+        ).sort((left, right) => {
+          const byKind = FOLDER_ORDER[left.kind] - FOLDER_ORDER[right.kind];
+          if (byKind !== 0 || left.kind !== "custom") return byKind;
+          return compareFolderDates(
+            tree?.folders.get(left.id)?.created_at,
+            tree?.folders.get(right.id)?.created_at,
+          );
+        }),
       })),
     [t, tree],
   );
@@ -249,7 +277,7 @@ export function useMailListProps(
     ...options,
     messages: items,
     preserveOrder: true,
-    search: query == null ? undefined : controls,
+    search: controls,
     loading:
       localSearch == null
         ? query != null && page == null && error == null
@@ -268,8 +296,17 @@ export function useMailListProps(
 export function useMailDraftListProps(
   drafts: ReturnType<typeof createMailDrafts>,
   senderId: string | undefined,
-  runtimeGeneration: number,
-  onOpenDraft: (senderId: string, uuid: string) => void,
+  {
+    senderEmail,
+    runtimeGeneration,
+    onOpenSavedDraft,
+    onOpenLocalDraft,
+  }: {
+    senderEmail: string | undefined;
+    runtimeGeneration: number;
+    onOpenSavedDraft: (senderId: string, uuid: string) => void;
+    onOpenLocalDraft: (senderId: string, uuid: string) => void;
+  },
 ): MailListProps {
   const { t } = useTranslation();
   const getSnapshot = useCallback(
@@ -277,28 +314,48 @@ export function useMailDraftListProps(
     [drafts, senderId],
   );
   const snapshot = useSyncExternalStore(drafts.subscribeList, getSnapshot);
+  const includeConfirmed =
+    snapshot?.pending === "refresh" || (snapshot?.error === "refresh" && snapshot.page != null);
+  const getLocalSnapshot = useCallback(
+    () =>
+      senderId == null ? EMPTY_LOCAL_DRAFTS : drafts.getLocalDrafts(senderId, includeConfirmed),
+    [drafts, includeConfirmed, senderId],
+  );
+  const localDrafts = useSyncExternalStore(drafts.subscribe, getLocalSnapshot);
   useEffect(() => {
     if (senderId != null) void drafts.loadList(senderId);
   }, [drafts, senderId, runtimeGeneration]);
 
-  const messages = useMemo(
-    () =>
-      (snapshot?.page?.items ?? []).map((message) => ({
-        id: message.uuid,
+  const { messages, savedIds } = useMemo(() => {
+    const remaining = new Map(localDrafts.map((draft) => [draft.uuid, draft]));
+    const savedIds = new Map<string, string>();
+    const saved = (snapshot?.page?.items ?? []).map((message) => {
+      const id = drafts.getLocalDraftUuid(message.uuid);
+      const local = remaining.get(id);
+      remaining.delete(id);
+      savedIds.set(id, message.uuid);
+      if (local != null) return localDraftRow(local, message.from_address, message.updated_at);
+      return {
+        id,
         senderName: message.from_address,
         subject: message.subject,
         preview: getPreview(message.payload),
         sentAt: new Date(message.updated_at),
         unread: false,
         hasAttachments: message.attachment_urns.length > 0,
-      })),
-    [snapshot?.page],
-  );
+      };
+    });
+    const localOnly = Array.from(remaining.values(), (draft) =>
+      localDraftRow(draft, senderEmail ?? ""),
+    );
+    return { messages: [...localOnly, ...saved], savedIds };
+  }, [drafts, localDrafts, senderEmail, snapshot?.page]);
+  const search = useLoadedMailListSearch(messages, JSON.stringify([senderId, runtimeGeneration]));
   const error = snapshot?.error;
   return {
     title: t("mail.sidebar.folders.workspaceDrafts"),
     draftsView: true,
-    messages,
+    ...search,
     preserveOrder: true,
     loading: snapshot?.page == null && error == null,
     loadingMore: snapshot?.pending === "more",
@@ -309,7 +366,10 @@ export function useMailDraftListProps(
     selectedIds: EMPTY_DRAFT_SELECTION,
     onSelectionChange: () => {},
     onOpenMessage: (uuid) => {
-      if (senderId != null) onOpenDraft(senderId, uuid);
+      if (senderId == null) return;
+      const serverUuid = savedIds.get(uuid);
+      if (serverUuid == null) onOpenLocalDraft(senderId, uuid);
+      else onOpenSavedDraft(senderId, serverUuid);
     },
     onRetry: () => {
       if (senderId != null) void drafts.loadList(senderId, error === "more");
@@ -324,4 +384,22 @@ export function useMailDraftListProps(
   };
 }
 
+function localDraftRow(
+  draft: MailDraftWorkingCopy,
+  senderName: string,
+  serverUpdatedAt?: string,
+): MailListItem {
+  const { fields } = draft;
+  return {
+    id: draft.uuid,
+    senderName,
+    subject: fields.subject,
+    preview: shortenPreview(readMailMessageText([{ kind: "html", content: fields.bodyHtml }])),
+    sentAt: new Date(draft.updatedAt ?? serverUpdatedAt ?? NaN),
+    unread: false,
+    hasAttachments: fields.attachments.length > 0,
+  };
+}
+
 const EMPTY_DRAFT_SELECTION: ReadonlySet<string> = new Set();
+const EMPTY_LOCAL_DRAFTS: readonly MailDraftWorkingCopy[] = [];

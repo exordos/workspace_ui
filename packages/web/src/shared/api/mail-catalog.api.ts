@@ -143,13 +143,16 @@ export async function listFolders(
   const rows = decodeMailResponse(() =>
     parseStrictDtoList(data, isMailFolder, "mail folders response"),
   );
-  const items = rows.map(({ uuid, external_account_uuid, name, kind, unread_count }) => ({
-    uuid,
-    external_account_uuid,
-    name,
-    kind,
-    unread_count,
-  }));
+  const items = rows.map(
+    ({ uuid, external_account_uuid, name, kind, unread_count, created_at }) => ({
+      uuid,
+      external_account_uuid,
+      name,
+      kind,
+      unread_count,
+      created_at,
+    }),
+  );
   return { items, ...parsePaginationHeaders(headers) };
 }
 

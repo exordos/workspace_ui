@@ -18,6 +18,30 @@ function Launcher(props: Readonly<Omit<MailComposeProps, "open" | "onOpenChange"
 }
 
 describe("MailCompose", () => {
+  it("wraps address suggestions and dismisses them before closing the composer", async () => {
+    const user = userEvent.setup();
+    render(
+      <Launcher
+        recipientSuggestions={[
+          { name: "Alex Example", email: "alex@example.test" },
+          { name: "Alex Test", email: "alex@test.example" },
+        ]}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Write" }));
+    const to = screen.getByRole("combobox", { name: "To" });
+    await user.type(to, "Alex{ArrowDown}{ArrowUp}");
+    const last = screen.getByRole("option", { name: "Alex Test" });
+    expect(to).toHaveAttribute("aria-activedescendant", last.id);
+    expect(last).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox", { name: "To" })).not.toBeInTheDocument();
+    expect(to).toHaveFocus();
+    await user.keyboard("{Backspace}{ArrowUp}{Enter}");
+    expect(screen.getByRole("button", { name: "Remove Alex Test" })).toBeVisible();
+  });
+
   it("commits suggestions with the keyboard and handles pasted addresses across recipient fields", async () => {
     const user = userEvent.setup();
     const onSend = vi.fn();

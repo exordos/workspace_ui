@@ -13,9 +13,9 @@ import { Listbox } from "./listbox.ui";
 import type { ListboxProps } from "./listbox.types";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-type ListboxStoryArgs = ListboxProps & { open: boolean };
+type ListboxStoryArgs = ListboxProps & { open: boolean; inline?: boolean };
 
-function ListboxExample(args: Readonly<ListboxStoryArgs>) {
+function ListboxExample({ inline, ...args }: Readonly<ListboxStoryArgs>) {
   const [{ open, value, activeValue }, updateArgs] = useArgs<ListboxStoryArgs>();
   const anchorRef = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -47,11 +47,15 @@ function ListboxExample(args: Readonly<ListboxStoryArgs>) {
                 args.options,
                 activeValue,
                 event.key === "ArrowDown" ? 1 : -1,
+                inline,
               ),
             });
           } else if (event.key === "Enter" && open && activeOption != null) {
             event.preventDefault();
             choose(activeOption.value);
+          } else if (inline && event.key === "Escape" && open) {
+            event.preventDefault();
+            updateArgs({ open: false });
           }
         }}
       >
@@ -65,7 +69,7 @@ function ListboxExample(args: Readonly<ListboxStoryArgs>) {
         <Listbox
           {...args}
           id={id}
-          anchorRef={anchorRef}
+          anchorRef={inline ? undefined : anchorRef}
           value={value}
           activeValue={activeOption?.value ?? null}
           ariaLabel={t("settings.timezone")}
@@ -109,7 +113,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Anchored option popup shared by Select and InputSelector. The caller owns the trigger, open state, value, and keyboard events; exported navigation helpers skip disabled options. The popup stays inside its owning dialog when present.",
+          "Shared options for anchored controls and inline suggestions. The caller owns the trigger, open state and keyboard events. The navigation helper skips disabled options and can wrap.",
       },
     },
   },
@@ -130,6 +134,26 @@ export const KeyboardNavigation: Story = {
     await userEvent.click(trigger);
     await userEvent.keyboard("{ArrowDown}{Enter}");
     await expect(trigger).toHaveTextContent("Berlin");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  },
+};
+
+export const InlineSuggestions: Story = {
+  args: { inline: true, open: true, value: undefined },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const trigger = canvas.getByRole("combobox", { name: t("settings.timezone") });
+    await expect(canvas.getByRole("option", { name: "Moscow" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    trigger.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    await expect(canvas.getByRole("option", { name: "Berlin" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await userEvent.keyboard("{Escape}");
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
   },
 };

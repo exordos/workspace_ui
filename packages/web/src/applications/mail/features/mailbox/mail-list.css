@@ -47,15 +47,6 @@
   transform: translateY(-50%);
 }
 
-.mail-square-checkbox .checkbox-indicator {
-  border-radius: 0.25rem;
-  border-color: var(--color-text-muted);
-}
-
-.mail-square-checkbox .checkbox-indicator[data-state="checked"] {
-  color: var(--color-on-accent);
-}
-
 .mail-square-checkbox .checkbox-input:indeterminate + .checkbox-indicator {
   position: relative;
   border-color: var(--color-accent);

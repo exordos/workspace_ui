@@ -1,4 +1,9 @@
-import { MAIL_CACHE_STORES, openMailCacheDb, readMailCacheRequest } from "./mail-cache-db";
+import {
+  MAIL_CACHE_STORES,
+  openMailCacheDb,
+  readMailCacheRequest,
+  waitForMailCacheCommit,
+} from "./mail-cache-db";
 import type {
   MailCacheCatalogRow,
   MailCacheMailboxAccessRow,
@@ -17,13 +22,6 @@ type MailboxRow =
 const DELETE_BATCH_SIZE = 100;
 const { owners, mailboxAccess, catalogs, messages, windows, memberships } = MAIL_CACHE_STORES;
 
-function complete(tx: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(new Error("Mail cache cleanup aborted", { cause: tx.error }));
-  });
-}
-
 async function deleteRows(
   db: IDBDatabase,
   name: string,
@@ -33,7 +31,7 @@ async function deleteRows(
   let after: IDBValidKey | undefined;
   do {
     const tx = db.transaction(name, "readwrite");
-    const done = complete(tx);
+    const done = waitForMailCacheCommit(tx);
     const range = IDBKeyRange.bound(after ?? [ownerKey], [ownerKey, []], after != null);
     const request = tx.objectStore(name).openCursor(range);
     let remaining = DELETE_BATCH_SIZE;
@@ -55,7 +53,7 @@ export async function cleanupMailCacheLogin(ownerKey: string, loginId: string): 
   if (typeof indexedDB === "undefined") return;
   const db = await openMailCacheDb();
   const tx = db.transaction([owners, catalogs], "readwrite");
-  const done = complete(tx);
+  const done = waitForMailCacheCommit(tx);
   const ownerStore = tx.objectStore(owners);
   const catalogStore = tx.objectStore(catalogs);
   const revoke = async () => {

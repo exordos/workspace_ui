@@ -12,14 +12,18 @@ export type ListboxSize = "default" | "compact";
 
 export interface ListboxProps {
   id: string;
-  anchorRef: RefObject<HTMLElement | null>;
+  /** Omit to render the list in place with caller-owned positioning and dismissal. */
+  anchorRef?: RefObject<HTMLElement | null>;
   options: readonly ListboxOption[];
-  value: string;
+  /** Without a committed value, selection follows the active suggestion. */
+  value?: string;
   activeValue: string | null;
   emptyText?: string;
   ariaLabel?: string;
   ariaLabelledBy?: string;
+  className?: string;
+  optionClassName?: string;
   onActiveChange?: (value: string) => void;
   onSelect: (value: string) => void;
-  onClose: () => void;
+  onClose?: () => void;
 }

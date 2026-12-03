@@ -56,6 +56,5 @@ export interface MailComposeProps {
   sendRecovery?: { retry?: () => void };
   onSend?: (draft: MailComposeDraft) => void;
   onSchedule?: (draft: MailComposeDraft, scheduledAt: Date) => void;
-  onSave?: () => void;
   onDiscard?: () => boolean | void | Promise<boolean>;
 }

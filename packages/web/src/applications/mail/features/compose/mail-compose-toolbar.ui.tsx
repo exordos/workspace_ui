@@ -5,7 +5,6 @@ import DriveIcon from "~/shared/assets/icons/composer-add-to-drive.svg?react";
 import DropdownCaretIcon from "~/shared/assets/icons/composer-arrow-drop-down.svg?react";
 import CalendarAddIcon from "~/shared/assets/icons/composer-calendar-add.svg?react";
 import QuoteIcon from "~/shared/assets/icons/composer-chat-dashed.svg?react";
-import ChecklistIcon from "~/shared/assets/icons/composer-checklist.svg?react";
 import CenterAlignIcon from "~/shared/assets/icons/composer-format-align-center.svg?react";
 import BoldIcon from "~/shared/assets/icons/composer-format-bold.svg?react";
 import TextColorIcon from "~/shared/assets/icons/composer-format-color.svg?react";
@@ -15,8 +14,6 @@ import ItalicIcon from "~/shared/assets/icons/composer-format-italic.svg?react";
 import TextStyleIcon from "~/shared/assets/icons/composer-format-size.svg?react";
 import UnderlineIcon from "~/shared/assets/icons/composer-format-underlined.svg?react";
 import CodeIcon from "~/shared/assets/icons/composer-frame-source.svg?react";
-import FormulaIcon from "~/shared/assets/icons/composer-function.svg?react";
-import PollIcon from "~/shared/assets/icons/composer-leaderboard.svg?react";
 import UnorderedListIcon from "~/shared/assets/icons/composer-list-bulleted.svg?react";
 import NumberedListIcon from "~/shared/assets/icons/composer-list-numbered.svg?react";
 import StrikeIcon from "~/shared/assets/icons/composer-strikethrough.svg?react";
@@ -315,19 +312,6 @@ export function MailFormatToolbar({ activeCommands, onCommand }: Readonly<MailFo
           onClick={() => onCommand("formatBlock", "pre")}
         >
           <CodeIcon width={16} height={16} aria-hidden />
-        </ToolbarButton>
-        <ToolbarButton label={t("mail.compose.formulaUnavailable")} disabled>
-          <FormulaIcon width={17} height={17} aria-hidden />
-        </ToolbarButton>
-        <span className="mail-compose-format-separator" aria-hidden />
-        <ToolbarButton label={t("mail.compose.pollUnavailable")} disabled>
-          <PollIcon width={18} height={16} aria-hidden />
-        </ToolbarButton>
-        <ToolbarButton
-          label={t("mail.compose.checklist")}
-          onClick={() => onCommand("insertText", "☐ ")}
-        >
-          <ChecklistIcon aria-hidden />
         </ToolbarButton>
       </div>
     </div>

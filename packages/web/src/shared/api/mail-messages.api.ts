@@ -9,6 +9,7 @@ import {
   parseDto,
   parsePaginationHeaders,
   parseStrictDtoList,
+  type MessengerQueryParams,
 } from "./messenger-transport.internal";
 import { workspaceGetJsonResult, workspaceWriteJsonResult } from "./workspace-client";
 import type {
@@ -40,19 +41,38 @@ export interface WorkspaceMailMessageQuery {
   fromAddress?: string;
 }
 
-export async function listMessages(
+export function listMessages(
   options: WorkspaceClientOptions,
   query: WorkspaceMailMessageQuery,
   page: WorkspacePaginationQuery,
 ): Promise<WorkspaceCollectionPage<WorkspaceMailMessageDto>> {
-  const { data, headers } = await workspaceGetJsonResult("/mail/messages/", options, {
-    ...paginationParams(page),
+  return listMessageCollection(options, page, {
     folder_uuid: query.folderUuid,
     external_account_uuid: query.externalAccountUuid,
     read: query.read === undefined ? undefined : String(query.read),
     starred: query.starred === undefined ? undefined : String(query.starred),
     subject: query.subject,
     from_address: query.fromAddress,
+  });
+}
+
+export function listOutgoingMessages(
+  options: WorkspaceClientOptions,
+  page: WorkspacePaginationQuery,
+): Promise<WorkspaceCollectionPage<WorkspaceMailMessageDto>> {
+  return listMessageCollection(options, page, {
+    q: 'delivery_status = "queued" OR delivery_status = "failed"',
+  });
+}
+
+async function listMessageCollection(
+  options: WorkspaceClientOptions,
+  page: WorkspacePaginationQuery,
+  filters: MessengerQueryParams,
+): Promise<WorkspaceCollectionPage<WorkspaceMailMessageDto>> {
+  const { data, headers } = await workspaceGetJsonResult("/mail/messages/", options, {
+    ...paginationParams(page),
+    ...filters,
   });
   return decodeMailResponse(() => {
     const pagination = parsePaginationHeaders(headers);

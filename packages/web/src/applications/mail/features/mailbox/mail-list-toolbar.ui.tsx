@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "~/i18n/i18n";
+import { Badge } from "~/shared/ui/badge";
 import { Button } from "~/shared/ui/button";
-import { Checkbox } from "~/shared/ui/checkbox";
+import { Checkbox, CheckboxIndicator } from "~/shared/ui/checkbox";
 import { DropdownMenu } from "~/shared/ui/dropdown-menu";
 import { Icon } from "~/shared/ui/icon";
 import { SearchInput } from "~/shared/ui/search-input";
@@ -44,7 +45,8 @@ export function MailListToolbar({
   const { t } = useTranslation();
   const { query, unreadOnly, starredOnly, attachmentsOnly } = filters;
   const [filterOpen, setFilterOpen] = useState(false);
-  const filterActive = starredOnly || attachmentsOnly;
+  const filterCount = Number(starredOnly) + Number(attachmentsOnly);
+  const filterActive = filterCount > 0;
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
       {draftsView ? null : (
@@ -91,6 +93,7 @@ export function MailListToolbar({
                   if (input != null) input.indeterminate = someVisibleSelected;
                 }}
                 checked={allVisibleSelected}
+                shape="square"
                 onChange={toggleVisibleSelection}
                 disabled={visibleCount === 0}
                 className="mail-square-checkbox"
@@ -108,7 +111,7 @@ export function MailListToolbar({
           ariaLabel={t("mail.list.search")}
           placeholder={t("mail.list.search")}
           size="md"
-          className="bg-search-bg! w-full min-w-32 max-w-[364px] shrink"
+          className="keyboard-focus-field-border bg-search-bg! w-full min-w-32 max-w-[364px] shrink"
           inputClassName="text-sm!"
         />
         {draftsView ? null : (
@@ -119,6 +122,7 @@ export function MailListToolbar({
               {
                 type: "checkbox",
                 label: t("mail.list.filterStarred"),
+                icon: <CheckboxIndicator checked={starredOnly} shape="square" />,
                 checked: starredOnly,
                 onCheckedChange: (checked) =>
                   onFiltersChange({ ...filters, starredOnly: checked === true }),
@@ -127,6 +131,7 @@ export function MailListToolbar({
               {
                 type: "checkbox",
                 label: t("mail.list.filterAttachments"),
+                icon: <CheckboxIndicator checked={attachmentsOnly} shape="square" />,
                 checked: attachmentsOnly,
                 onCheckedChange: (checked) =>
                   onFiltersChange({ ...filters, attachmentsOnly: checked === true }),
@@ -141,9 +146,17 @@ export function MailListToolbar({
                 variant="neutral"
                 appearance={filterActive ? "filled" : "ghost"}
                 aria-label={t("mail.list.filters")}
-                className={`px-0! size-10 shrink-0 ${filterActive ? "text-accent!" : "text-icon-base!"}`}
+                aria-description={
+                  filterActive ? t("mail.list.activeFilters", { count: filterCount }) : undefined
+                }
+                className={`px-0! relative size-10 shrink-0 ${filterActive ? "text-accent!" : "text-icon-base!"}`}
               >
                 <Icon name="tune" size={32} />
+                {filterActive ? (
+                  <span aria-hidden="true" className="pointer-events-none absolute end-0 top-0">
+                    <Badge count={filterCount} size="sm" className="bg-accent! text-on-accent!" />
+                  </span>
+                ) : null}
               </Button>
             }
           />

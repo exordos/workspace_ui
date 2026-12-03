@@ -61,7 +61,6 @@ export interface MailCacheOwnerRow extends MailCacheLoginRow {
   revision: number;
   catalogRevision?: number;
   evictionRevision?: number;
-  needsReconciliation: boolean;
   mailEventPosition?: MailEventPosition;
   realtimeBaseline?: { position: MailEventPosition; revision: number };
   catalogNeedsRecheck?: boolean;

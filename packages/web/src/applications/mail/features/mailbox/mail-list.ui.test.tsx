@@ -3,8 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "~/i18n/i18n";
+import { useLoadedMailListSearch } from "./mail-list-search.hook";
 import { MailList } from "./mail-list.ui";
-import type { MailListItem } from "./mail-list.ui";
+import type { MailListItem, MailListProps } from "./mail-list.ui";
 
 const now = new Date(2026, 7, 14, 12);
 const messages: readonly MailListItem[] = [
@@ -36,6 +37,11 @@ const messages: readonly MailListItem[] = [
   },
 ];
 
+function TestList({ messages, ...props }: Readonly<Omit<MailListProps, "search">>) {
+  const list = useLoadedMailListSearch(messages);
+  return <MailList {...props} {...list} />;
+}
+
 // The list notifies a controlled host of selections and actions.
 function ControlledList({
   onOpenMessage,
@@ -43,7 +49,7 @@ function ControlledList({
 }: Pick<React.ComponentProps<typeof MailList>, "onOpenMessage" | "onAction">) {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
   return (
-    <MailList
+    <TestList
       title="Inbox"
       messages={messages}
       now={now}
@@ -76,6 +82,76 @@ describe("MailList", () => {
     expect(open).toHaveBeenCalledExactlyOnceWith("today");
   });
 
+  it("counts active filters and allows toggling each filter independently from the menu", async () => {
+    const user = userEvent.setup();
+    const filterMessages = [
+      ...messages.map((message) => ({ ...message, starred: message.id === "today" })),
+      {
+        id: "both",
+        senderName: "Avery Green",
+        subject: "Starred report with attachment",
+        preview: "Report attached",
+        sentAt: now,
+        unread: false,
+        starred: true,
+        hasAttachments: true,
+      },
+    ];
+    render(
+      <TestList
+        title="Inbox"
+        messages={filterMessages}
+        now={now}
+        selectedIds={new Set<string>()}
+        onSelectionChange={vi.fn()}
+        onOpenMessage={vi.fn()}
+      />,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Filters" });
+    expect(trigger).not.toHaveTextContent(/\d/);
+    trigger.focus();
+    await user.keyboard("{Enter}");
+
+    const starred = () => screen.getByRole("menuitemcheckbox", { name: "Starred" });
+    const attachments = () => screen.getByRole("menuitemcheckbox", { name: "Has attachments" });
+    expect(starred()).not.toBeChecked();
+    expect(attachments()).not.toBeChecked();
+
+    await user.keyboard("{Enter}");
+    expect(starred()).toBeChecked();
+    expect(trigger).toHaveTextContent("1");
+    expect(screen.getByText("Design notes")).toBeVisible();
+    expect(screen.queryByText("Release checklist")).not.toBeInTheDocument();
+
+    await user.click(attachments());
+    expect(attachments()).toBeChecked();
+    expect(trigger).toHaveTextContent("2");
+    expect(screen.getByText("Starred report with attachment")).toBeVisible();
+    expect(screen.queryByText("Design notes")).not.toBeInTheDocument();
+    expect(screen.queryByText("Release checklist")).not.toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAccessibleDescription("Active filters (2)");
+    await user.keyboard("{Enter}");
+    expect(starred()).toBeChecked();
+    expect(attachments()).toBeChecked();
+
+    await user.click(starred());
+    expect(starred()).not.toBeChecked();
+    expect(attachments()).toBeChecked();
+    expect(trigger).toHaveTextContent("1");
+    expect(screen.getByText("Release checklist")).toBeVisible();
+    expect(screen.queryByText("Design notes")).not.toBeInTheDocument();
+
+    await user.click(attachments());
+    expect(attachments()).not.toBeChecked();
+    expect(trigger).not.toHaveTextContent(/\d/);
+    expect(screen.getByText("Design notes")).toBeVisible();
+  });
+
   it("loads another page manually when the current filter or page has no rows", async () => {
     const user = userEvent.setup();
     const onLoadMore = vi.fn();
@@ -89,7 +165,7 @@ describe("MailList", () => {
       },
     );
     const list = (rows: readonly MailListItem[]) => (
-      <MailList
+      <TestList
         title="Inbox"
         messages={rows}
         now={now}
@@ -154,7 +230,7 @@ describe("MailList", () => {
     const onAction = vi.fn();
     const onMove = vi.fn();
     render(
-      <MailList
+      <TestList
         title="Trash"
         messages={messages}
         now={now}

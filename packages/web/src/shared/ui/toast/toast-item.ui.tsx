@@ -1,4 +1,5 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useId } from "react";
+import { useTranslation } from "~/i18n/i18n";
 import { Icon } from "~/shared/ui/icon";
 import type { ToastItemProps } from "./toast-item.types";
 
@@ -9,6 +10,9 @@ const variantClasses: Record<ToastItemProps["toast"]["variant"], string> = {
 };
 
 export const ToastItem = React.memo(function ToastItem({ toast, onDismiss }: ToastItemProps) {
+  const { t } = useTranslation();
+  const messageId = useId();
+  const { action } = toast;
   const handleDismiss = useCallback(() => {
     onDismiss(toast.id);
   }, [onDismiss, toast.id]);
@@ -26,12 +30,32 @@ export const ToastItem = React.memo(function ToastItem({ toast, onDismiss }: Toa
           <Icon name="check" size={14} />
         </span>
       ) : null}
-      <p className="min-w-0 flex-1 leading-snug">{toast.message}</p>
+      {action == null ? (
+        <p className="min-w-0 flex-1 leading-snug">{toast.message}</p>
+      ) : (
+        <button
+          type="button"
+          aria-label={action.label}
+          aria-describedby={messageId}
+          onClick={() => {
+            handleDismiss();
+            action.onSelect();
+          }}
+          className="min-w-0 flex-1 rounded text-start leading-snug focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <span id={messageId} className="block">
+            {toast.message}
+          </span>
+          <span className="mt-1 block font-medium underline underline-offset-2">
+            {action.label}
+          </span>
+        </button>
+      )}
       <button
         type="button"
         onClick={handleDismiss}
         className="hover:bg-bg/40 shrink-0 rounded p-0.5 opacity-80 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        aria-label="Dismiss"
+        aria-label={t("common.close")}
       >
         <Icon name="close" size={16} />
       </button>

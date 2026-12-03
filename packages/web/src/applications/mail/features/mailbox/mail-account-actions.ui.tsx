@@ -117,7 +117,7 @@ export function MailAccountActions({
             </>
           }
         >
-          <form id={formId} onSubmit={submit}>
+          <form className="keyboard-focus-fields" id={formId} onSubmit={submit}>
             {deleting ? (
               <FormField label={t("mail.account.confirmAddress")} htmlFor={`${formId}-address`}>
                 <input

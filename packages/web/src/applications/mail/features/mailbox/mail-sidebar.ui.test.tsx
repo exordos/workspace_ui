@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "~/i18n/i18n";
@@ -23,6 +23,94 @@ const accounts: MailSidebarAccount[] = [
 
 describe("MailSidebar", () => {
   beforeEach(() => setLocale("en"));
+
+  it("opens a mailbox outbox and describes its warning count", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const onSelectFolder = vi.fn();
+    const { rerender } = render(
+      <MailSidebar
+        accounts={accounts.map((account) =>
+          account.id === "first"
+            ? { ...account, outbox: { selected: false, attentionCount: 2, onSelect } }
+            : account,
+        )}
+        onSelectFolder={onSelectFolder}
+      />,
+    );
+
+    const outbox = screen.getByRole("button", { name: "Outbox" });
+    expect(outbox).toHaveAccessibleDescription("2 messages need attention");
+    expect(outbox).not.toHaveAttribute("aria-current");
+    outbox.focus();
+    await user.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(onSelectFolder).not.toHaveBeenCalled();
+
+    rerender(
+      <MailSidebar
+        accounts={accounts.map((account) =>
+          account.id === "first"
+            ? { ...account, outbox: { selected: true, attentionCount: 0, onSelect } }
+            : account,
+        )}
+        onSelectFolder={onSelectFolder}
+      />,
+    );
+
+    expect(outbox).toHaveAttribute("aria-current", "page");
+    expect(outbox).not.toHaveAccessibleDescription();
+  });
+
+  it("shows each mailbox outbox separately and places it after drafts", async () => {
+    const user = userEvent.setup();
+    const openPrimaryOutbox = vi.fn();
+    const openSecondaryOutbox = vi.fn();
+    render(
+      <MailSidebar
+        accounts={[
+          {
+            id: "primary",
+            address: "design@example.test",
+            outbox: { selected: false, attentionCount: 1, onSelect: openPrimaryOutbox },
+            folders: [
+              { id: "sent", kind: "sent" },
+              { id: "imap-drafts", kind: "drafts" },
+              { id: "workspace-drafts", kind: "drafts", name: "Workspace drafts" },
+              { id: "archive", kind: "archive" },
+            ],
+          },
+          {
+            id: "second",
+            address: "updates@example.test",
+            folders: [{ id: "drafts", kind: "drafts" }],
+            outbox: { selected: false, attentionCount: 2, onSelect: openSecondaryOutbox },
+          },
+        ]}
+        onSelectFolder={vi.fn()}
+      />,
+    );
+
+    const primaryFolders = within(screen.getByRole("list", { name: "design@example.test" }));
+    const outboxRow = primaryFolders.getByRole("button", { name: "Outbox" }).closest("li");
+    expect(outboxRow?.previousElementSibling).toHaveTextContent("Workspace drafts");
+    expect(outboxRow?.nextElementSibling).toHaveTextContent("Archive");
+
+    await user.click(screen.getByRole("button", { name: "design@example.test" }));
+    expect(screen.queryByRole("button", { name: "Workspace drafts" })).toBeNull();
+    const collapsedFolders = within(screen.getByRole("list", { name: "design@example.test" }));
+    expect(collapsedFolders.getByRole("button", { name: "Outbox" })).toHaveAccessibleDescription(
+      "1 message needs attention",
+    );
+    await user.click(screen.getByRole("button", { name: "updates@example.test" }));
+    const secondaryFolders = within(screen.getByRole("list", { name: "updates@example.test" }));
+    const secondaryOutbox = secondaryFolders.getByRole("button", { name: "Outbox" });
+    expect(secondaryOutbox).toHaveAccessibleDescription("2 messages need attention");
+    expect(secondaryOutbox.closest("li")?.previousElementSibling).toHaveTextContent("Drafts");
+    await user.click(secondaryOutbox);
+    expect(openSecondaryOutbox).toHaveBeenCalledOnce();
+    expect(openPrimaryOutbox).not.toHaveBeenCalled();
+  });
 
   it("distinguishes loading, failed refresh and an empty catalog", async () => {
     const user = userEvent.setup();
@@ -158,29 +246,21 @@ describe("MailSidebar", () => {
     }
   });
 
-  it("creates a folder and requests confirmation before emptying Trash", async () => {
+  it("creates a folder with the trimmed name", async () => {
     const user = userEvent.setup();
     const create = vi.fn();
-    const clear = vi.fn();
     render(
       <MailSidebar
         accounts={accounts}
         onSelectFolder={vi.fn()}
         onCompose={vi.fn()}
         onCreateFolder={create}
-        onClearFolder={clear}
       />,
     );
     await user.click(screen.getByRole("button", { name: "New folder" }));
     await user.type(screen.getByRole("textbox", { name: "Folder name" }), "  Research ");
     await user.keyboard("{Enter}");
     expect(create).toHaveBeenCalledExactlyOnceWith("first", "Research");
-
-    await user.click(screen.getByRole("button", { name: "Empty Trash" }));
-    expect(clear).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog", { name: "Empty Trash" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Empty" }));
-    expect(clear).toHaveBeenCalledExactlyOnceWith("first", "trash");
   });
 
   it("renames custom folders and shows the delete rejection without clearing the folder", async () => {
@@ -209,7 +289,7 @@ describe("MailSidebar", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Empty Trash" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Empty Trash" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Actions for Research" }));
     await user.click(screen.getByRole("menuitem", { name: "Rename" }));
     const input = screen.getByRole("textbox", { name: "Folder name" });

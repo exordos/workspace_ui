@@ -101,6 +101,83 @@ function serverDraft(uuid: string, subject: string, sender = senderId): Workspac
   };
 }
 
+it("reopens the response for the same source and action without replacing its edits", async () => {
+  const drafts = createMailDrafts("owner", "first-login", () => true);
+  const source = { ...serverDraft(crypto.randomUUID(), "Original"), draft: false };
+  const open = (
+    drafts: ReturnType<typeof createMailDrafts>,
+    mode: "reply" | "replyAll" | "forward",
+  ) => drafts.openResponse(source, "me@example.test", mode, "Selected quote", String)!;
+  const reply = open(drafts, "reply");
+  const replyAll = open(drafts, "replyAll");
+  const forward = open(drafts, "forward");
+  const edited = drafts.edit(reply.uuid, { subject: "Edited reply", bodyHtml: "<p>Body</p>" });
+  const movedForward = drafts.edit(forward.uuid, { senderId: secondSender });
+  const differentMailbox = drafts.openResponse(
+    { ...source, external_account_uuid: secondSender },
+    "me@example.test",
+    "reply",
+    "",
+    String,
+  );
+  expect(new Set([reply.uuid, replyAll.uuid, forward.uuid, differentMailbox?.uuid]).size).toBe(4);
+  expect(forward.fields.replyToUuid).toBeUndefined();
+
+  const reopened = createMailDrafts("owner", "first-login", () => true);
+  expect(open(reopened, "reply")).toEqual(edited);
+  expect(open(reopened, "replyAll")).toEqual(replyAll);
+  expect(open(reopened, "forward")).toEqual(movedForward);
+  await expect(reopened.discard(reply.uuid)).resolves.toBe(true);
+  expect(open(reopened, "reply").uuid).not.toBe(reply.uuid);
+  expect(open(reopened, "forward")).toEqual(movedForward);
+  const replacement = reopened.openResponse(
+    source,
+    "me@example.test",
+    "forward",
+    "",
+    String,
+    (id) => id === senderId,
+  );
+  expect(replacement?.fields.senderId).toBe(senderId);
+  expect(replacement?.uuid).not.toBe(forward.uuid);
+  expect(reopened.snapshot(forward.uuid)).toEqual(movedForward);
+});
+
+it("lists recoverable local drafts for their own mailbox and login", () => {
+  let isCurrent = true;
+  const drafts = createMailDrafts("owner", "first-login", () => isCurrent);
+  const first = drafts.create(senderId)!;
+  const second = drafts.create(senderId)!;
+  const blank = drafts.create(senderId)!;
+  const pristine = drafts.create(senderId)!;
+  drafts.edit(first.uuid, { subject: "First" });
+  drafts.edit(second.uuid, { bodyHtml: "<p>Second</p>" });
+  drafts.edit(blank.uuid, { bodyHtml: "<div><br></div>" });
+  drafts.close(first.uuid);
+  drafts.close(pristine.uuid);
+
+  const reopened = createMailDrafts("owner", "first-login", () => isCurrent);
+  expect(reopened.snapshot(pristine.uuid)).toBeUndefined();
+  const list = reopened.getLocalDrafts(senderId);
+  expect(list.map(({ uuid }) => uuid)).toEqual(expect.arrayContaining([first.uuid, second.uuid]));
+  expect(list).toHaveLength(2);
+  expect(reopened.getLocalDrafts(senderId)).toBe(list);
+  expect(reopened.getLocalDrafts(secondSender)).toEqual([]);
+  expect(reopened.openLocal(secondSender, first.uuid)).toBeUndefined();
+  expect(reopened.openLocal(senderId, first.uuid)?.fields.subject).toBe("First");
+  reopened.edit(second.uuid, { senderId: secondSender });
+  expect(reopened.getLocalDrafts(senderId).map(({ uuid }) => uuid)).toEqual([first.uuid]);
+  expect(reopened.getLocalDrafts(secondSender).map(({ uuid }) => uuid)).toEqual([second.uuid]);
+  expect(createMailDrafts("owner", "next-login", () => true).getLocalDrafts(senderId)).toEqual([]);
+  expect(
+    createMailDrafts("other-owner", "first-login", () => true).getLocalDrafts(senderId),
+  ).toEqual([]);
+
+  isCurrent = false;
+  expect(reopened.getLocalDrafts(senderId)).toEqual([]);
+  expect(reopened.openLocal(senderId, first.uuid)).toBeUndefined();
+});
+
 function requestBody(init?: RequestInit): Record<string, unknown> {
   if (typeof init?.body !== "string") throw new Error("Missing JSON body");
   return JSON.parse(init.body) as Record<string, unknown>;
@@ -134,7 +211,7 @@ it("saves the original message link for a new reply in its own mailbox and resto
     cc_addresses: ["AUTHOR@example.test", "cc@example.test"],
     bcc_addresses: ["hidden@example.test"],
   };
-  const reply = drafts.createResponse(
+  const reply = drafts.openResponse(
     source,
     "me@example.test",
     "replyAll",
@@ -166,6 +243,10 @@ it("saves the original message link for a new reply in its own mailbox and resto
   await expect(drafts.save(reply.uuid, reply.revision)).resolves.toMatchObject({
     serverUuid: reply.uuid,
   });
+  expect(drafts.getLocalDrafts(secondSender)).toEqual([]);
+  expect(drafts.getLocalDrafts(secondSender, true)).toEqual([
+    expect.objectContaining({ uuid: reply.uuid }),
+  ]);
   expect(requestBody(fetchImpl.mock.calls[0]?.[1])).toMatchObject({
     folder_uuid: secondFolder,
     reply_to_uuid: source.uuid,
@@ -186,6 +267,35 @@ it("saves the original message link for a new reply in its own mailbox and resto
   });
 });
 
+it("clears a confirmed response after its saved draft is deleted", async () => {
+  const fetchImpl = vi.fn<typeof fetch>();
+  const drafts = installDraftServer(fetchImpl)();
+  const source = { ...serverDraft(crypto.randomUUID(), "Original"), draft: false };
+  const open = () => drafts.openResponse(source, "me@example.test", "reply", "", String)!;
+  const reply = open();
+  const saved = {
+    ...serverDraft(reply.uuid, reply.fields.subject),
+    reply_to_uuid: source.uuid,
+    to_addresses: [source.from_address],
+  };
+  fetchImpl.mockResolvedValueOnce(Response.json(saved));
+  await expect(drafts.save(reply.uuid, reply.revision)).resolves.toMatchObject({
+    serverUuid: reply.uuid,
+  });
+
+  const staleList = Promise.withResolvers<Response>();
+  fetchImpl.mockReturnValueOnce(staleList.promise).mockResolvedValueOnce(Response.json([]));
+  const pendingList = drafts.loadList(senderId);
+  drafts.observeServerDraftDeletion(reply.uuid);
+  staleList.resolve(Response.json([saved]));
+  await pendingList;
+  await vi.waitFor(() => expect(drafts.getList(senderId)?.page?.items).toEqual([]));
+
+  expect(drafts.snapshot(reply.uuid)).toBeUndefined();
+  expect(drafts.getLocalDrafts(senderId, true)).toEqual([]);
+  expect(open().uuid).not.toBe(reply.uuid);
+});
+
 it("reuses a visible forwarded file and requires a decision for an inaccessible one", async () => {
   const fetchImpl = vi.fn<typeof fetch>();
   const drafts = installDraftServer(fetchImpl)();
@@ -193,12 +303,16 @@ it("reuses a visible forwarded file and requires a decision for an inaccessible 
   const source = {
     ...serverDraft(crypto.randomUUID(), "Original"),
     draft: false,
-    attachment_urns: [`urn:file:${fileUuid}`, `urn:file:${inaccessible}`],
+    attachment_urns: [
+      `urn:file:${fileUuid}?name=original.txt&size=10`,
+      `urn:file:${inaccessible}`,
+      `urn:image:${crypto.randomUUID()}`,
+    ],
   };
   fetchImpl
     .mockResolvedValueOnce(fileUploadResponse("attached.txt"))
     .mockResolvedValueOnce(new Response(null, { status: 403 }));
-  const forwarded = drafts.createResponse(
+  const forwarded = drafts.openResponse(
     source,
     source.from_address,
     "forward",
@@ -222,7 +336,7 @@ it("reuses a visible forwarded file and requires a decision for an inaccessible 
         name: "attached.txt",
         size: 10,
         type: "text/plain",
-        urn: source.attachment_urns[0],
+        urn: `urn:file:${fileUuid}`,
       },
       { id: inaccessible, name: "Attachment 2" },
     ]),

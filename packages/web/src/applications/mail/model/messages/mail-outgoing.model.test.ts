@@ -138,6 +138,12 @@ function serverDraft(
   };
 }
 
+function outboxPage(items: WorkspaceMailMessageDto[], marker?: string): Response {
+  const headers = new Headers({ "X-Pagination-Limit": "100" });
+  if (marker != null) headers.set("X-Pagination-Marker", marker);
+  return Response.json(items, { headers });
+}
+
 it.each(["HTTP", "event"])(
   "accepts queued once with %s first and retains newer edits",
   async (firstSource) => {
@@ -212,6 +218,7 @@ it.each(["HTTP", "event"])(
     expect(createMailOutgoing(options).getAttempts().get(draft.uuid)).toEqual({
       ...attempt,
       status: "checking",
+      subject: first.subject,
     });
 
     // The earlier save event must not block the rest of the journal while send is pending.
@@ -312,7 +319,7 @@ it("reconciles an accepted send after reopening without dispatching a second POS
   const reopenedDrafts = reopenDrafts();
   const reopened = createMailOutgoing({ ...options, drafts: reopenedDrafts });
   fetchImpl.mockResolvedValueOnce(Response.json(queued));
-  await reopened.reconcile();
+  await reopened.reconcileAttempts();
   expect(reopened.getAttempts().get(draft.uuid)?.status).toBe("queued");
   expect(messages.getMessage(draft.uuid)?.message).toEqual(queued);
   expect(reopenedDrafts.snapshot(draft.uuid)).toBeUndefined();
@@ -358,7 +365,7 @@ it("keeps SMTP acceptance after reopening and a queued replay from a second tab"
   expect(outgoing.getAttempts().get(draft.uuid)).toMatchObject(expected);
   expect(secondTab.getAttempts().get(draft.uuid)).toMatchObject(expected);
   const reopened = createMailOutgoing(options);
-  await reopened.reconcile();
+  await reopened.reconcileAttempts();
   expect(reopened.getAttempts().get(draft.uuid)).toMatchObject(expected);
   expect(fetchImpl.mock.calls.map(([, options]) => options?.method)).toEqual(["POST", "POST"]);
 });
@@ -408,7 +415,7 @@ it.each(["matching", "different", "conflict"])(
           Response.json(url.endsWith(`/mail/messages/${draft.uuid}`) ? sent : []),
         );
       });
-      await otherOutgoing.reconcile();
+      await otherOutgoing.reconcileAttempts();
     } else {
       expect(otherOutgoing.observeMessage(queued, () => true)).toBe(true);
     }
@@ -461,7 +468,7 @@ it.each([false, true])(
       status: "checking",
     });
     expect(fetchImpl).toHaveBeenCalledTimes(3);
-    await outgoing.reconcile();
+    await outgoing.reconcileAttempts();
     expect(outgoing.getPendingAttempt(draft.uuid)?.status).toBe("retryable");
     const newer = drafts.edit(draft.uuid, { subject: "A local edit" })!;
     await expect(drafts.save(draft.uuid, newer.revision)).resolves.toBeUndefined();
@@ -482,3 +489,103 @@ it.each([false, true])(
     expect(drafts.latest()?.fields.subject).toBe(newer.fields.subject);
   },
 );
+
+it("keeps passive outbox refreshes separate from recovery and allows an explicit refresh", async () => {
+  const fetchImpl = vi.fn<typeof fetch>(async () => outboxPage([]));
+  const { outgoing } = await install(fetchImpl);
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  try {
+    await outgoing.reconcileAttempts();
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    await outgoing.refreshOutboxIfStale();
+    await outgoing.refreshOutboxIfStale();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    await outgoing.refreshOutbox();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    clock.mockReturnValue(now + 61_000);
+    await outgoing.refreshOutboxIfStale();
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("loads the server outbox across pages and validates a failed message before copying it", async () => {
+  const fetchImpl = vi.fn<typeof fetch>();
+  const { outgoing } = await install(fetchImpl);
+  const queued = {
+    ...serverDraft(crypto.randomUUID(), "Queued elsewhere"),
+    draft: false,
+    delivery_status: "queued",
+  } as const;
+  const failed = {
+    ...serverDraft(crypto.randomUUID(), "Failed elsewhere"),
+    draft: false,
+    delivery_status: "failed",
+    updated_at: "2026-12-01T10:00:00.000001Z",
+  } as const;
+  fetchImpl
+    .mockResolvedValueOnce(outboxPage([queued], "page-2"))
+    .mockResolvedValueOnce(outboxPage([failed, queued]))
+    .mockResolvedValueOnce(Response.json(failed));
+
+  const refreshing = outgoing.refreshOutbox();
+  expect(outgoing.getOutboxLoadState()).toBe("loading");
+  expect(outgoing.refreshOutbox()).toBe(refreshing);
+  await refreshing;
+  expect(outgoing.getOutboxLoadState()).toBe("ready");
+  expect(outgoing.getAttempts().size).toBe(0);
+  expect(outgoing.getOutbox().map((item) => [item.serverUuid, item.status])).toEqual([
+    [failed.uuid, "failed"],
+    [queued.uuid, "queued"],
+  ]);
+  expect(outgoing.getOutbox()).toBe(outgoing.getOutbox());
+  const requests = fetchImpl.mock.calls.map(
+    ([url]) => new URL(url instanceof Request ? url.url : url, "https://example.test"),
+  );
+  expect(requests[0]?.searchParams.get("q")).toBe(
+    'delivery_status = "queued" OR delivery_status = "failed"',
+  );
+  expect(requests[1]?.searchParams.get("page_marker")).toBe("page-2");
+
+  await expect(outgoing.copyFailedMessage(queued.uuid)).resolves.toBeUndefined();
+  const draft = await outgoing.copyFailedMessage(failed.uuid);
+  expect(draft?.uuid).not.toBe(failed.uuid);
+  expect(draft?.fields.subject).toBe(failed.subject);
+  expect(fetchImpl.mock.calls.at(-1)?.[0]).toContain(`/mail/messages/${failed.uuid}`);
+});
+
+it("keeps realtime mail updates over an in-flight collection and retains the list on refresh errors", async () => {
+  const fetchImpl = vi.fn<typeof fetch>();
+  const { outgoing } = await install(fetchImpl);
+  const queued = {
+    ...serverDraft(crypto.randomUUID(), "Queued elsewhere"),
+    draft: false,
+    delivery_status: "queued",
+  } as const;
+  const deleted = { ...queued, uuid: crypto.randomUUID() };
+  const failed = { ...queued, delivery_status: "failed" } as const;
+  const loading = Promise.withResolvers<Response>();
+  fetchImpl.mockReturnValueOnce(loading.promise);
+  const refresh = outgoing.refreshOutbox();
+  outgoing.observeMessage(failed, () => true);
+  outgoing.observeMessageDeletion(deleted.uuid, () => true);
+  loading.resolve(outboxPage([queued, deleted]));
+  await refresh;
+  expect(outgoing.getOutbox()).toMatchObject([{ serverUuid: failed.uuid, status: "failed" }]);
+
+  const snapshot = outgoing.getOutbox();
+  outgoing.observeMessage(queued, () => true);
+  expect(outgoing.getOutbox()).toBe(snapshot);
+  fetchImpl.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+  await outgoing.refreshOutbox();
+  expect(outgoing.getOutboxLoadState()).toBe("error");
+  expect(outgoing.getOutbox()).toBe(snapshot);
+
+  outgoing.observeMessageDeletion(failed.uuid, () => true);
+  expect(outgoing.getOutbox()).toEqual([]);
+});

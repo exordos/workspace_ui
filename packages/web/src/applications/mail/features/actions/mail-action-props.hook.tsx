@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "~/i18n/i18n";
 import type { WorkspaceMailMessageFlag } from "~/shared/api/mail-messages.api";
 import { toast } from "~/shared/lib/toast/toast";
@@ -27,6 +27,7 @@ export function useMailActionProps(
   actions: ReturnType<typeof createMailMessageActions>,
   selectedIds: ReadonlySet<string>,
   record: MailMessageRecord | null,
+  activeMessageUuid: string | null,
   runtimeGeneration: number,
 ) {
   const { t } = useTranslation();
@@ -34,6 +35,23 @@ export function useMailActionProps(
   const pendingActionIds = useSyncExternalStore(actions.subscribe, actions.getPending);
   const batch = batchStatus?.runtimeGeneration === runtimeGeneration ? batchStatus : undefined;
   const batchPending = batch != null && batch.result == null;
+  const readerId = record?.message.uuid;
+  const readableMessageUuid = record?.message.draft === false ? record.message.uuid : null;
+  const unread = record?.message.read === false;
+  const handledReaderMessage = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (handledReaderMessage.current !== activeMessageUuid) handledReaderMessage.current = null;
+    if (
+      activeMessageUuid == null ||
+      activeMessageUuid !== readableMessageUuid ||
+      handledReaderMessage.current != null
+    )
+      return;
+    // A later manual unread action must survive until the reader is opened again.
+    handledReaderMessage.current = activeMessageUuid;
+    if (unread) void actions.setFlag(activeMessageUuid, "read", true);
+  }, [actions, activeMessageUuid, readableMessageUuid, unread]);
 
   function nextValue(ids: readonly string[], flag: WorkspaceMailMessageFlag) {
     return ids.some((id) => messages.getMessage(id)?.message[flag] === false);
@@ -135,7 +153,6 @@ export function useMailActionProps(
 
   const listIds = [...selectedIds];
   const list = getFolderControls(listIds);
-  const readerId = record?.message.uuid;
   const reader = getFolderControls(readerId == null ? [] : [readerId]);
   const result = batch?.result;
   const failed = result == null ? [] : [...result.outcomes].filter(([, success]) => !success);

@@ -10,11 +10,13 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "~/i18n/i18n";
+import { toast } from "~/shared/lib/toast/toast";
 import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
 import { Button } from "~/shared/ui/button";
 import { Icon } from "~/shared/ui/icon";
 import { useMailActionProps } from "../features/actions/mail-action-props.hook";
-import { MailOutgoingStatus, useMailComposeProps } from "../features/compose";
+import { MailOutbox, useMailComposeProps } from "../features/compose";
+import { useMailOutgoingNotifications } from "../features/compose/mail-outgoing-notifications.hook";
 import { MailConnectDialog } from "../features/mailbox/mail-connect-dialog.ui";
 import {
   useMailDraftListProps,
@@ -23,12 +25,14 @@ import {
 } from "../features/mailbox/mailbox-props.hook";
 import { useMailReaderProps } from "../features/reading/mail-reader-props.hook";
 import { getMailDestinationKey } from "../model/mailboxes/mailboxes.model";
+import { needsMailOutboxAttention } from "../model/messages/mail-outgoing.model";
 import { MailWorkspace } from "./mail-workspace.ui";
 import type { MailDestination } from "../model/mailboxes/mailboxes.model";
 import type {
   MailMessageDetailSnapshot,
   MailMessageRecord,
 } from "../model/messages/mail-messages.model";
+import type { MailOutboxItem } from "../model/messages/mail-outgoing.model";
 import type { getMailRuntime } from "../runtime/mail-runtime.lib";
 import type { ReactNode } from "react";
 
@@ -62,7 +66,7 @@ function readDestination(params: URLSearchParams): MailDestination | null {
 
 function mailSearch(
   search: string,
-  destination: MailDestination | null,
+  destination: MailDestination | { externalAccountUuid: string; outbox: true } | null,
   messageUuid?: string,
 ): string {
   const params = new URLSearchParams(search);
@@ -72,7 +76,8 @@ function mailSearch(
   params.delete("message");
   if (destination != null) {
     params.set("account", destination.externalAccountUuid);
-    if (destination.folderUuid != null) params.set("folder", destination.folderUuid);
+    if ("outbox" in destination) params.set("view", "outbox");
+    else if (destination.folderUuid != null) params.set("folder", destination.folderUuid);
     else params.set("view", destination.workspaceDrafts ? "workspace-drafts" : "starred");
   }
   if (messageUuid != null) params.set("message", messageUuid);
@@ -181,21 +186,58 @@ export function MailSessionPage({
   const navigate = useNavigate();
   const { mailboxes, messages, getRuntimeContext, ownerKey, setActiveCacheScope, storageLimited } =
     runtime;
+  const { outgoing } = messages;
   const isStorageLimited = useSyncExternalStore(storageLimited.subscribe, storageLimited.getState);
   const storageKey = `workspace-last-mail-destination:${ownerKey}`;
   const [selection, setSelection] = useState<{ key: string; ids: ReadonlySet<string> }>();
   const [connectOpen, setConnectOpen] = useState(false);
   const connectTrigger = useRef<HTMLButtonElement>(null);
   const params = useMemo(() => new URLSearchParams(search), [search]);
-  const explicit = readDestination(params);
+  const isOutbox = params.get("view") === "outbox";
+  const requestedOutboxAccount = isOutbox ? readUuid(params.get("account")) : null;
+  const explicit = isOutbox ? null : readDestination(params);
   const hasDestination = params.has("account") || params.has("folder") || params.has("view");
-  const hasMessage = params.has("message");
-  const messageUuid = readUuid(params.get("message"));
+  const hasMessage = !isOutbox && params.has("message");
+  const messageUuid = hasMessage ? readUuid(params.get("message")) : null;
   const {
     tree,
     isLoading: catalogLoading,
     error: catalogError,
   } = useSyncExternalStore(mailboxes.subscribe, mailboxes.getSnapshot);
+  const outboxItems = useSyncExternalStore(outgoing.subscribe, outgoing.getOutbox);
+  const outboxLoadState = useSyncExternalStore(outgoing.subscribe, outgoing.getOutboxLoadState);
+  const outboxes = useMemo(() => {
+    const byMailbox = new Map<string, MailOutboxItem[]>();
+    for (const item of outboxItems) {
+      if (!tree?.mailboxes.has(item.mailboxUuid)) continue;
+      const attempts = byMailbox.get(item.mailboxUuid);
+      if (attempts == null) byMailbox.set(item.mailboxUuid, [item]);
+      else attempts.push(item);
+    }
+    return byMailbox;
+  }, [outboxItems, tree?.mailboxes]);
+  const outboxMailbox = isOutbox
+    ? params.has("account")
+      ? tree?.mailboxes.get(requestedOutboxAccount ?? "")
+      : tree?.mailboxes.values().next().value
+    : undefined;
+  const outboxAccountId = outboxMailbox?.uuid;
+  const openOutbox = useCallback(
+    (mailboxUuid: string) => {
+      const targetSearch = mailSearch(search, { externalAccountUuid: mailboxUuid, outbox: true });
+      if (targetSearch !== search) {
+        void navigate({ pathname, search: targetSearch, hash });
+      }
+    },
+    [hash, navigate, pathname, search],
+  );
+  useMailOutgoingNotifications({
+    outgoing,
+    mailboxes: tree?.mailboxes,
+    onOpenOutbox: openOutbox,
+    isCurrent: () => getRuntimeContext()?.runtimeGeneration === runtimeGeneration,
+    runtimeGeneration,
+  });
   const detail = useMailDetail(messages, messageUuid, runtimeGeneration);
   function resolvePreferredDestination() {
     const preferred = mailboxes.resolveDestination(null, readLastDestination(storageKey));
@@ -217,30 +259,35 @@ export function MailSessionPage({
     [cacheWindowKey, messageUuid, setActiveCacheScope],
   );
 
-  const refreshOpenMail = useEffectEvent(() => {
+  const refreshOpenMail = useEffectEvent((reconnected: boolean) => {
     if (document.visibilityState !== "visible" || !navigator.onLine || getRuntimeContext() == null)
       return;
     void mailboxes.refresh();
     if (draftSender != null) void runtime.drafts.loadList(draftSender);
     if (messageDestination != null) void messages.refreshFolder(messageDestination);
     if (messageUuid != null) void messages.refreshMessage(messageUuid);
-    void messages.outgoing.reconcile();
+    void outgoing.reconcileAttempts();
+    void (reconnected ? outgoing.refreshOutbox() : outgoing.refreshOutboxIfStale());
   });
   useEffect(() => {
     const controller = new AbortController();
-    const resume = () => refreshOpenMail();
+    const resume = () => refreshOpenMail(false);
     const options = { signal: controller.signal };
     window.addEventListener("focus", resume, options);
-    window.addEventListener("online", resume, options);
+    window.addEventListener("online", () => refreshOpenMail(true), options);
     document.addEventListener("visibilitychange", resume, options);
     return () => controller.abort();
   }, []);
   useEffect(() => {
-    void messages.outgoing.reconcile();
-  }, [messages, runtimeGeneration]);
+    void outgoing.reconcileAttempts();
+    void outgoing.refreshOutboxIfStale();
+  }, [outgoing, runtimeGeneration]);
 
-  const canonicalSearch =
-    destination != null && (!hasMessage || record != null)
+  const canonicalSearch = isOutbox
+    ? outboxAccountId == null
+      ? null
+      : mailSearch(search, { externalAccountUuid: outboxAccountId, outbox: true })
+    : destination != null && (!hasMessage || record != null)
       ? mailSearch(search, destination, messageUuid ?? undefined)
       : null;
   const preferredFolder = destination == null ? null : mailSearch("", destination);
@@ -284,19 +331,26 @@ export function MailSessionPage({
     goToFolders(destination ?? resolvePreferredDestination());
   }
 
-  const { compose, onCompose, openSavedDraft, openFailedDraft, openResponse } = useMailComposeProps(
-    runtime.drafts,
-    messages,
-    tree?.mailboxes,
-    destination?.externalAccountUuid,
-  );
+  const { compose, onCompose, openSavedDraft, openLocalDraft, openFailedDraft, openResponse } =
+    useMailComposeProps(
+      runtime.drafts,
+      messages,
+      tree?.mailboxes,
+      outboxAccountId ?? destination?.externalAccountUuid,
+    );
   const sidebar = useMailSidebarProps(mailboxes, destination, {
     runtimeGeneration,
     onSelectDestination: selectDestination,
     onVisibleDestinationsChange: messages.warmVisible,
     onCompose,
     onAccountRemoved: (uuid) => {
-      if (uuid === (explicit?.externalAccountUuid ?? destination?.externalAccountUuid)) {
+      if (
+        uuid ===
+        (requestedOutboxAccount ??
+          outboxAccountId ??
+          explicit?.externalAccountUuid ??
+          destination?.externalAccountUuid)
+      ) {
         goToFolders(resolvePreferredDestination());
       }
       requestAnimationFrame(() => {
@@ -325,17 +379,18 @@ export function MailSessionPage({
       );
     },
   });
-  const draftList = useMailDraftListProps(
-    runtime.drafts,
-    draftSender,
+  const draftList = useMailDraftListProps(runtime.drafts, draftSender, {
+    senderEmail: draftSender == null ? undefined : tree?.mailboxes.get(draftSender)?.email,
     runtimeGeneration,
-    openSavedDraft,
-  );
+    onOpenSavedDraft: openSavedDraft,
+    onOpenLocalDraft: openLocalDraft,
+  });
   const { listActions, readerActions } = useMailActionProps(
     messages,
     runtime.messageActions,
     list.selectedIds,
     record,
+    messageUuid,
     runtimeGeneration,
   );
   const reader = useMailReaderProps(record, {
@@ -350,9 +405,11 @@ export function MailSessionPage({
       messages.getMessageDetail(uuid).record != null,
   });
 
-  const folderUnavailable =
-    explicitResolution?.status === "unavailable" ||
-    (hasDestination && explicit == null && tree != null);
+  const folderUnavailable = isOutbox
+    ? params.has("account") &&
+      (requestedOutboxAccount == null || (tree != null && outboxMailbox == null))
+    : explicitResolution?.status === "unavailable" ||
+      (hasDestination && explicit == null && tree != null);
   const folderNotice = folderUnavailable ? (
     <MailRouteNotice label={t("mail.route.folderUnavailable")} alert>
       <Button type="button" onClick={() => goToFolders(resolvePreferredDestination())}>
@@ -394,21 +451,62 @@ export function MailSessionPage({
   const connectNotice = showWelcome ? (
     <MailRouteNotice label={t("mail.connect.welcome")}>{connectAction}</MailRouteNotice>
   ) : undefined;
+  const sidebarAccounts = useMemo(
+    () =>
+      sidebar.accounts.map((account) => {
+        const attempts = outboxes.get(account.id);
+        const selected = account.id === outboxAccountId;
+        if (attempts == null && !selected) return account;
+        return {
+          ...account,
+          outbox: {
+            selected,
+            attentionCount: attempts?.filter(needsMailOutboxAttention).length ?? 0,
+            onSelect: () => openOutbox(account.id),
+          },
+        };
+      }),
+    [sidebar.accounts, outboxes, outboxAccountId, openOutbox],
+  );
+  const outboxView =
+    isOutbox && !folderUnavailable && (outboxMailbox != null || !showWelcome) ? (
+      <MailOutbox
+        key={outboxAccountId}
+        attempts={outboxAccountId == null ? [] : (outboxes.get(outboxAccountId) ?? [])}
+        mailboxLabel={outboxMailbox?.email}
+        loading={catalogLoading || outboxLoadState === "idle" || outboxLoadState === "loading"}
+        error={catalogError != null || outboxLoadState === "error"}
+        onRefresh={() => {
+          if (catalogError != null) void mailboxes.refresh();
+          void outgoing.refreshOutbox();
+        }}
+        onCopyFailed={openFailedDraft}
+        onRetry={async (serverUuid) => {
+          try {
+            await outgoing.retrySend(serverUuid);
+          } catch {
+            if (getRuntimeContext()?.runtimeGeneration === runtimeGeneration) {
+              toast.error(t("mail.compose.sendError"));
+            }
+          }
+        }}
+      />
+    ) : undefined;
 
   return (
     <>
       <MailWorkspace
-        sidebar={{ ...sidebar, connectAction: hasMailboxes ? connectAction : undefined }}
+        sidebar={{
+          ...sidebar,
+          accounts: sidebarAccounts,
+          activeAccountId: outboxAccountId ?? sidebar.activeAccountId,
+          connectAction: hasMailboxes ? connectAction : undefined,
+        }}
         list={draftSender == null ? { ...list, ...listActions } : draftList}
-        listState={destination == null ? (folderNotice ?? connectNotice) : undefined}
-        storageNotice={isStorageLimited ? t("mail.route.storageLimited") : undefined}
-        outgoingStatus={
-          <MailOutgoingStatus
-            outgoing={messages.outgoing}
-            mailboxes={tree?.mailboxes}
-            onCopyFailed={openFailedDraft}
-          />
+        listState={
+          outboxView ?? (destination == null ? (folderNotice ?? connectNotice) : undefined)
         }
+        storageNotice={isStorageLimited ? t("mail.route.storageLimited") : undefined}
         reader={reader}
         readerState={readerState}
         compose={compose}

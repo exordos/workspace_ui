@@ -326,6 +326,7 @@ export function createMailDraftSync(server: MailDraftServerOptions, storage: Dra
     if (request.isInvalidated()) return;
     if (recovered == null) {
       const next = { saved: sync.saved };
+      storage.write(`ref:${pending.uuid}`, null);
       setSync(uuid, next);
       return { sync: next };
     }
@@ -391,6 +392,7 @@ export function createMailDraftSync(server: MailDraftServerOptions, storage: Dra
     let saved: WorkspaceMailMessageDto | undefined;
     if (existing == null) {
       setSync(uuid, { ...sync, pending: { ...binding, fingerprint: expected } });
+      storage.write(`ref:${binding.uuid}`, uuid);
       saved = await post(request, binding, folderUuid, content);
     } else {
       const recovered = recovery.recovered?.uuid === binding.uuid ? recovery.recovered : undefined;
@@ -456,8 +458,20 @@ export function createMailDraftSync(server: MailDraftServerOptions, storage: Dra
     loadList,
     getLocalRef,
     observeDeletion,
-    hasBinding(uuid: string, serverUuid: string) {
-      return getSync(uuid).saved.some((binding) => binding.uuid === serverUuid);
+    hasBinding(uuid: string, serverUuid?: string) {
+      const sync = getSync(uuid);
+      return serverUuid == null
+        ? sync.saved.length > 0 || sync.pending != null
+        : sync.saved.some((binding) => binding.uuid === serverUuid);
+    },
+    forgetDeletedBinding(uuid: string, serverUuid: string, senderId: string): boolean {
+      const sync = getSync(uuid);
+      const binding = sync.saved.find(
+        (item) => item.uuid === serverUuid && item.senderId === senderId,
+      );
+      if (binding == null) return false;
+      forget(uuid, binding, sync);
+      return true;
     },
     confirmSent(uuid: string, serverUuid: string, consume: () => void) {
       const sync = getSync(uuid);
@@ -499,7 +513,7 @@ export function createMailDraftSync(server: MailDraftServerOptions, storage: Dra
     },
     save(
       uuid: string,
-      resolveDraft: () => MailDraftSnapshot | Promise<MailDraftSnapshot | undefined>,
+      resolveDraft: () => MailDraftSnapshot | undefined | Promise<MailDraftSnapshot | undefined>,
       onPrepared?: (confirmation: MailDraftConfirmation) => void | Promise<void>,
     ) {
       const request = capture();

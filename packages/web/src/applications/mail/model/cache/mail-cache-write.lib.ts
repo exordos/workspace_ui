@@ -97,6 +97,7 @@ export function createMailCacheWriter(
   const { owners, mailboxAccess, catalogs, messages, windows, memberships } = MAIL_CACHE_STORES;
   const isCurrent = () => getStoredWorkspaceAuthLoginId(owner) === loginId;
   const isFallback = () => hasMailCacheFallback(fallbackKey, loginId);
+  let lastSavedPage: { revision: number; records: WeakSet<MailMessageRecord> } | undefined;
 
   function getOwner(tx: IDBTransaction) {
     return get<MailCacheOwnerRow | undefined>(tx.objectStore(owners).get(ownerKey));
@@ -123,8 +124,8 @@ export function createMailCacheWriter(
   }
 
   function sameScope(
-    row: MailCacheMessageRow | MailCacheWindowRow | undefined,
-    access: MailCacheMailboxAccessRow,
+    row: MailCacheMessageRow | MailCacheWindowRow | MailCacheMembershipRow | undefined,
+    access: Pick<MailCacheMailboxAccessRow, "mailboxUuid" | "accessGeneration">,
   ) {
     return (
       row?.loginId === loginId &&
@@ -232,6 +233,27 @@ export function createMailCacheWriter(
     tx.objectStore(messages).put(row);
   }
 
+  function putMembership(
+    links: IDBObjectStore,
+    scope: Pick<MailCacheWindowRow, "windowKey" | "mailboxUuid" | "accessGeneration">,
+    record: MailMessageRecord,
+    segment: MailCacheMembershipRow["segment"],
+    previous?: MailCacheMembershipRow,
+  ): void {
+    const rank = getMailCacheMembershipRank(record);
+    if (previous?.segment === segment && previous.rank === rank && sameScope(previous, scope)) {
+      return;
+    }
+    links.put({
+      ...scope,
+      ownerKey,
+      loginId,
+      messageUuid: record.message.uuid,
+      segment,
+      rank,
+    } satisfies MailCacheMembershipRow);
+  }
+
   function writeMailEventPosition(
     tx: IDBTransaction,
     state: MailCacheOwnerRow | undefined,
@@ -246,7 +268,6 @@ export function createMailCacheWriter(
       revision,
       catalogRevision: revision,
       catalogNeedsRecheck: true,
-      needsReconciliation: state?.needsReconciliation ?? false,
       mailEventPosition: event ?? state?.mailEventPosition,
     } satisfies MailCacheOwnerRow);
   }
@@ -308,19 +329,8 @@ export function createMailCacheWriter(
     if (segment == null) {
       if (existing != null) links.delete([ownerKey, window.windowKey, uuid]);
     } else if (record != null) {
-      const rank = getMailCacheMembershipRank(record);
-      if (rank !== existing?.rank || segment !== existing.segment) {
-        links.put({
-          ownerKey,
-          loginId,
-          mailboxUuid: window.mailboxUuid,
-          accessGeneration: window.accessGeneration,
-          windowKey: window.windowKey,
-          messageUuid: uuid,
-          segment,
-          rank,
-        } satisfies MailCacheMembershipRow);
-      }
+      const { windowKey, mailboxUuid, accessGeneration } = window;
+      putMembership(links, { windowKey, mailboxUuid, accessGeneration }, record, segment, existing);
     }
     if (
       !result.invalidate &&
@@ -414,7 +424,6 @@ export function createMailCacheWriter(
           revoked: false,
           revision,
           catalogRevision: revision,
-          needsReconciliation: state?.needsReconciliation ?? false,
           catalogNeedsRecheck: true,
           realtimeBaseline: { position: boundary, revision },
           mailEventPosition,
@@ -533,7 +542,6 @@ export function createMailCacheWriter(
             revision,
             catalogRevision: revision,
             evictionRevision: current?.evictionRevision,
-            needsReconciliation: current?.needsReconciliation ?? false,
             ...(removingMailbox && current?.catalogNeedsRecheck
               ? { catalogNeedsRecheck: true }
               : {}),
@@ -821,30 +829,30 @@ export function createMailCacheWriter(
       );
     },
 
-    savePage(
+    async savePage(
       position: WritePosition,
       scope: WindowScope,
       page: AcceptedPage,
       validatedAt: number,
       isValid: IsValid,
     ) {
-      return write(
+      const { windowKey, mailboxUuid } = scope;
+      const records = [...page.confirmed, ...page.tail];
+      let savedRevision = 0;
+      const outcome = await write(
         position,
         [mailboxAccess, messages, windows, memberships],
         isValid,
         async (tx, canWrite, state) => {
-          const { windowKey, mailboxUuid } = scope;
           const links = tx.objectStore(memberships);
-          const records = [...page.confirmed, ...page.tail];
-          const [access, storedWindow, keys, ...rows] = await Promise.all([
+          const [access, storedWindow, storedLinks] = await Promise.all([
             getAccess(tx, mailboxUuid),
             getWindow(tx, scope),
-            get(
+            get<MailCacheMembershipRow[]>(
               links
                 .index(MAIL_CACHE_INDEXES.byWindowRank)
-                .getAllKeys(IDBKeyRange.bound([ownerKey, windowKey], [ownerKey, windowKey, []])),
+                .getAll(IDBKeyRange.bound([ownerKey, windowKey], [ownerKey, windowKey, []])),
             ),
-            ...records.map(({ message }) => getMessage(tx, message.uuid)),
           ]);
           if (!canWrite()) return "conflict";
           if (state == null || access == null) return "unavailable";
@@ -858,8 +866,22 @@ export function createMailCacheWriter(
             getMailCacheWindowCoverage(current, state.realtimeBaseline?.revision)
               ?.nextPageMarker === page.pageMarker;
 
+          // A peer or a RAM-only response can change a body without changing this marker.
+          const verifiedRecords =
+            page.pageMarker != null &&
+            hasDurableInput &&
+            current?.windowRevision === state.revision &&
+            lastSavedPage?.revision === state.revision
+              ? lastSavedPage.records
+              : undefined;
+          const bodies = records.filter(
+            (record) => page.incoming.has(record.message.uuid) || !verifiedRecords?.has(record),
+          );
+          const rows = await Promise.all(bodies.map(({ message }) => getMessage(tx, message.uuid)));
+          if (!canWrite()) return "conflict";
+
           const revision = state.revision + 1;
-          const updates = records.map((record, index) => {
+          const updates = bodies.map((record, index) => {
             const uuid = record.message.uuid;
             const row = rows[index];
             const previous = sameScope(row, access) ? row : undefined;
@@ -873,7 +895,6 @@ export function createMailCacheWriter(
                   (hasDurableInput && previous != null && !incoming)));
             return {
               record,
-              uuid,
               serialized,
               conflict,
               writeBody: incoming || previous == null,
@@ -887,32 +908,32 @@ export function createMailCacheWriter(
           if (updates.some(({ conflict }) => conflict)) return "conflict";
           // A prior failed write may have left RAM ahead of the durable continuation.
           if (!hasDurableInput) return "unavailable";
-          keys.forEach((key) => links.delete(key));
-          updates.forEach(
-            ({ record, uuid, bodyRevision, writeBody, serialized, eventProjection }, index) => {
-              if (writeBody) {
-                putMessage(
-                  tx,
-                  access,
-                  record,
-                  bodyRevision,
-                  validatedAt,
-                  serialized,
-                  eventProjection,
-                );
-              }
-              links.put({
-                ownerKey,
-                loginId,
-                mailboxUuid,
-                accessGeneration: access.accessGeneration,
-                windowKey,
-                messageUuid: uuid,
-                segment: index < page.confirmed.length ? 0 : 1,
-                rank: getMailCacheMembershipRank(record),
-              } satisfies MailCacheMembershipRow);
-            },
-          );
+          for (const { record, bodyRevision, writeBody, serialized, eventProjection } of updates) {
+            if (writeBody) {
+              putMessage(
+                tx,
+                access,
+                record,
+                bodyRevision,
+                validatedAt,
+                serialized,
+                eventProjection,
+              );
+            }
+          }
+          const previousLinks = new Map(storedLinks.map((link) => [link.messageUuid, link]));
+          const membershipScope = {
+            windowKey,
+            mailboxUuid,
+            accessGeneration: access.accessGeneration,
+          };
+          for (const [index, record] of records.entries()) {
+            const { uuid } = record.message;
+            const segment = index < page.confirmed.length ? 0 : 1;
+            putMembership(links, membershipScope, record, segment, previousLinks.get(uuid));
+            previousLinks.delete(uuid);
+          }
+          for (const uuid of previousLinks.keys()) links.delete([ownerKey, windowKey, uuid]);
           const last = page.confirmed.at(-1);
           tx.objectStore(windows).put({
             ownerKey,
@@ -934,14 +955,18 @@ export function createMailCacheWriter(
             },
           } satisfies MailCacheWindowRow);
           tx.objectStore(owners).put({ ...state, revision });
+          savedRevision = revision;
           return "saved";
         },
         {
           windowKey: scope.windowKey,
-          getMessageUuids: () =>
-            new Set([...page.confirmed, ...page.tail].map(({ message }) => message.uuid)),
+          getMessageUuids: () => new Set(records.map(({ message }) => message.uuid)),
         },
       );
+      if (outcome === "saved") {
+        lastSavedPage = { revision: savedRevision, records: new WeakSet(records) };
+      }
+      return outcome;
     },
   };
 }

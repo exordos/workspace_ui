@@ -61,6 +61,40 @@ async function stubCatalog(page: Page) {
 
 test.use({ viewport: { width: 1080, height: 600 } });
 
+test("shows mail compose field outlines only during tab navigation", async ({
+  authenticatedPage: page,
+}) => {
+  await stubCatalog(page);
+  await page.route(/\/api\/workspace\/v1\/mail\/messages\/(\?|$)/, (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.goto(`/org/${E2E_ORGANIZATION_ID}/mail?account=${account}&folder=${inbox}`);
+  await page.getByRole("button", { name: /^(new message|написать письмо)$/i }).click();
+
+  const compose = page.getByRole("dialog", { name: /^(new message|новое письмо)$/i });
+  const recipient = compose.getByRole("combobox", { name: /^(to|кому)$/i });
+  const subject = compose.getByRole("textbox", { name: /^(subject|тема)$/i });
+  const body = compose.getByRole("textbox", { name: /^(message|письмо)$/i });
+
+  await expect(recipient).toBeFocused();
+  await expect(recipient).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("Tab");
+  await expect(subject).toBeFocused();
+  await expect(subject).toHaveCSS("outline-style", "solid");
+
+  await body.click();
+  await page.keyboard.type("Draft");
+  await expect(body).toBeFocused();
+  await expect(body).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("Shift+Tab");
+  await expect(compose.getByRole("button", { name: /^(code block|блок кода)$/i })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(body).toBeFocused();
+  await expect(body).toHaveCSS("outline-style", "solid");
+  await body.click();
+  await expect(body).toHaveCSS("outline-style", "none");
+});
+
 for (const webview of [false, true]) {
   test(`returns to the same ${webview ? "Starred position in WebView" : "Inbox position in Workspace"}`, async ({
     authenticatedPage: page,

@@ -60,7 +60,7 @@ const unreadItem = {
   subject: "Imported later",
   payload: {
     kind: "multipart",
-    parts: [{ kind: "html", content: "<p>Preview</p><script>unexpected</script>" }],
+    parts: [{ kind: "html", content: "<p>Preview</p><p>Details</p><script>unexpected</script>" }],
   },
 } satisfies WorkspaceMailMessageDto;
 
@@ -140,7 +140,7 @@ it("keeps creation order and unread status, reopens a warm folder and retries it
   expect(first).toHaveTextContent(
     new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit" }).format(sentEarlier),
   );
-  expect(screen.getByText("Preview")).toBeVisible();
+  expect(screen.getByText("Preview Details")).toBeVisible();
   expect(screen.queryByText("unexpected")).not.toBeInTheDocument();
   await user.click(first);
   expect(onOpenMessage).toHaveBeenCalledExactlyOnceWith(unreadItem.uuid);
@@ -233,6 +233,7 @@ it("moves a fixed selection two at a time and retries only the failed message", 
       messages,
       actions,
       selectedIds,
+      null,
       null,
       runtimeGeneration,
     );

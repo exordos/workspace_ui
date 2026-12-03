@@ -142,7 +142,6 @@ async function seedDisk(loginId: string): Promise<void> {
     loginId,
     revoked: false,
     revision: 1,
-    needsReconciliation: false,
   } satisfies MailCacheOwnerRow);
   write.objectStore(MAIL_CACHE_STORES.mailboxAccess).put({
     ...scope,
@@ -429,7 +428,11 @@ describe("Mail event projection", () => {
     await oldDetail;
     close();
 
-    expect(request.mock.calls.map(([url]) => url)).toHaveLength(4);
+    const requests = request.mock.calls.map(
+      ([url]) => new URL(url, "https://workspace.example.test"),
+    );
+    expect(requests.filter(({ searchParams }) => searchParams.has("q"))).toHaveLength(1);
+    expect(requests.filter(({ searchParams }) => !searchParams.has("q"))).toHaveLength(4);
     expect(mail.messages.getMessageDetail(messageUuid)).toMatchObject({
       record: null,
       unavailable: true,
@@ -910,6 +913,65 @@ describe("Mail event projection", () => {
 });
 
 describe("Mail page cache writes", () => {
+  it("appends a committed page without reading its prefix bodies or rewriting its links", async () => {
+    const loginId = startSession();
+    const { cache, mailboxes, messages } = openModels(loginId, true);
+    const older = {
+      ...message,
+      uuid: "99999999-9999-4999-8999-999999999999",
+      created_at: "2026-11-30T11:59:59Z",
+    };
+    const removed = {
+      ...older,
+      uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      created_at: "2026-11-30T11:59:58Z",
+    };
+    const newest = {
+      ...message,
+      uuid: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      created_at: "2026-11-30T12:00:01Z",
+    };
+    let rows = [message, older, removed];
+    serveMail((url) =>
+      url.searchParams.has("page_marker") ? mailPage([older]) : mailPage(rows, "next"),
+    );
+    await mailboxes.refresh();
+    await messages.refreshFolder(inbox);
+    rows = [newest, message];
+    await messages.refreshFolder(inbox);
+    expect(messages.getWindowSnapshot(inbox).page?.tailUuids).toEqual([older.uuid, removed.uuid]);
+
+    const reads = vi.spyOn(IDBObjectStore.prototype, "get");
+    const puts = vi.spyOn(IDBObjectStore.prototype, "put");
+    const deletes = vi.spyOn(IDBObjectStore.prototype, "delete");
+    const isBody = (store: unknown) =>
+      (store as IDBObjectStore).name === MAIL_CACHE_STORES.messages;
+    const isLink = (store: unknown) =>
+      (store as IDBObjectStore).name === MAIL_CACHE_STORES.memberships;
+    try {
+      await messages.loadMore(inbox);
+      expect(reads.mock.calls.filter((_, index) => isBody(reads.mock.contexts[index]))).toEqual([
+        [[ownerKey, older.uuid]],
+      ]);
+      expect(puts.mock.calls.filter((_, index) => isLink(puts.mock.contexts[index]))).toEqual([
+        [expect.objectContaining({ messageUuid: older.uuid, segment: 0 })],
+      ]);
+      expect(deletes.mock.calls.filter((_, index) => isLink(deletes.mock.contexts[index]))).toEqual(
+        [[[ownerKey, messages.getWindowKey(inbox), removed.uuid]]],
+      );
+    } finally {
+      reads.mockRestore();
+      puts.mockRestore();
+      deletes.mockRestore();
+    }
+
+    await closeMailCacheDb();
+    expect(await cache.readWindow(messages.getWindowKey(inbox), mailboxUuid)).toMatchObject({
+      members: [newest, message, older].map((message) => ({ record: { message }, segment: 0 })),
+      coverage: { nextPageMarker: null, gapBeforeUuid: null },
+    });
+  });
+
   it("retries a quota failure after evicting an inactive window and rejects the earlier GET", async () => {
     const loginId = startSession();
     await seedDisk(loginId);
@@ -1033,7 +1095,7 @@ describe("Mail page cache writes", () => {
     });
   });
 
-  it("reopens the previous whole page after abort, then reopens the committed page", async () => {
+  it.each(["page-one", "page-two"])("keeps the cache after abort (%s)", async (failedMarker) => {
     const loginId = startSession();
     const { cache, mailboxes, messages } = openModels(loginId, true);
     const pinned = { ...message, starred: true };
@@ -1051,7 +1113,7 @@ describe("Mail page cache writes", () => {
     const starredKey = messages.getWindowKey(starred);
     const second = { ...pinned, uuid: "99999999-9999-4999-8999-999999999999", starred: false };
     rows = [replacement, second];
-    marker = "page-two";
+    marker = failedMarker;
     const put = IDBObjectStore.prototype.put;
     const abort = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
       this: IDBObjectStore,
@@ -1067,7 +1129,7 @@ describe("Mail page cache writes", () => {
     } finally {
       abort.mockRestore();
     }
-    expect(messages.getWindowSnapshot(inbox).page?.nextPageMarker).toBe("page-two");
+    expect(messages.getWindowSnapshot(inbox).page?.nextPageMarker).toBe(failedMarker);
     await closeMailCacheDb();
     expect(await cache.readCatalog()).toMatchObject({ catalog });
     expect(await cache.readWindow(windowKey, mailboxUuid)).toMatchObject({
@@ -1083,9 +1145,15 @@ describe("Mail page cache writes", () => {
     rows = [third];
     marker = "page-three";
     await messages.loadMore(inbox);
-    expect(messages.getWindowSnapshot(inbox).page).toMatchObject({
-      confirmedUuids: [messageUuid, second.uuid, third.uuid],
-      nextPageMarker: "page-three",
+    const sameMarker = failedMarker === "page-one";
+    expect(messages.getWindowSnapshot(inbox)).toMatchObject({
+      page: sameMarker
+        ? { confirmedUuids: [messageUuid], nextPageMarker: "page-one" }
+        : {
+            confirmedUuids: [messageUuid, second.uuid, third.uuid],
+            nextPageMarker: "page-three",
+          },
+      error: sameMarker ? { operation: "head" } : null,
     });
     expect(await cache.readWindow(windowKey, mailboxUuid)).toMatchObject({
       coverage: { nextPageMarker: "page-one" },
@@ -1169,7 +1237,7 @@ describe("Mail page cache writes", () => {
     });
   });
 
-  it("accepts a concurrent unrelated write and rejects a page that would reverse a move", async () => {
+  it.each(["head", "more"] as const)("fences a stale %s after a peer move", async (operation) => {
     const loginId = startSession();
     const first = openModels(loginId, true);
     const second = openModels(loginId, true);
@@ -1190,13 +1258,13 @@ describe("Mail page cache writes", () => {
     await Promise.all([first.mailboxes.refresh(), second.mailboxes.refresh()]);
     await first.messages.refreshFolder(inbox);
 
-    function holdPage(marker: string) {
+    function holdPage(marker: string, rows = [message]) {
       const started = Promise.withResolvers<void>();
       const release = Promise.withResolvers<void>();
       inboxAnswer = async () => {
         started.resolve();
         await release.promise;
-        return mailPage([message], marker);
+        return mailPage(rows, marker);
       };
       return { started: started.promise, release: release.resolve };
     }
@@ -1209,8 +1277,10 @@ describe("Mail page cache writes", () => {
     await refreshing;
     expect(first.messages.getWindowSnapshot(inbox).page?.nextPageMarker).toBe("unchallenged");
 
-    const stale = holdPage("stale");
-    const loading = first.messages.refreshFolder(inbox);
+    const continuation = { ...message, uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+    const stale = holdPage("stale", operation === "more" ? [continuation] : [message]);
+    const loading =
+      operation === "more" ? first.messages.loadMore(inbox) : first.messages.refreshFolder(inbox);
     await stale.started;
     await second.messages.openMessage(messageUuid);
     expect(second.messages.getMessageDetail(messageUuid).record?.message).toEqual(moved);
@@ -1231,6 +1301,7 @@ describe("Mail page cache writes", () => {
     expect(await first.cache.readMessage(archiveMessage.uuid)).toMatchObject({
       record: { message: archiveMessage },
     });
+    expect(await first.cache.readMessage(continuation.uuid)).toBeUndefined();
   });
 
   it("keeps a newer allowed detail when a previously started GET returns 404", async () => {

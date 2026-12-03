@@ -35,6 +35,13 @@ describe("useToastStore", () => {
     expect(useToastStore.getState().toasts).toHaveLength(2);
   });
 
+  it("accepts matching messages when callers deduplicate their own events", () => {
+    const { push } = useToastStore.getState();
+    expect(push("Could not send", "error", { deduplicate: false })).toBeTruthy();
+    expect(push("Could not send", "error", { deduplicate: false })).toBeTruthy();
+    expect(useToastStore.getState().toasts).toHaveLength(2);
+  });
+
   it("caps visible toasts at TOAST_MAX_VISIBLE", () => {
     for (let i = 0; i < TOAST_MAX_VISIBLE + 2; i += 1) {
       useToastStore.getState().push(`msg-${i}`, "info");

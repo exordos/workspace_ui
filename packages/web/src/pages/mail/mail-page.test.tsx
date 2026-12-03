@@ -12,6 +12,7 @@ import type {
 } from "~/shared/api/mail-catalog.api";
 import type { WorkspaceMailMessageDto } from "~/shared/api/mail-messages.api";
 import { resetToastStateForTests, useToastStore } from "~/shared/lib/toast/toast.model";
+import { ToastHost } from "~/shared/ui/toast";
 
 vi.mock("~/widgets/layout/layout.ui", () => ({ Layout: () => <Outlet /> }));
 
@@ -95,6 +96,7 @@ function installMailApi(folderResponse?: Promise<Response>, savedDraft?: Workspa
     if (url.pathname.endsWith("/mail/drafts/"))
       return Response.json(savedDraft ? [savedDraft] : []);
     if (url.pathname.endsWith("/mail/messages/")) {
+      if (url.searchParams.has("q")) return messagePage([]);
       const folder = url.searchParams.get("folder_uuid");
       if (folder === draftFolderUuid) {
         return messagePage([{ ...message, folder_uuid: folder, subject: "Imported IMAP draft" }]);
@@ -113,7 +115,7 @@ function LocationProbe() {
   return <output data-testid="mail-location">{`${navigation} ${pathname}${search}${hash}`}</output>;
 }
 
-function renderMail(path: string) {
+function renderMail(path: string, withToasts = false) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Suspense fallback={null}>
@@ -124,6 +126,7 @@ function renderMail(path: string) {
         )}
       </Suspense>
       <LocationProbe />
+      {withToasts ? <ToastHost /> : null}
     </MemoryRouter>,
   );
 }
@@ -402,8 +405,24 @@ it.each(["/mail", "/org/example.test/mail", "/webview/mail", "/webview/org/examp
   },
 );
 
-it("pushes a folder and an opened starred message, then returns to the original view", async () => {
+it("keeps a manual unread mark until reopening a cached starred message", async () => {
   const fetchImpl = installMailApi();
+  const serve = fetchImpl.getMockImplementation();
+  if (serve == null) throw new Error("Expected the fixture Mail API");
+  const readWrites: boolean[] = [];
+  fetchImpl.mockImplementation(async (input, init) => {
+    const path = requestUrl(input).pathname;
+    if (path.endsWith(`/mail/folders/${archiveUuid}`)) return Response.json(folders[1]);
+    const flag = /\/actions\/(read|unread)\/invoke$/.exec(path)?.[1];
+    if (flag == null) return serve(input, init);
+    const read = flag === "read";
+    readWrites.push(read);
+    return Response.json({
+      ...message,
+      read,
+      updated_at: `2026-12-01T10:0${readWrites.length}:00Z`,
+    });
+  });
   const user = userEvent.setup();
   renderMail("/org/example.test/mail");
   await waitFor(() => expect(currentLocation()).toContain(`folder=${inboxUuid}`));
@@ -420,9 +439,16 @@ it("pushes a folder and an opened starred message, then returns to the original 
   const reader = await screen.findByRole("article", { name: "sender@example.test" });
   expect(within(reader).getByText("Authorized body")).toBeVisible();
   expect(currentLocation()).toBe(`PUSH ${starred}&message=${messageUuid}`);
-  expect(fetchImpl.mock.calls.some(([input]) => isDetailRequest(input))).toBe(false);
+  expect(readWrites).toEqual([]);
+  await user.click(screen.getByRole("button", { name: "Mark as unread" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Mark as read" })).toBeEnabled());
+  expect(readWrites).toEqual([false]);
   await user.click(screen.getByRole("button", { name: "Back to messages" }));
   expect(currentLocation()).toBe(`POP ${starred}`);
+  await user.click(await screen.findByRole("button", { name: /Unread: Archive letter from/ }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Mark as unread" })).toBeEnabled());
+  expect(readWrites).toEqual([false, true]);
+  expect(fetchImpl.mock.calls.some(([input]) => isDetailRequest(input))).toBe(false);
 });
 
 it("marks a mixed selection as read and reconciles the folder badge", async () => {
@@ -485,6 +511,7 @@ it("checks a lost flag response through GET and keeps the reader open on rejecti
   const serve = fetchImpl.getMockImplementation();
   if (serve == null) throw new Error("Expected the fixture Mail API");
   let current = { ...message, read: false };
+  let markReadAttempts = 0;
   fetchImpl.mockImplementation(async (input, init) => {
     const url = requestUrl(input);
     const path = url.pathname;
@@ -492,7 +519,10 @@ it("checks a lost flag response through GET and keeps the reader open on rejecti
       current = { ...current, starred: false, updated_at: "2026-12-01T10:01:00Z" };
       throw new TypeError("Lost response");
     }
-    if (path.endsWith("/actions/read/invoke")) return Response.json({}, { status: 400 });
+    if (path.endsWith("/actions/read/invoke")) {
+      markReadAttempts++;
+      return Response.json({}, { status: 400 });
+    }
     if (path.endsWith(`/mail/folders/${archiveUuid}`)) return Response.json(folders[1]);
     if (isDetailRequest(input)) return Response.json(current);
     if (path.endsWith("/mail/messages/") && url.searchParams.has("starred")) {
@@ -505,7 +535,7 @@ it("checks a lost flag response through GET and keeps the reader open on rejecti
   await user.click(await screen.findByRole("button", { name: /Archive letter from/ }));
   const reader = await screen.findByRole("article", { name: "sender@example.test" });
   expect(within(reader).getByText("Authorized body")).toBeVisible();
-  expect(fetchImpl.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  expect(markReadAttempts).toBe(1);
 
   await user.click(screen.getByRole("button", { name: "Remove from Starred" }));
   expect(await screen.findByRole("button", { name: "Add to Starred" })).toBeEnabled();
@@ -514,6 +544,7 @@ it("checks a lost flag response through GET and keeps the reader open on rejecti
   const markRead = screen.getByRole("button", { name: "Mark as read" });
   await user.click(markRead);
   await waitFor(() => expect(markRead).toBeEnabled());
+  expect(markReadAttempts).toBe(2);
   expect(within(reader).getByText("Authorized body")).toBeVisible();
   expect(fetchImpl.mock.calls.filter(([input]) => isDetailRequest(input))).toHaveLength(1);
 
@@ -527,6 +558,19 @@ it("starts the cold detail with the catalog and replaces the link only after app
   vi.stubGlobal("indexedDB", undefined);
   const blocked = Promise.withResolvers<Response>();
   const fetchImpl = installMailApi(blocked.promise);
+  const serve = fetchImpl.getMockImplementation();
+  if (serve == null) throw new Error("Expected the fixture Mail API");
+  let markReadAttempts = 0;
+  fetchImpl.mockImplementation(async (input, init) => {
+    const path = requestUrl(input).pathname;
+    if (isDetailRequest(input)) return Response.json({ ...message, read: false });
+    if (path.endsWith("/actions/read/invoke")) {
+      markReadAttempts++;
+      return Response.json({ ...message, updated_at: "2026-12-01T10:01:00Z" });
+    }
+    if (path.endsWith(`/mail/folders/${archiveUuid}`)) return Response.json(folders[1]);
+    return serve(input, init);
+  });
   const user = userEvent.setup();
   const path = "/webview/org/example.test/mail";
   renderMail(`${path}?message=${messageUuid}&webview=1#reading`);
@@ -539,6 +583,7 @@ it("starts the cold detail with the catalog and replaces the link only after app
     "status",
   );
   expect(screen.queryByText("Authorized body")).not.toBeInTheDocument();
+  expect(markReadAttempts).toBe(0);
   expect(currentLocation()).toBe(`POP ${path}?message=${messageUuid}&webview=1#reading`);
 
   await act(async () => {
@@ -553,6 +598,7 @@ it("starts the cold detail with the catalog and replaces the link only after app
     ),
   );
   expect(fetchImpl.mock.calls.filter(([input]) => isDetailRequest(input))).toHaveLength(1);
+  expect(markReadAttempts).toBe(1);
   await user.click(screen.getByRole("button", { name: "Back to messages" }));
   expect(currentLocation()).toBe(
     `REPLACE ${path}?webview=1&account=${accountUuid}&folder=${archiveUuid}#reading`,
@@ -570,9 +616,10 @@ it("refreshes the open folder and letter on network recovery and focus", async (
   const reader = await screen.findByRole("article", { name: "sender@example.test" });
   await waitFor(() =>
     expect(
-      fetchImpl.mock.calls.some(([input]) =>
-        requestUrl(input).pathname.endsWith("/mail/messages/"),
-      ),
+      fetchImpl.mock.calls.some(([input]) => {
+        const url = requestUrl(input);
+        return url.pathname.endsWith("/mail/messages/") && !url.searchParams.has("q");
+      }),
     ).toBe(true),
   );
 
@@ -602,12 +649,16 @@ it("refreshes the open folder and letter on network recovery and focus", async (
         await waitFor(() =>
           expect(
             fetchImpl.mock.calls
-              .map(([input]) => requestUrl(input).pathname)
+              .map(([input]) => {
+                const url = requestUrl(input);
+                return url.searchParams.has("q") ? `${url.pathname}?outbox` : url.pathname;
+              })
               .sort((left, right) => left.localeCompare(right)),
           ).toEqual([
             "/api/workspace/v1/external_accounts/",
             "/api/workspace/v1/mail/folders/",
             "/api/workspace/v1/mail/messages/",
+            ...(event === "online" ? ["/api/workspace/v1/mail/messages/?outbox"] : []),
             `/api/workspace/v1/mail/messages/${messageUuid}`,
           ]),
         );
@@ -641,9 +692,42 @@ it("holds an organization link until the active IAM owner matches", async () => 
   expect(fetchImpl).not.toHaveBeenCalled();
 });
 
-it("keeps draft fields across editor and route reopening and scopes them to the Workspace owner", async () => {
+it("opens a new draft and recovers a closed local draft only for its Workspace owner", async () => {
   const user = userEvent.setup();
-  installMailApi();
+  const fetchImpl = installMailApi();
+  const serve = fetchImpl.getMockImplementation();
+  if (serve == null) throw new Error("Expected the fixture Mail API");
+  let saved: WorkspaceMailMessageDto | undefined;
+  const saveDraft = vi
+    .fn((draft: WorkspaceMailMessageDto) => {
+      saved = draft;
+      return Response.json(draft, { status: 201 });
+    })
+    .mockReturnValueOnce(new Response(null, { status: 503 }));
+  const listRefresh = Promise.withResolvers<void>();
+  const listSaved = vi.fn(async (draft: WorkspaceMailMessageDto) => {
+    await listRefresh.promise;
+    return Response.json([draft]);
+  });
+  fetchImpl.mockImplementation(async (input, init) => {
+    const path = requestUrl(input).pathname;
+    if (path.endsWith("/mail/drafts/")) {
+      if (init?.method === "POST") {
+        if (typeof init.body !== "string") throw new Error("Missing draft JSON body");
+        const draft = JSON.parse(init.body) as WorkspaceMailMessageDto;
+        return saveDraft({ ...message, ...draft, draft: true, delivery_status: "draft" });
+      }
+      if (
+        saved != null &&
+        useWorkspaceAuthStore.getState().getCurrentSession()?.accountId === owner.accountId
+      ) {
+        return listSaved(saved);
+      }
+    }
+    if (/\/mail\/drafts\/[^/]+$/.test(path) && saved == null)
+      return new Response(null, { status: 404 });
+    return serve(input, init);
+  });
   const firstView = renderMail("/mail");
   await user.click(await screen.findByRole("button", { name: "New message" }));
   let editor = within(await screen.findByRole("dialog", { name: "New message" }));
@@ -654,10 +738,19 @@ it("keeps draft fields across editor and route reopening and scopes them to the 
   await user.type(editor.getByRole("combobox", { name: "To" }), "draft@example.test{Enter}pending");
   await user.click(editor.getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("dialog", { name: "New message" })).toBeNull();
+  await waitFor(() => expect(saveDraft).toHaveBeenCalledOnce());
   firstView.unmount();
 
   renderMail("/mail");
   await user.click(await screen.findByRole("button", { name: "New message" }));
+  editor = within(await screen.findByRole("dialog", { name: "New message" }));
+  expect(editor.getByRole("textbox", { name: "Subject" })).toHaveValue("");
+  expect(editor.getByRole("textbox", { name: "Message" })).toBeEmptyDOMElement();
+  expect(editor.queryByRole("button", { name: "Remove draft@example.test" })).toBeNull();
+  await user.click(editor.getByRole("button", { name: "Close" }));
+
+  await user.click(screen.getByRole("button", { name: "Workspace drafts" }));
+  await user.click(await screen.findByText("Local draft"));
   editor = within(await screen.findByRole("dialog", { name: "New message" }));
   expect(editor.getByRole("textbox", { name: "Subject" })).toHaveValue("Local draft");
   expect(editor.getByRole("textbox", { name: "Message" })).toHaveTextContent("Draft body");
@@ -666,15 +759,94 @@ it("keeps draft fields across editor and route reopening and scopes them to the 
   await user.click(editor.getByRole("button", { name: "From" }));
   expect(editor.getByRole("combobox", { name: "From" })).toHaveTextContent("inbox@example.test");
 
+  await user.click(editor.getByRole("button", { name: "Close" }));
+  try {
+    await waitFor(() => expect(listSaved).toHaveBeenCalled());
+    expect(screen.getAllByText("Local draft")).toHaveLength(1);
+  } finally {
+    await act(() => {
+      listRefresh.resolve();
+      return listRefresh.promise;
+    });
+  }
+  expect(screen.getAllByText("Local draft")).toHaveLength(1);
+  await user.click(screen.getByText("Local draft"));
+  editor = within(await screen.findByRole("dialog", { name: "New message" }));
+  expect(editor.getByRole("textbox", { name: "Message" })).toHaveTextContent("Draft body");
+
   const session = useWorkspaceAuthStore.getState().getCurrentSession();
   if (session == null) throw new Error("Missing test session");
   act(() => {
     useWorkspaceAuthStore.getState().setSession({ ...session, accountId: "another-owner" });
   });
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "New message" })).toBeNull());
-  await user.click(await screen.findByRole("button", { name: "New message" }));
-  editor = within(await screen.findByRole("dialog", { name: "New message" }));
-  expect(editor.getByRole("textbox", { name: "Subject" })).toHaveValue("");
+  await user.click(await screen.findByRole("button", { name: "Workspace drafts" }));
+  expect(await screen.findByText("No Workspace drafts yet")).toBeVisible();
+  expect(screen.queryByText("Local draft")).toBeNull();
+});
+
+it("keeps response drafts scoped to their source and action while New message opens empty", async () => {
+  const user = userEvent.setup();
+  const secondMessage: WorkspaceMailMessageDto = {
+    ...message,
+    uuid: "99999999-9999-4999-8999-999999999999",
+    from_address: "second@example.test",
+    subject: "Second letter",
+  };
+  const fetchImpl = installMailApi();
+  const serve = fetchImpl.getMockImplementation();
+  if (serve == null) throw new Error("Expected the fixture Mail API");
+  fetchImpl.mockImplementation(async (input, init) => {
+    const url = requestUrl(input);
+    if (url.pathname.endsWith(`/mail/messages/${secondMessage.uuid}`))
+      return Response.json(secondMessage);
+    if (
+      url.pathname.endsWith("/mail/messages/") &&
+      url.searchParams.get("folder_uuid") === archiveUuid
+    ) {
+      return messagePage([message, secondMessage]);
+    }
+    return serve(input, init);
+  });
+  renderMail(`/mail?account=${accountUuid}&folder=${archiveUuid}&message=${messageUuid}`);
+
+  const reader = within(await screen.findByRole("article", { name: message.from_address }));
+  await user.click(await reader.findByRole("button", { name: "Reply" }));
+  const reply = within(await screen.findByRole("dialog", { name: "Reply" }));
+  expect(reply.getByRole("textbox", { name: "Subject" })).toHaveValue("Re: Archive letter");
+  expect(reply.getByRole("textbox", { name: "Message" })).toHaveTextContent("Authorized body");
+  expect(reply.getByRole("button", { name: "Remove sender@example.test" })).toBeVisible();
+  fireEvent.change(reply.getByRole("textbox", { name: "Subject" }), {
+    target: { value: "Edited reply" },
+  });
+  await user.click(reply.getByRole("button", { name: "Close" }));
+
+  await user.click(screen.getByRole("button", { name: "New message" }));
+  const compose = within(await screen.findByRole("dialog", { name: "New message" }));
+  expect(compose.getByRole("textbox", { name: "Subject" })).toHaveValue("");
+  expect(compose.getByRole("textbox", { name: "Message" })).toBeEmptyDOMElement();
+  expect(compose.queryByRole("button", { name: "Remove sender@example.test" })).toBeNull();
+  await user.click(compose.getByRole("button", { name: "Close" }));
+
+  await user.click(reader.getByRole("button", { name: "Forward" }));
+  const forward = within(await screen.findByRole("dialog", { name: "Forward" }));
+  expect(forward.getByRole("textbox", { name: "Subject" })).toHaveValue("Fwd: Archive letter");
+  await user.click(forward.getByRole("button", { name: "Close" }));
+
+  await user.click(reader.getByRole("button", { name: "Reply" }));
+  const reopened = within(await screen.findByRole("dialog", { name: "Reply" }));
+  expect(reopened.getByRole("textbox", { name: "Subject" })).toHaveValue("Edited reply");
+  await user.click(reopened.getByRole("button", { name: "Close" }));
+
+  await user.click(screen.getByRole("button", { name: "Back to messages" }));
+  await user.click(await screen.findByRole("button", { name: /Second letter from/ }));
+  const secondReader = within(
+    await screen.findByRole("article", { name: secondMessage.from_address }),
+  );
+  await user.click(secondReader.getByRole("button", { name: "Reply" }));
+  const secondReply = within(await screen.findByRole("dialog", { name: "Reply" }));
+  expect(secondReply.getByRole("textbox", { name: "Subject" })).toHaveValue("Re: Second letter");
+  expect(secondReply.getByRole("button", { name: "Remove second@example.test" })).toBeVisible();
 });
 
 it("keeps the editor usable after send rejection and preserves a newer edit when queued", async () => {
@@ -712,6 +884,19 @@ it("keeps the editor usable after send rejection and preserves a newer edit when
   const body = editor.getByRole("textbox", { name: "Message" });
   body.textContent = "Send this";
   fireEvent.input(body);
+  expect(editor.queryByRole("button", { name: "Save draft" })).not.toBeInTheDocument();
+  expect(editor.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  await waitFor(() =>
+    expect([...drafts.values()]).toEqual([
+      expect.objectContaining({
+        subject: "First revision",
+        draft: true,
+        payload: expect.objectContaining({
+          parts: expect.arrayContaining([expect.objectContaining({ content: "Send this" })]),
+        }),
+      }),
+    ]),
+  );
   await user.type(editor.getByRole("combobox", { name: "To" }), "draft@example.test");
   await user.click(editor.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(sendUuids).toHaveLength(1));
@@ -737,7 +922,6 @@ it("keeps the editor usable after send rejection and preserves a newer edit when
   expect(editor.getByRole("textbox", { name: "Subject" })).toBe(subject);
   expect(subject).toHaveValue("First revision with new text");
   expect(subject).toHaveFocus();
-  await user.click(editor.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(drafts.size).toBe(2));
   expect([...drafts.values()].find(({ uuid }) => uuid !== sentUuid)?.subject).toBe(
     "First revision with new text",
@@ -745,7 +929,7 @@ it("keeps the editor usable after send rejection and preserves a newer edit when
   useToastStore.getState().clearAll();
 });
 
-it("offers an explicit retry after the editor closes and the original draft is verified", async () => {
+it("offers a verified retry after closing the editor and clears the status after delivery", async () => {
   const user = userEvent.setup();
   resetToastStateForTests();
   const fetchImpl = installMailApi();
@@ -755,13 +939,17 @@ it("offers an explicit retry after the editor closes and the original draft is v
   let saved: WorkspaceMailMessageDto | undefined;
   const dispatched: string[] = [];
   let firstLookup = true;
+  let delivered = false;
   fetchImpl.mockImplementation(async (input, init) => {
     const path = requestUrl(input).pathname;
-    if (path.endsWith("/mail/drafts/") && init?.method === "POST") {
-      if (typeof init.body !== "string") throw new Error("Missing draft JSON body");
+    const creating = path.endsWith("/mail/drafts/") && init?.method === "POST";
+    const updating =
+      saved != null && path.endsWith(`/mail/drafts/${saved.uuid}`) && init?.method === "PUT";
+    if (creating || updating) {
+      if (typeof init?.body !== "string") throw new Error("Missing draft JSON body");
       const body = JSON.parse(init.body) as WorkspaceMailMessageDto;
-      saved = { ...message, ...body, draft: true, delivery_status: "draft" };
-      return Response.json(saved, { status: 201 });
+      saved = { ...message, ...saved, ...body, draft: true, delivery_status: "draft" };
+      return Response.json(saved, { status: creating ? 201 : 200 });
     }
     if (saved != null && path.endsWith(`/mail/drafts/${saved.uuid}/actions/send/invoke`)) {
       dispatched.push(saved.uuid);
@@ -769,6 +957,14 @@ it("offers an explicit retry after the editor closes and the original draft is v
       return Response.json({ ...saved, draft: false, delivery_status: "queued" });
     }
     if (saved != null && path.endsWith(`/mail/messages/${saved.uuid}`)) {
+      if (delivered) {
+        return Response.json({
+          ...saved,
+          draft: false,
+          delivery_status: "sent",
+          sent_at: "2026-12-01T10:01:00Z",
+        });
+      }
       if (!firstLookup) return missing();
       firstLookup = false;
       return lookup.promise;
@@ -776,7 +972,8 @@ it("offers an explicit retry after the editor closes and the original draft is v
     if (saved != null && path.endsWith(`/mail/drafts/${saved.uuid}`)) return Response.json(saved);
     return fallback(input, init);
   });
-  renderMail(`/mail?account=${accountUuid}&folder=${inboxUuid}`);
+  const inbox = `/mail?account=${accountUuid}&folder=${inboxUuid}`;
+  const view = renderMail(inbox, true);
   await user.click(await screen.findByRole("button", { name: "New message" }));
   const editor = within(await screen.findByRole("dialog", { name: "New message" }));
   const body = editor.getByRole("textbox", { name: "Message" });
@@ -786,10 +983,18 @@ it("offers an explicit retry after the editor closes and the original draft is v
   await user.click(editor.getByRole("button", { name: "Send" }));
   expect(await editor.findByRole("button", { name: "Checking send status…" })).toBeDisabled();
   await user.click(editor.getByRole("button", { name: "Close" }));
-  expect(screen.getByText("Checking send status…")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Inbox" })).toBeVisible();
+  expect(screen.queryByText("Checking send status…")).toBeNull();
   expect(screen.queryByRole("button", { name: "Retry original send" })).toBeNull();
 
   lookup.resolve(missing());
+  const popup = await screen.findByRole("button", { name: /open outbox/i });
+  expect(screen.getByRole("button", { name: "Outbox" })).toHaveAccessibleDescription(
+    "1 message needs attention",
+  );
+  await user.click(popup);
+  expect(await screen.findByRole("heading", { name: "Outbox" })).toBeVisible();
+  expect(currentLocation()).toBe(`PUSH /mail?account=${accountUuid}&view=outbox`);
   const retry = await screen.findByRole("button", { name: "Retry original send" });
   expect(dispatched).toEqual([saved?.uuid]);
   await user.click(retry);
@@ -800,11 +1005,27 @@ it("offers an explicit retry after the editor closes and the original draft is v
       expect.objectContaining({ message: "Queued" }),
     ),
   );
-  useToastStore.getState().clearAll();
+
+  const status = screen.getByRole("list", { name: "Outbox" });
+  expect(within(status).getByText("Queued")).toBeVisible();
+  delivered = true;
+  fireEvent.focus(window);
+  await waitFor(() => expect(status).not.toBeInTheDocument());
+  expect(useToastStore.getState().toasts).toContainEqual(
+    expect.objectContaining({ message: "Sent", variant: "success" }),
+  );
+
+  view.unmount();
+  resetToastStateForTests();
+  renderMail(inbox);
+  expect(await screen.findByRole("heading", { name: "Inbox" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Outbox" })).not.toBeInTheDocument();
+  expect(useToastStore.getState().toasts).toEqual([]);
 });
 
 it("shows the SMTP failure outside the editor and opens a separate draft only on request", async () => {
   const user = userEvent.setup();
+  resetToastStateForTests();
   const fetchImpl = installMailApi();
   const fallback = fetchImpl.getMockImplementation()!;
   const saved = new Map<string, WorkspaceMailMessageDto>();
@@ -818,6 +1039,15 @@ it("shows the SMTP failure outside the editor and opens a separate draft only on
       const draft = { ...message, ...body, draft: true, delivery_status: "draft" } as const;
       saved.set(draft.uuid, draft);
       return Response.json(draft, { status: 201 });
+    }
+    const draftUuid = path.match(/\/mail\/drafts\/([^/]+)$/)?.[1];
+    const existing = draftUuid == null ? undefined : saved.get(draftUuid);
+    if (existing != null && init?.method === "PUT") {
+      if (typeof init.body !== "string") throw new Error("Missing draft JSON body");
+      const body = JSON.parse(init.body) as Partial<WorkspaceMailMessageDto>;
+      const updated = { ...existing, ...body };
+      saved.set(updated.uuid, updated);
+      return Response.json(updated);
     }
     const first = saved.values().next().value;
     if (first != null && path.endsWith(`/mail/drafts/${first.uuid}/actions/send/invoke`)) {
@@ -833,7 +1063,7 @@ it("shows the SMTP failure outside the editor and opens a separate draft only on
     }
     return fallback(input, init);
   });
-  renderMail(`/mail?account=${accountUuid}&folder=${inboxUuid}`);
+  renderMail(`/mail?account=${accountUuid}&folder=${inboxUuid}`, true);
   await user.click(await screen.findByRole("button", { name: "New message" }));
   const editor = within(await screen.findByRole("dialog", { name: "New message" }));
   await user.type(editor.getByRole("textbox", { name: "Subject" }), "SMTP fixture");
@@ -842,25 +1072,183 @@ it("shows the SMTP failure outside the editor and opens a separate draft only on
   fireEvent.input(body);
   await user.type(editor.getByRole("combobox", { name: "To" }), "draft@example.test");
   await user.click(editor.getByRole("button", { name: "Send" }));
-  const status = await screen.findByRole("list", { name: "Outgoing mail status" });
-  expect(within(status).getByText("Queued")).toBeVisible();
+  const outboxButton = await screen.findByRole("button", { name: "Outbox" });
+  expect(outboxButton).not.toHaveAccessibleDescription();
   expect(screen.queryByRole("dialog", { name: "New message" })).toBeNull();
 
   const first = saved.values().next().value!;
   failed = true;
   fireEvent.focus(window);
-  expect(await within(status).findByText("Delivery failed")).toBeVisible();
+  const popup = await screen.findByRole("button", { name: /open outbox/i });
+  expect(outboxButton).toHaveAccessibleDescription("1 message needs attention");
+  await user.click(popup);
+  const status = await screen.findByRole("list", { name: "Outbox" });
+  expect(await within(status).findByText("Could not confirm sending")).toBeVisible();
   expect(within(status).getByText(/Sending again can create a duplicate/)).toBeVisible();
   expect(dispatched).toEqual([first.uuid]);
-  await user.click(within(status).getByRole("button", { name: "Create new draft" }));
+  await user.click(within(status).getByRole("button", { name: "Create draft copy" }));
   const copy = within(await screen.findByRole("dialog", { name: "New message" }));
   expect(copy.getByRole("textbox", { name: "Subject" })).toHaveValue("SMTP fixture");
   expect(copy.getByRole("textbox", { name: "Message" })).toHaveTextContent(
     "Original failed message",
   );
-  await user.click(copy.getByRole("button", { name: "Save draft" }));
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog", { name: "New message" })).not.toBeInTheDocument();
   await waitFor(() => expect(saved.size).toBe(2));
   expect(dispatched).toEqual([first.uuid]);
+});
+
+it("restores server-backed outgoing mail without replaying older alerts", async () => {
+  const user = userEvent.setup();
+  resetToastStateForTests();
+  const fetchImpl = installMailApi();
+  const fallback = fetchImpl.getMockImplementation()!;
+  fetchImpl.mockImplementation(async (input, init) => {
+    const url = requestUrl(input);
+    if (
+      url.pathname.endsWith("/mail/messages/") &&
+      url.searchParams.get("q")?.includes("delivery_status")
+    ) {
+      return messagePage([
+        { ...message, subject: "Earlier failure", delivery_status: "failed" },
+        { ...message, uuid: savedDraftUuid, subject: "Still queued", delivery_status: "queued" },
+      ]);
+    }
+    return fallback(input, init);
+  });
+
+  renderMail(`/org/example.test/mail?view=outbox&account=${accountUuid}&panel=mail#content`, true);
+
+  const status = await screen.findByRole("list", { name: "Outbox" });
+  await waitFor(() =>
+    expect(currentLocation()).toBe(
+      `REPLACE /org/example.test/mail?panel=mail&account=${accountUuid}&view=outbox#content`,
+    ),
+  );
+  expect(screen.getByRole("button", { name: "Outbox" })).toHaveAccessibleDescription(
+    "1 message needs attention",
+  );
+  expect(within(status).getByText("Earlier failure")).toBeVisible();
+  expect(within(status).getByText("Still queued")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /open outbox/i })).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Needs attention" }));
+  expect(within(status).getByText("Earlier failure")).toBeVisible();
+  expect(within(status).queryByText("Still queued")).toBeNull();
+});
+
+it("keeps mailbox outboxes separate and opens the affected mailbox from the popup", async () => {
+  const user = userEvent.setup();
+  resetToastStateForTests();
+  const secondAccount: WorkspaceMailAccountDto = {
+    ...account,
+    uuid: "99999999-9999-4999-8999-999999999999",
+    settings: { email: "second@example.test" },
+  };
+  const secondFolder: WorkspaceMailFolderDto = {
+    uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    external_account_uuid: secondAccount.uuid,
+    name: "Drafts",
+    kind: "drafts",
+    unread_count: 0,
+  };
+  const fetchImpl = installMailApi();
+  const fallback = fetchImpl.getMockImplementation()!;
+  let secondFailed = false;
+  fetchImpl.mockImplementation(async (input, init) => {
+    const url = requestUrl(input);
+    if (url.pathname.endsWith("/external_accounts/"))
+      return Response.json([account, secondAccount]);
+    if (url.pathname.endsWith("/mail/folders/")) return Response.json([...folders, secondFolder]);
+    if (url.pathname.endsWith("/mail/messages/") && url.searchParams.has("q")) {
+      return messagePage([
+        { ...message, subject: "First mailbox failure", delivery_status: "failed" },
+        {
+          ...message,
+          uuid: savedDraftUuid,
+          external_account_uuid: secondAccount.uuid,
+          folder_uuid: secondFolder.uuid,
+          subject: "Second mailbox message",
+          delivery_status: secondFailed ? "failed" : "queued",
+        },
+      ]);
+    }
+    return fallback(input, init);
+  });
+
+  renderMail(`/mail?account=${accountUuid}&folder=${inboxUuid}`, true);
+  const firstFolders = within(await screen.findByRole("list", { name: "inbox@example.test" }));
+  const firstOutbox = await firstFolders.findByRole("button", { name: "Outbox" });
+  const secondFolders = within(await screen.findByRole("list", { name: "second@example.test" }));
+  const secondOutbox = secondFolders.getByRole("button", { name: "Outbox" });
+  expect(firstOutbox).toHaveAccessibleDescription("1 message needs attention");
+  expect(secondOutbox).not.toHaveAccessibleDescription();
+
+  secondFailed = true;
+  fireEvent(window, new Event("online"));
+  await user.click(await screen.findByRole("button", { name: /open outbox/i }));
+  expect(currentLocation()).toBe(`PUSH /mail?account=${secondAccount.uuid}&view=outbox`);
+  expect(secondOutbox).toHaveAttribute("aria-current", "page");
+  expect(secondOutbox).toHaveAccessibleDescription("1 message needs attention");
+  const secondMessages = within(await screen.findByRole("list", { name: "Outbox" }));
+  expect(secondMessages.getByText("Second mailbox message")).toBeVisible();
+  expect(secondMessages.queryByText("First mailbox failure")).toBeNull();
+
+  await user.click(firstOutbox);
+  expect(currentLocation()).toBe(`PUSH /mail?account=${accountUuid}&view=outbox`);
+  const firstMessages = within(await screen.findByRole("list", { name: "Outbox" }));
+  expect(firstMessages.getByText("First mailbox failure")).toBeVisible();
+  expect(firstMessages.queryByText("Second mailbox message")).toBeNull();
+});
+
+it("shows system folders in design order, then custom folders oldest first", async () => {
+  const rows: [WorkspaceMailFolderDto["kind"], string, string?][] = [
+    ["custom", "Alpha notes", "2026-12-01T10:00:00.001234Z"],
+    ["trash", "Trash"],
+    ["spam", "Spam"],
+    ["custom", "Zeta projects", "2026-12-01T10:00:00.001230Z"],
+    ["custom", "Middle queue", "2026-12-01T10:00:00.00123Z"],
+    ["drafts", "Drafts"],
+    ["sent", "Sent"],
+  ];
+  installMailApi(
+    Promise.resolve(
+      Response.json([
+        ...rows.map(([kind, name, created_at], index) => ({
+          ...folders[0],
+          uuid: `99999999-9999-4999-8999-${String(index).padStart(12, "0")}`,
+          kind,
+          name,
+          created_at,
+        })),
+        ...folders.toReversed(),
+      ]),
+    ),
+  );
+
+  renderMail(`/mail?account=${accountUuid}&folder=${inboxUuid}`);
+  const inboxButton = await screen.findByRole("button", { name: "Inbox" });
+  const folderList = inboxButton.closest("ul");
+  if (folderList == null) throw new Error("Missing folder list");
+  expect(
+    within(folderList)
+      .getAllByRole("button")
+      .map(({ title }) => title)
+      .filter(Boolean),
+  ).toEqual([
+    "Inbox",
+    "Starred",
+    "Sent",
+    "Drafts",
+    "Workspace drafts",
+    "Archive",
+    "Spam",
+    "Trash",
+    "Zeta projects",
+    "Middle queue",
+    "Alpha notes",
+  ]);
+  expect(within(folderList).getAllByRole("button").at(-1)).toHaveTextContent("New folder");
 });
 
 it("keeps Workspace drafts separate from physical IMAP Drafts and opens the saved draft editor", async () => {

@@ -24,6 +24,7 @@ interface ComposeStoryProps {
   seeded: boolean;
   initiallyOpen: boolean;
   bodyHtml?: string;
+  sendPending?: boolean;
   onSend: NonNullable<MailComposeProps["onSend"]>;
   onSchedule: NonNullable<MailComposeProps["onSchedule"]>;
 }
@@ -32,6 +33,7 @@ function ComposeStory({
   seeded,
   initiallyOpen,
   bodyHtml,
+  sendPending,
   onSend,
   onSchedule,
 }: Readonly<ComposeStoryProps>) {
@@ -59,6 +61,7 @@ function ComposeStory({
           { id: "work", email: "work@example.test" },
           { id: "secondary", email: "secondary@example.test" },
         ]}
+        sendPending={sendPending}
         onSend={onSend}
         onSchedule={onSchedule}
       />
@@ -79,6 +82,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Empty: Story = {};
 export const WithRecipientsAndAttachments: Story = { args: { seeded: true } };
+export const Sending: Story = { args: { seeded: true, sendPending: true } };
 export const RestoredFormattedDraft: Story = {
   args: {
     seeded: true,

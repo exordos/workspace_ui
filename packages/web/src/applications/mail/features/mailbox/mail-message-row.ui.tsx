@@ -58,9 +58,9 @@ export function MailMessageRow({
         <span className="flex w-4 shrink-0 items-center justify-center">
           <Checkbox
             checked={selected}
+            shape="square"
             onChange={onToggleSelected}
             aria-label={t("mail.list.selectMessage", { subject })}
-            className="mail-square-checkbox"
           />
         </span>
       ) : null}

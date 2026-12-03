@@ -21,3 +21,23 @@ select:focus-visible,
 [contenteditable="true"]:focus-visible {
   @apply outline-1 outline-offset-0 outline-accent-soft;
 }
+
+/* Browsers also match :focus-visible on editable fields focused by a pointer. */
+:root:not([data-tab-navigation])
+  .keyboard-focus-fields
+  :is(
+    input:not([type="checkbox"], [type="radio"]),
+    textarea,
+    select,
+    [contenteditable="true"],
+    button[role="combobox"]
+  ):focus,
+:root:not([data-tab-navigation]) .keyboard-focus-field-ring:focus-within {
+  outline: none;
+  box-shadow: none;
+}
+
+:root:not([data-tab-navigation]) .keyboard-focus-fields button[role="combobox"]:focus,
+:root:not([data-tab-navigation]) .keyboard-focus-field-border:focus-within {
+  border-color: var(--color-border-subtle);
+}

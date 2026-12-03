@@ -166,7 +166,7 @@ function createMailRuntime(owner: WorkspaceRuntimeOwner, loginId: string) {
         outgoing.observeMessage(event.snapshot, isCurrent);
         return;
       case "mail.message.deleted":
-        return messages.applyMailMessageEvent(
+        await messages.applyMailMessageEvent(
           {
             uuid: event.snapshot.uuid,
             folderUuid: event.snapshot.folder_uuid ?? undefined,
@@ -174,6 +174,8 @@ function createMailRuntime(owner: WorkspaceRuntimeOwner, loginId: string) {
           position,
           isCurrent,
         );
+        outgoing.observeMessageDeletion(event.snapshot.uuid, isCurrent);
+        return;
       case "mail.folder.created":
       case "mail.folder.updated":
       case "mail.folder.deleted":
@@ -196,7 +198,8 @@ function createMailRuntime(owner: WorkspaceRuntimeOwner, loginId: string) {
     if (activeCacheScope == null || getRuntimeContext() == null) return;
     await mailboxes.refresh();
     if (isCurrent() && activeCacheScope != null) {
-      void outgoing.reconcile();
+      void outgoing.reconcileAttempts();
+      void outgoing.refreshOutbox();
       await messages.refreshOpenRealtimeSnapshot(activeCacheScope);
     }
   }

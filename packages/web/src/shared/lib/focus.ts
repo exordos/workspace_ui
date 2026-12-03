@@ -259,14 +259,33 @@ export function focusMainContent(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Init: F6 zone cycling, skip-link
+// Init: field focus visibility and F6 zone cycling
 // ---------------------------------------------------------------------------
+
+export function initTabNavigation(): () => void {
+  const root = document.documentElement;
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      root.setAttribute("data-tab-navigation", "");
+    }
+  };
+  const onPointerDown = () => root.removeAttribute("data-tab-navigation");
+
+  window.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("pointerdown", onPointerDown, true);
+  return () => {
+    window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("pointerdown", onPointerDown, true);
+    onPointerDown();
+  };
+}
 
 let initialized = false;
 
 export function initFocusManagement(): () => void {
   if (initialized) return () => {};
   initialized = true;
+  const stopTabNavigation = initTabNavigation();
 
   const handler = (e: KeyboardEvent) => {
     if (e.key !== "F6" || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -279,6 +298,7 @@ export function initFocusManagement(): () => void {
   window.addEventListener("keydown", handler);
 
   return () => {
+    stopTabNavigation();
     window.removeEventListener("keydown", handler);
     initialized = false;
   };

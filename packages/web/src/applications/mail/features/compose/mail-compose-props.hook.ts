@@ -34,10 +34,13 @@ export function useMailComposeProps(
   const [active, setActive] = useState<{
     uuid: string;
     editorUuid?: string;
-    mode?: MailDraftResponseMode;
   }>();
   const [editorVersion, setEditorVersion] = useState(0);
-  const draft = active == null ? undefined : drafts.snapshot(active.uuid);
+  const draftExists = useSyncExternalStore(
+    drafts.subscribe,
+    () => active != null && drafts.snapshot(active.uuid) != null,
+  );
+  const draft = draftExists && active != null ? drafts.snapshot(active.uuid) : undefined;
   const sendPending = useSyncExternalStore(
     outgoing.subscribe,
     () => active != null && outgoing.isPreparing(active.uuid),
@@ -76,15 +79,18 @@ export function useMailComposeProps(
 
   function openCompose() {
     if (sender == null) return;
-    const latest = drafts.latest();
-    const next =
-      latest != null && isAvailable(latest.fields.senderId) ? latest : drafts.create(sender.id);
+    const next = drafts.create(sender.id);
     if (next != null) setActive({ uuid: next.uuid });
   }
 
   function openSavedDraft(senderId: string, serverUuid: string) {
     const saved = drafts.openSaved(senderId, serverUuid);
     if (saved != null) setActive({ uuid: saved.uuid });
+  }
+
+  function openLocalDraft(senderId: string, uuid: string) {
+    const local = drafts.openLocal(senderId, uuid);
+    if (local != null) setActive({ uuid: local.uuid });
   }
 
   async function openFailedDraft(serverUuid: string) {
@@ -106,10 +112,15 @@ export function useMailComposeProps(
         ? undefined
         : mailboxes?.get(source.external_account_uuid);
     if (mailbox == null) return;
-    const response = drafts.createResponse(source, mailbox.email, mode, quote, (index) =>
-      t("mail.reader.attachmentName", { number: index + 1 }),
+    const response = drafts.openResponse(
+      source,
+      mailbox.email,
+      mode,
+      quote,
+      (index) => t("mail.reader.attachmentName", { number: index + 1 }),
+      isAvailable,
     );
-    if (response != null) setActive({ uuid: response.uuid, mode });
+    if (response != null) setActive({ uuid: response.uuid });
   }
 
   function submitDraft(uuid: string, editor: MailComposeDraft) {
@@ -141,7 +152,7 @@ export function useMailComposeProps(
       : {
           draftKey: `${active?.editorUuid ?? draft.uuid}:${editorVersion}`,
           open: true,
-          mode: active?.mode ?? (draft.fields.replyToUuid == null ? "new" : "reply"),
+          mode: draft.response?.mode ?? (draft.fields.replyToUuid == null ? "new" : "reply"),
           // A reply is valid only in the source mailbox.
           senders:
             draft.fields.replyToUuid == null
@@ -161,7 +172,9 @@ export function useMailComposeProps(
             },
           },
           onOpenChange: (open) => {
-            if (!open) setActive((current) => (current?.uuid === draft.uuid ? undefined : current));
+            if (open) return;
+            drafts.close(draft.uuid);
+            setActive((current) => (current?.uuid === draft.uuid ? undefined : current));
           },
           sendPending,
           sendRecovery:
@@ -179,18 +192,6 @@ export function useMailComposeProps(
                         },
                 },
           onSend: (editor) => submitDraft(draft.uuid, editor),
-          onSave: () => {
-            const current = drafts.snapshot(draft.uuid);
-            if (current == null) return;
-            void drafts
-              .save(current.uuid, current.revision)
-              .then((saved) => {
-                if (saved != null && drafts.snapshot(current.uuid)?.revision === current.revision) {
-                  toast.success(t("mail.compose.draftSaved"));
-                }
-              })
-              .catch(() => toast.error(t("mail.compose.draftSaveError")));
-          },
           onDiscard: async () => {
             try {
               return await drafts.discard(draft.uuid);
@@ -204,6 +205,7 @@ export function useMailComposeProps(
   return {
     compose,
     openSavedDraft,
+    openLocalDraft,
     openFailedDraft,
     openResponse,
     onCompose: sender == null ? undefined : openCompose,

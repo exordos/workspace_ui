@@ -64,31 +64,33 @@ export function MailComposeLinkDialog({
         />
       }
     >
-      <label htmlFor={id} className="mb-2 block text-sm text-text-secondary">
-        {t("mail.compose.linkAddress")}
-      </label>
-      <input
-        ref={input}
-        id={id}
-        value={value}
-        inputMode="url"
-        autoComplete="off"
-        aria-invalid={invalid || undefined}
-        aria-describedby={invalid ? `${id}-error` : undefined}
-        className="h-10 w-full rounded-lg bg-text-field-bg px-3 text-sm"
-        onChange={(event) => {
-          setValue(event.target.value);
-          setInvalid(false);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) submit();
-        }}
-      />
-      {invalid && (
-        <p id={`${id}-error`} className="mt-2 text-xs text-danger">
-          {t("mail.compose.invalidLink")}
-        </p>
-      )}
+      <div className="keyboard-focus-fields">
+        <label htmlFor={id} className="mb-2 block text-sm text-text-secondary">
+          {t("mail.compose.linkAddress")}
+        </label>
+        <input
+          ref={input}
+          id={id}
+          value={value}
+          inputMode="url"
+          autoComplete="off"
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? `${id}-error` : undefined}
+          className="h-10 w-full rounded-lg bg-text-field-bg px-3 text-sm"
+          onChange={(event) => {
+            setValue(event.target.value);
+            setInvalid(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) submit();
+          }}
+        />
+        {invalid && (
+          <p id={`${id}-error`} className="mt-2 text-xs text-danger">
+            {t("mail.compose.invalidLink")}
+          </p>
+        )}
+      </div>
     </AppDialog>
   );
 }
@@ -124,7 +126,12 @@ export function MailComposeScheduleDialog({
         />
       }
     >
-      <DateTimePicker value={date} onValueChange={setDate} min={min} />
+      <DateTimePicker
+        className="keyboard-focus-fields"
+        value={date}
+        onValueChange={setDate}
+        min={min}
+      />
     </AppDialog>
   );
 }

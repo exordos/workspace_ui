@@ -84,7 +84,7 @@ export function MailConnectDialog({
         onRestoreFocus();
       }}
     >
-      <form onSubmit={submit}>
+      <form className="keyboard-focus-fields" onSubmit={submit}>
         <fieldset className="space-y-2" disabled={submitting}>
           {MAIN_FIELDS.map(({ name, type, autoComplete }) => (
             <FormField key={name} label={t(`mail.connect.${name}`)} htmlFor={`${id}-${name}`}>

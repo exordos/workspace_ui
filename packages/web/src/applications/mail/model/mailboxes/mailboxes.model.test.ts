@@ -93,6 +93,24 @@ describe("Mailboxes catalog loading", () => {
 
   afterEach(() => useWorkspaceAuthStore.getState().clear());
 
+  it("rejects a repeated pagination marker without publishing a partial catalog", async () => {
+    const mailboxes = createMailboxes(owner, () => null);
+    vi.mocked(listMailAccounts).mockResolvedValue(page([account]));
+    vi.mocked(listFolders)
+      .mockResolvedValueOnce(page([folder], "marker-a"))
+      .mockResolvedValueOnce(page([], "marker-b"))
+      .mockResolvedValueOnce(page([], "marker-a"));
+
+    await mailboxes.refresh();
+
+    expect(listFolders).toHaveBeenCalledTimes(3);
+    expect(mailboxes.getSnapshot()).toMatchObject({
+      tree: null,
+      isLoading: false,
+      error: new Error("Mail page marker did not advance"),
+    });
+  });
+
   it("publishes a created account even when the catalog refresh fails", async () => {
     const pending = { ...account, status: "new" } as const;
     const mailboxes = createMailboxes(owner, () => null);

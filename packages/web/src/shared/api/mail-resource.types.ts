@@ -10,6 +10,7 @@ export interface WorkspaceMailFolderDto {
   name: string;
   kind: "inbox" | "sent" | "drafts" | "trash" | "spam" | "archive" | "custom";
   unread_count: number;
+  created_at?: string;
 }
 
 export interface WorkspaceMailMessageDto {
@@ -111,6 +112,7 @@ export function isMailFolder(value: unknown): value is WorkspaceMailFolderDto {
     isRecord(value) &&
     isWorkspaceUuid(value.uuid) &&
     (value.external_account_uuid == null || isWorkspaceUuid(value.external_account_uuid)) &&
+    (value.created_at === undefined || isUtcTimestamp(value.created_at)) &&
     typeof value.name === "string" &&
     value.name.length > 0 &&
     (value.kind === "inbox" ||

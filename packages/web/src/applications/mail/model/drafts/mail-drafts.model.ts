@@ -2,6 +2,9 @@ import { createStore } from "zustand/vanilla";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { isMailMessage, type WorkspaceMailMessageDto } from "~/shared/api/mail-resource.types";
 import { getWorkspaceFileMetadata, uploadWorkspaceFile } from "~/shared/api/messenger-files.api";
+import { stripHtml } from "~/shared/lib/html";
+import { createLogger } from "~/shared/lib/logger";
+import { parseWorkspaceMessageFileHref } from "~/shared/lib/workspace-message-render/workspace-message-file-reference.lib";
 import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
 import { captureMailRequestContext } from "../mail-request-context.lib";
 import { mailQuoteHtml, mailReplyRecipients, mailResponseSubject } from "./mail-draft-response.lib";
@@ -12,6 +15,10 @@ import {
 } from "./mail-draft-sync.lib";
 import type { MailDraftResponseMode } from "./mail-draft-response.lib";
 import type { MailDraftServerOptions } from "./mail-draft-sync.lib";
+
+const AUTOSAVE_DELAY_MS = 500;
+const EMPTY_LOCAL_DRAFTS: readonly MailDraftWorkingCopy[] = [];
+const log = createLogger("mail:drafts");
 
 export interface MailDraftRecipient {
   readonly email: string;
@@ -48,8 +55,16 @@ export interface MailDraftSnapshot {
 }
 
 export interface MailDraftWorkingCopy extends MailDraftSnapshot {
+  readonly updatedAt?: string;
+  readonly response?: MailDraftResponseContext;
   readonly confirmedRevision?: number;
   readonly conflict?: WorkspaceMailMessageDto;
+}
+
+interface MailDraftResponseContext {
+  readonly sourceUuid: string;
+  readonly sourceMailboxId: string;
+  readonly mode: MailDraftResponseMode;
 }
 
 export interface MailDraftConfirmation {
@@ -138,6 +153,24 @@ function isFields(value: unknown): value is MailDraftFields {
   );
 }
 
+function isResponseContext(value: unknown): value is MailDraftResponseContext {
+  return (
+    isRecord(value) &&
+    isWorkspaceUuid(value.sourceUuid) &&
+    isWorkspaceUuid(value.sourceMailboxId) &&
+    (value.mode === "reply" || value.mode === "replyAll" || value.mode === "forward")
+  );
+}
+
+function hasDraftContent({ fields }: MailDraftWorkingCopy): boolean {
+  return (
+    fields.subject.trim() !== "" ||
+    fields.to.length + fields.cc.length + fields.bcc.length + fields.attachments.length > 0 ||
+    stripHtml(fields.bodyHtml).replaceAll("&nbsp;", "").trim() !== "" ||
+    /<(?:hr|table)\b/i.test(fields.bodyHtml)
+  );
+}
+
 function readDraft(key: string, uuid: string): MailDraftWorkingCopy | undefined {
   const stored = readStorage(key);
   if (stored == null) return;
@@ -155,6 +188,8 @@ function readDraft(key: string, uuid: string): MailDraftWorkingCopy | undefined 
         uuid,
         revision: value.revision,
         fields: value.fields,
+        ...(typeof value.updatedAt === "string" ? { updatedAt: value.updatedAt } : {}),
+        ...(isResponseContext(value.response) ? { response: value.response } : {}),
         ...("confirmedRevision" in value && typeof value.confirmedRevision === "number"
           ? { confirmedRevision: value.confirmedRevision }
           : {}),
@@ -177,6 +212,8 @@ export function createMailDrafts(
   const prefix = storagePrefix(ownerKey, loginId);
   const latestKey = `${prefix}latest`;
   const drafts = new Map<string, MailDraftWorkingCopy>();
+  const localLists = new Map<string, readonly MailDraftWorkingCopy[]>();
+  const autosaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const verifiedRevisions = new Map<string, number>();
   const attachmentWork = new WeakMap<MailDraftAttachment, Promise<MailDraftAttachment>>();
   const changes = createStore(() => 0);
@@ -184,6 +221,7 @@ export function createMailDrafts(
     (uuid: string, replacementUuid: string | undefined, serverUuid: string) => void
   >();
   let latestUuid: string | null | undefined;
+  let restoredLocalDrafts = false;
   const sync =
     server == null
       ? undefined
@@ -203,9 +241,60 @@ export function createMailDrafts(
 
   function snapshot(uuid: string): MailDraftWorkingCopy | undefined {
     if (!isCurrent()) return;
-    const draft = drafts.get(uuid) ?? readDraft(`${prefix}${uuid}`, uuid);
-    if (draft != null) drafts.set(uuid, draft);
-    return draft;
+    const cached = drafts.get(uuid);
+    if (cached != null) return cached;
+    const restored = readDraft(`${prefix}${uuid}`, uuid);
+    if (restored != null) {
+      drafts.set(uuid, restored);
+      invalidateLocalList(restored.fields.senderId);
+    }
+    return restored;
+  }
+
+  function restoreLocalDrafts(): void {
+    if (restoredLocalDrafts) return;
+    restoredLocalDrafts = true;
+    try {
+      const storage = window.localStorage;
+      for (let index = 0; index < storage.length; index++) {
+        const key = storage.key(index);
+        if (!key?.startsWith(prefix)) continue;
+        const uuid = key.slice(prefix.length);
+        if (isWorkspaceUuid(uuid)) snapshot(uuid);
+      }
+    } catch {
+      // The in-memory copies remain available when storage is disabled.
+    }
+  }
+
+  function getLocalDrafts(
+    senderId: string,
+    includeConfirmed = false,
+  ): readonly MailDraftWorkingCopy[] {
+    if (!isCurrent()) return EMPTY_LOCAL_DRAFTS;
+    restoreLocalDrafts();
+    const key = includeConfirmed ? `${senderId}:all` : senderId;
+    const cached = localLists.get(key);
+    if (cached != null) return cached;
+    const copies = [...drafts.values()]
+      .filter(
+        (draft) =>
+          draft.fields.senderId === senderId &&
+          (includeConfirmed ||
+            draft.confirmedRevision !== draft.revision ||
+            draft.conflict != null) &&
+          hasDraftContent(draft),
+      )
+      .sort((left, right) => (right.updatedAt ?? "").localeCompare(left.updatedAt ?? ""));
+    const list = copies.length === 0 ? EMPTY_LOCAL_DRAFTS : copies;
+    localLists.set(key, list);
+    return list;
+  }
+
+  function invalidateLocalList(senderId: string | null | undefined): void {
+    if (senderId == null) return;
+    localLists.delete(senderId);
+    localLists.delete(`${senderId}:all`);
   }
 
   function persist(draft: MailDraftWorkingCopy, activate = true): void {
@@ -225,18 +314,53 @@ export function createMailDrafts(
       latestUuid = draft.uuid;
       writeStorage(latestKey, draft.uuid);
     }
+    invalidateLocalList(drafts.get(draft.uuid)?.fields.senderId);
+    invalidateLocalList(fields.senderId);
     drafts.set(draft.uuid, draft);
     changes.setState((version) => version + 1);
   }
 
+  function getSavableDraft(uuid: string, revision: number): MailDraftWorkingCopy | undefined {
+    const draft = snapshot(uuid);
+    if (
+      draft?.revision === revision &&
+      draft.conflict == null &&
+      draft.fields.attachments.every(({ urn }) => urn != null)
+    ) {
+      return draft;
+    }
+  }
+
+  function scheduleAutosave({ uuid, revision, confirmedRevision }: MailDraftWorkingCopy): void {
+    if (sync == null || revision === confirmedRevision) return;
+    clearTimeout(autosaveTimers.get(uuid));
+    autosaveTimers.set(
+      uuid,
+      setTimeout(() => {
+        autosaveTimers.delete(uuid);
+        void sync
+          .save(uuid, () => {
+            // The queue may have been held by an in-flight save or send.
+            const draft = getSavableDraft(uuid, revision);
+            if (draft?.confirmedRevision !== revision) return draft;
+          })
+          .catch(() => log.warn("Could not autosave the mail draft"));
+      }, AUTOSAVE_DELAY_MS),
+    );
+  }
+
   function discardLocal(uuid: string): void {
-    if (snapshot(uuid) == null) return;
+    const draft = snapshot(uuid);
+    if (draft == null) return;
+    clearTimeout(autosaveTimers.get(uuid));
+    autosaveTimers.delete(uuid);
     writeStorage(`${prefix}${uuid}`, null);
     if ((latestUuid ?? readStorage(latestKey)) === uuid) {
       latestUuid = null;
       writeStorage(latestKey, null);
     }
     drafts.delete(uuid);
+    invalidateLocalList(draft.fields.senderId);
     verifiedRevisions.delete(uuid);
     changes.setState((version) => version + 1);
   }
@@ -253,15 +377,13 @@ export function createMailDrafts(
         !matchesMailDraftContent(draft.fields, message);
       const replacementUuid = retain ? crypto.randomUUID() : undefined;
       if (replacementUuid != null) {
-        persist(
-          {
-            uuid: replacementUuid,
-            revision: draft.revision,
-            fields: draft.fields,
-            conflict: draft.conflict,
-          },
-          (latestUuid ?? readStorage(latestKey)) === uuid,
-        );
+        const replacement = {
+          ...draft,
+          uuid: replacementUuid,
+          confirmedRevision: undefined,
+        };
+        persist(replacement, (latestUuid ?? readStorage(latestKey)) === uuid);
+        scheduleAutosave(replacement);
       }
       discardLocal(uuid);
       for (const listener of sentListeners) listener(uuid, replacementUuid, message.uuid);
@@ -285,17 +407,25 @@ export function createMailDrafts(
     const next = {
       ...draft,
       revision: draft.revision + 1,
+      updatedAt: new Date().toISOString(),
       fields: { ...draft.fields, ...patch },
     };
     persist(next);
+    scheduleAutosave(next);
     return next;
   }
 
-  function create(senderId: string, seed: Partial<Omit<MailDraftFields, "senderId">> = {}) {
+  function create(
+    senderId: string,
+    seed: Partial<Omit<MailDraftFields, "senderId">> = {},
+    response?: MailDraftResponseContext,
+  ) {
     if (!isCurrent()) return;
     const draft: MailDraftWorkingCopy = {
       uuid: crypto.randomUUID(),
       revision: 0,
+      updatedAt: new Date().toISOString(),
+      ...(response == null ? {} : { response }),
       fields: {
         senderId,
         to: [],
@@ -308,6 +438,7 @@ export function createMailDrafts(
       },
     };
     persist(draft);
+    if (Object.keys(seed).length > 0) scheduleAutosave(draft);
     return draft;
   }
 
@@ -323,18 +454,17 @@ export function createMailDrafts(
         snapshot(uuid) ??
         [...drafts.values()].find((draft) => draft.fields.attachments.includes(pending));
       if (current?.fields.attachments.includes(pending)) {
-        persist(
-          {
-            ...current,
-            fields: {
-              ...current.fields,
-              attachments: current.fields.attachments.map((entry) =>
-                entry === pending ? resolved : entry,
-              ),
-            },
+        const next = {
+          ...current,
+          fields: {
+            ...current.fields,
+            attachments: current.fields.attachments.map((entry) =>
+              entry === pending ? resolved : entry,
+            ),
           },
-          false,
-        );
+        };
+        persist(next, false);
+        if (resolved.urn != null) scheduleAutosave(next);
       }
       return resolved;
     });
@@ -351,37 +481,55 @@ export function createMailDrafts(
       useWorkspaceAuthStore.getState().sessionSelectionGeneration === selection;
   }
 
-  function createResponse(
+  function openResponse(
     source: WorkspaceMailMessageDto,
     senderEmail: string,
     mode: MailDraftResponseMode,
     quote: string,
     attachmentName: (index: number) => string,
+    isSenderAvailable?: (senderId: string | null) => boolean,
   ): MailDraftWorkingCopy | undefined {
     const senderId = source.external_account_uuid;
-    if (senderId == null) return;
+    if (senderId == null || !isCurrent()) return;
+    restoreLocalDrafts();
+    const existing = [...drafts.values()].find(
+      ({ response, fields }) =>
+        response?.sourceMailboxId === senderId &&
+        response.sourceUuid === source.uuid &&
+        response.mode === mode &&
+        (isSenderAvailable == null || isSenderAvailable(fields.senderId)),
+    );
+    if (existing != null) {
+      scheduleAutosave(existing);
+      return existing;
+    }
+    const response = { sourceUuid: source.uuid, sourceMailboxId: senderId, mode };
     const seed = {
       subject: mailResponseSubject(mode, source.subject),
       bodyHtml: mailQuoteHtml(quote),
     };
     if (mode !== "forward") {
-      return create(senderId, {
-        ...seed,
-        ...mailReplyRecipients(source, senderEmail, mode === "replyAll"),
-        replyToUuid: source.uuid,
-      });
+      return create(
+        senderId,
+        {
+          ...seed,
+          ...mailReplyRecipients(source, senderEmail, mode === "replyAll"),
+          replyToUuid: source.uuid,
+        },
+        response,
+      );
     }
 
     const request =
       server == null ? null : captureMailRequestContext(server.getRuntimeContext, server.signal);
     const isUploading = request == null ? undefined : currentAttachmentAttempt();
     const attachments = source.attachment_urns.flatMap((urn, index) => {
-      const id = urn.slice("urn:file:".length);
-      return /^urn:file:/i.test(urn) && isWorkspaceUuid(id)
-        ? [{ id, name: attachmentName(index), isUploading }]
+      const file = parseWorkspaceMessageFileHref(urn, "");
+      return file != null && /^urn:file:/i.test(file.href) && isWorkspaceUuid(file.fileUuid)
+        ? [{ id: file.fileUuid, name: attachmentName(index), isUploading }]
         : [];
     });
-    const draft = create(senderId, { ...seed, attachments });
+    const draft = create(senderId, { ...seed, attachments }, response);
     if (draft != null && request != null) {
       for (const entry of attachments) {
         const { id, name } = entry;
@@ -450,11 +598,45 @@ export function createMailDrafts(
       };
     },
     observeServerDraftDeletion(serverUuid: string) {
-      if (isCurrent()) sync?.observeDeletion(serverUuid);
+      if (!isCurrent() || sync == null) return;
+      const uuid = sync.getLocalRef(serverUuid);
+      const local = snapshot(uuid);
+      const senderId = local?.fields.senderId;
+      const cleanBindingRemoved =
+        local != null &&
+        senderId != null &&
+        local.confirmedRevision === local.revision &&
+        local.conflict == null &&
+        !server?.isWriteBlocked?.(uuid) &&
+        sync.forgetDeletedBinding(uuid, serverUuid, senderId);
+      if (cleanBindingRemoved) discardLocal(uuid);
+      sync.observeDeletion(serverUuid, cleanBindingRemoved ? senderId : undefined);
     },
     subscribeList: (listener: () => void) => sync?.subscribeList(listener) ?? (() => {}),
     getList: (senderId: string) => sync?.getList(senderId),
     loadList: (senderId: string, more?: boolean) => sync?.loadList(senderId, more),
+    getLocalDrafts,
+    getLocalDraftUuid: (serverUuid: string) =>
+      (isCurrent() ? sync?.getLocalRef(serverUuid) : undefined) ?? serverUuid,
+    openLocal(senderId: string, uuid: string): MailDraftWorkingCopy | undefined {
+      const local = snapshot(uuid);
+      if (local?.fields.senderId !== senderId) return;
+      scheduleAutosave(local);
+      return local;
+    },
+    close(uuid: string): void {
+      const local = snapshot(uuid);
+      if (
+        local?.revision === 0 &&
+        local.confirmedRevision == null &&
+        local.response == null &&
+        !hasDraftContent(local) &&
+        !sync?.hasBinding(uuid) &&
+        !server?.isWriteBlocked?.(uuid)
+      ) {
+        discardLocal(uuid);
+      }
+    },
     openSaved(senderId: string, serverUuid: string): MailDraftWorkingCopy | undefined {
       if (!isCurrent() || sync == null) return;
       const message = sync.getList(senderId)?.page?.items.find(({ uuid }) => uuid === serverUuid);
@@ -462,6 +644,7 @@ export function createMailDrafts(
       const uuid = sync.getLocalRef(serverUuid);
       const local = snapshot(uuid);
       if (local != null) {
+        if (local.fields.senderId !== senderId) return;
         void sync.observeServerDraft(message, isCurrent, false);
         if (latestUuid !== uuid) persist(local);
         return local;
@@ -469,6 +652,7 @@ export function createMailDrafts(
       const draft = {
         uuid,
         revision: 0,
+        updatedAt: message.updated_at,
         fields: fieldsFromMailDraft(message, senderId),
         confirmedRevision: 0,
       };
@@ -482,7 +666,7 @@ export function createMailDrafts(
       return latestUuid == null ? undefined : snapshot(latestUuid);
     },
     create,
-    createResponse,
+    openResponse,
     copyFailedMessage(message: WorkspaceMailMessageDto): MailDraftWorkingCopy | undefined {
       const senderId = message.external_account_uuid;
       if (senderId != null) return create(senderId, fieldsFromMailDraft(message, senderId));
@@ -495,12 +679,8 @@ export function createMailDrafts(
       await addAttachments(uuid, [{ ...attachment, file: attachment.file }], id);
     },
     async save(uuid: string, revision: number): Promise<MailDraftConfirmation | undefined> {
-      const draft = snapshot(uuid);
-      if (
-        draft?.revision === revision &&
-        draft.conflict == null &&
-        draft.fields.attachments.every(({ urn }) => urn != null)
-      ) {
+      const draft = getSavableDraft(uuid, revision);
+      if (draft != null) {
         return sync?.save(uuid, () => ({ uuid, revision, fields: draft.fields }));
       }
     },
@@ -543,20 +723,19 @@ export function createMailDrafts(
       const revision = draft.revision + 1;
       const bound = sync.hasBinding(uuid, remote.uuid);
       if (bound) sync.attach(uuid, remote, sender);
-      persist(
-        {
-          ...draft,
-          revision,
-          conflict: undefined,
-          ...(choice === "server"
-            ? {
-                fields: fieldsFromMailDraft(remote, sender),
-                confirmedRevision: bound ? revision : undefined,
-              }
-            : {}),
-        },
-        false,
-      );
+      const next = {
+        ...draft,
+        revision,
+        conflict: undefined,
+        ...(choice === "server"
+          ? {
+              fields: fieldsFromMailDraft(remote, sender),
+              confirmedRevision: bound ? revision : undefined,
+            }
+          : {}),
+      };
+      persist(next, false);
+      scheduleAutosave(next);
       return true;
     },
     async discard(uuid: string): Promise<boolean> {

@@ -17,7 +17,6 @@ export interface MailWorkspaceProps {
   list: MailListProps;
   listState?: ReactNode;
   storageNotice?: string;
-  outgoingStatus?: ReactNode;
   reader?: MailReaderProps;
   readerState?: { messageId: string; content: ReactNode };
   compose?: Omit<MailComposeProps, "container"> & {
@@ -86,7 +85,6 @@ export function MailWorkspace({
   list,
   listState,
   storageNotice,
-  outgoingStatus,
   reader,
   readerState,
   compose,
@@ -105,7 +103,9 @@ export function MailWorkspace({
   const composeMinimized =
     compose?.minimized ?? (compose != null && minimizedDraftKey === compose.draftKey);
   const composeModalOpen = composeOpen && !composeMinimized;
+  const selectedOutboxAccount = sidebar.accounts.find(({ outbox }) => outbox?.selected)?.id;
   const previousReaderId = useRef(readerId);
+  const previousOutboxAccount = useRef(selectedOutboxAccount);
   const previousComposeOpen = useRef(composeOpen);
   // A new folder resets list controls, while opening a letter preserves them.
   const folderKey = JSON.stringify([sidebar.activeAccountId, sidebar.activeFolderId]);
@@ -122,6 +122,13 @@ export function MailWorkspace({
       readerPane.current?.focus({ preventScroll: true });
     }
   }, [readerId, composeModalOpen, folderKey]);
+
+  useLayoutEffect(() => {
+    const enteredOutbox =
+      selectedOutboxAccount != null && previousOutboxAccount.current !== selectedOutboxAccount;
+    previousOutboxAccount.current = selectedOutboxAccount;
+    if (enteredOutbox && !composeModalOpen) listPane.current?.focus({ preventScroll: true });
+  }, [selectedOutboxAccount, composeModalOpen]);
 
   useLayoutEffect(() => {
     const wasOpen = previousComposeOpen.current;
@@ -175,7 +182,6 @@ export function MailWorkspace({
             {storageNotice}
           </p>
         ) : null}
-        {outgoingStatus}
         <div
           className="mail-workspace__pane"
           ref={listPane}
