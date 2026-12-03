@@ -146,6 +146,7 @@ interface MailMessageWindow {
   readonly key: string;
   readonly query: MailWindowScope;
   readonly store: StoreApi<MailMessageWindowSnapshot>;
+  readonly consumedPageMarkers: Set<string>;
   latestAttempt?: Promise<void>;
   markerRecovery?: "attempted" | "blocked";
   pending?: {
@@ -211,6 +212,7 @@ export function createMailMessages(
       key,
       query,
       store: createStore<MailMessageWindowSnapshot>(() => EMPTY_WINDOW),
+      consumedPageMarkers: new Set<string>(),
     };
     windows.set(key, window);
     return window;
@@ -293,6 +295,7 @@ export function createMailMessages(
       for (const window of windows.values()) {
         window.pending = undefined;
         window.latestAttempt = undefined;
+        window.consumedPageMarkers.clear();
         window.store.setState(EMPTY_WINDOW, true);
       }
       localIntent = null;
@@ -362,6 +365,7 @@ export function createMailMessages(
       window.pending = undefined;
       window.latestAttempt = undefined;
       window.markerRecovery = undefined;
+      window.consumedPageMarkers.clear();
       window.store.setState(EMPTY_WINDOW, true);
     }
     const removed = new Set<string>();
@@ -915,7 +919,12 @@ export function createMailMessages(
       response: WorkspaceCollectionPage<WorkspaceMailMessageDto>,
     ): Promise<void> {
       if (!canApply()) return finish();
-      if (pageMarker != null && response.nextPageMarker === pageMarker) {
+      const { nextPageMarker } = response;
+      if (
+        pageMarker != null &&
+        nextPageMarker != null &&
+        (nextPageMarker === pageMarker || window.consumedPageMarkers.has(nextPageMarker))
+      ) {
         window.markerRecovery = "blocked";
         return finish({
           error: { operation, cause: new Error("Mail page marker did not advance") },
@@ -931,7 +940,7 @@ export function createMailMessages(
           incoming.set(message.uuid, toMailMessageRecord(message));
         }
       }
-      const merged = mergePage(page, incoming, response.nextPageMarker, operation);
+      const merged = mergePage(page, incoming, nextPageMarker, operation);
       const validatedAt = Date.now();
       if (writePosition != null && cache?.savePage != null) {
         const result = await cache.savePage(
@@ -956,6 +965,8 @@ export function createMailMessages(
           return finishConflict();
         }
       }
+      if (pageMarker == null || nextPageMarker == null) window.consumedPageMarkers.clear();
+      else window.consumedPageMarkers.add(pageMarker);
       publishRecords(incoming.values(), { source: "network", validatedAt });
       finish({ page: merged, freshness: { source: "network", validatedAt } });
     }
@@ -964,6 +975,7 @@ export function createMailMessages(
       if (!canApply()) return finish();
       if (cause instanceof MessengerApiError && cause.status === 403) {
         window.latestAttempt = undefined;
+        window.consumedPageMarkers.clear();
         return finish({ page: null, freshness: null, error: { operation, cause } });
       }
       const missingMarker = pageMarker != null && isMailRecordNotFound(cause);
@@ -1004,6 +1016,7 @@ export function createMailMessages(
         );
       if (coverage == null && members.length === 0) {
         if (replace) {
+          window.consumedPageMarkers.clear();
           page = null;
           window.store.setState({ page, freshness: null });
         }
@@ -1022,6 +1035,7 @@ export function createMailMessages(
         gapBeforeUuid: coverage == null ? (tailUuids[0] ?? null) : coverage.gapBeforeUuid,
         nextPageMarker: coverage?.nextPageMarker ?? null,
       };
+      window.consumedPageMarkers.clear();
       window.store.setState({ page, freshness });
     }
 
@@ -1210,6 +1224,7 @@ export function createMailMessages(
       window.pending = undefined;
       window.latestAttempt = undefined;
       window.markerRecovery = undefined;
+      window.consumedPageMarkers.clear();
       window.store.setState({
         page:
           page == null

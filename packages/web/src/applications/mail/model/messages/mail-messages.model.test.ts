@@ -590,6 +590,78 @@ describe("Mail message windows", () => {
     expect(messages.getWindowSnapshot(inbox).error).toBeNull();
   });
 
+  it.each(["folder", "server search"])(
+    "stops a marker cycle in %s and restarts from the head",
+    async (scope) => {
+      const messages = startSession();
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(page("A", "cursor/A"))
+        .mockResolvedValueOnce(page("B", "cursor/B"))
+        .mockResolvedValueOnce(page("C", "cursor/A"))
+        .mockResolvedValueOnce(page("D", "cursor/D"))
+        .mockResolvedValueOnce(page("E", "cursor/A"))
+        .mockResolvedValueOnce(page("F"));
+      vi.stubGlobal("fetch", fetchImpl);
+
+      const intent =
+        scope === "server search"
+          ? messages.setSearchQuery({ ...inbox, mode: "server", subject: "Plan" })
+          : null;
+      const { loadMore, getSnapshot, retry } =
+        intent == null
+          ? {
+              loadMore: () => messages.loadMore(inbox),
+              getSnapshot: () => messages.getWindowSnapshot(inbox),
+              retry: () => messages.retry(inbox),
+            }
+          : {
+              loadMore: () => messages.serverSearch.loadMore(intent),
+              getSnapshot: () => messages.serverSearch.getSnapshot(intent),
+              retry: () => messages.serverSearch.retry(intent),
+            };
+      if (intent == null) await messages.refreshFolder(inbox);
+      else {
+        messages.serverSearch.open(intent);
+        await loadMore();
+      }
+
+      await loadMore();
+      const acceptedPage = getSnapshot().page;
+      expect(acceptedPage?.nextPageMarker).toBe("cursor/B");
+      await loadMore();
+      expect(getSnapshot()).toMatchObject({
+        page: acceptedPage,
+        pending: null,
+        error: { operation: "more" },
+      });
+      expect(messages.getMessage(letterUuid("C"))).toBeUndefined();
+      await loadMore();
+      expect(fetchImpl).toHaveBeenCalledTimes(3);
+
+      await retry();
+      expect(fetchImpl).toHaveBeenNthCalledWith(
+        4,
+        expect.not.stringContaining("page_marker"),
+        expect.anything(),
+      );
+      if (scope === "server search") {
+        expect(fetchImpl).toHaveBeenNthCalledWith(
+          4,
+          expect.stringContaining("subject=Plan"),
+          expect.anything(),
+        );
+      }
+      await loadMore();
+      expect(getSnapshot()).toMatchObject({ page: { nextPageMarker: "cursor/A" }, error: null });
+      await loadMore();
+      expect(getSnapshot()).toMatchObject({
+        page: { confirmedUuids: [..."DEF"].map(letterUuid), nextPageMarker: null },
+        error: null,
+      });
+    },
+  );
+
   it("drops an old continuation after switching accounts and returning to the same owner", async () => {
     const messages = startSession();
     const oldResponse = Promise.withResolvers<Response>();
