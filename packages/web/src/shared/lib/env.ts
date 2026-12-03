@@ -152,12 +152,6 @@ export const env = {
   CALENDAR_EMBED_URL: optional("VITE_CALENDAR_EMBED_URL"),
 
   /**
-   * Mail iframe URL override.
-   * Defaults to same-origin `/embeds/mail-placeholder.html` when empty.
-   */
-  MAIL_EMBED_URL: optional("VITE_MAIL_EMBED_URL"),
-
-  /**
    * Optional default organization URL for the login page quick-fill CTA.
    * When set, the login page shows a button that inserts this realm into the organization field.
    * Read lazily so tests and runtime env injection can override it without reloading the module.

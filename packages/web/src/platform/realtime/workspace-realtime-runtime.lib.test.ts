@@ -566,6 +566,10 @@ describe("workspace-realtime transport runtime", () => {
     await flushAsyncHandlers();
 
     expect(appliedEpochs).toEqual([11]);
+    expect(applier.applyEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ epoch_version: 11 }),
+      expect.objectContaining({ source: "websocket", epochGeneration: EPOCH_GENERATION }),
+    );
     await vi.waitFor(() => expect(cursorStorage.read(cursorOwner)).toEqual(cursor(11)));
     expect(sockets[0]?.sent).toEqual([]);
   });
@@ -1996,7 +2000,11 @@ describe("workspace-realtime transport runtime", () => {
       expect(applier.applyEvent).toHaveBeenNthCalledWith(
         2,
         expect.objectContaining({ epoch_version: 121 }),
-        expect.objectContaining({ surface: "background" }),
+        expect.objectContaining({
+          surface: "background",
+          source: "catch_up",
+          epochGeneration: EPOCH_GENERATION,
+        }),
       );
       expect(applier.applyEvent).toHaveBeenNthCalledWith(
         3,

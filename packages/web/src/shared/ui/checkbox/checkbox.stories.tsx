@@ -25,6 +25,7 @@ const meta = {
   argTypes: {
     size: { control: "inline-radio", options: [16, 20] },
     tone: { control: "inline-radio", options: ["accent", "success"] },
+    shape: { control: "inline-radio", options: ["circle", "square"] },
   },
   render: (args) => <CheckboxExample key={String(args.checked)} {...args} />,
 } satisfies Meta<typeof Checkbox>;
@@ -35,6 +36,7 @@ export const Checked: Story = { args: { checked: true } };
 export const Disabled: Story = { args: { disabled: true } };
 export const DisabledChecked: Story = { args: { checked: true, disabled: true } };
 export const Success: Story = { args: { checked: true, tone: "success" } };
+export const Square: Story = { args: { checked: true, shape: "square" } };
 export const Large: Story = { args: { size: 20, tone: "success" } };
 export const StatesAndSizes: Story = {
   render: () => (

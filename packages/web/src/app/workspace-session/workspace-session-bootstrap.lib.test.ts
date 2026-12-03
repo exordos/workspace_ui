@@ -89,6 +89,11 @@ const epoch: WorkspaceMessengerEpochDto = {
   minimum_epoch_version: 80,
 };
 const newCursor = { epochGeneration: "new", epochVersion: 130 };
+const mail = vi.hoisted(() => ({
+  hasRealtimeBaseline: vi.fn(),
+  prepareRealtimeSnapshot: vi.fn(),
+}));
+vi.mock("~/applications/mail/runtime/mail-runtime.lib", () => ({ getMailRuntime: () => mail }));
 const expiry = {
   type: "EventsCursorExpiredError" as const,
   code: 410 as const,
@@ -105,6 +110,8 @@ describe("Workspace session snapshot coordination", () => {
     vi.resetAllMocks();
     useWorkspaceAuthStore.setState({ sessions: [A, B], currentAccountId: A.accountId });
     vi.mocked(getEpoch).mockResolvedValue(epoch);
+    mail.hasRealtimeBaseline.mockResolvedValue(true);
+    mail.prepareRealtimeSnapshot.mockResolvedValue(undefined);
     vi.mocked(ensureFreshWorkspaceSession).mockResolvedValue(A);
     vi.mocked(restoreWorkspaceSessionUsers).mockResolvedValue({ status: "empty" });
     vi.mocked(restoreMessengerSessionCatalog).mockResolvedValue("missing");
@@ -142,7 +149,7 @@ describe("Workspace session snapshot coordination", () => {
     await rejected;
   });
 
-  it("resumes only a saved cursor with both complete cached projections", async () => {
+  it("resumes a saved cursor only after all participants have a baseline", async () => {
     vi.mocked(restoreWorkspaceSessionUsers).mockResolvedValue({ status: "applied" });
     vi.mocked(restoreMessengerSessionCatalog).mockResolvedValue("restored");
     await expect(
@@ -153,6 +160,7 @@ describe("Workspace session snapshot coordination", () => {
       }),
     ).resolves.toEqual(stored);
     expect(getEpoch).not.toHaveBeenCalled();
+    expect(mail.prepareRealtimeSnapshot).not.toHaveBeenCalled();
 
     vi.mocked(restoreWorkspaceSessionUsers).mockResolvedValue({ status: "empty" });
     await expect(
@@ -163,6 +171,27 @@ describe("Workspace session snapshot coordination", () => {
       }),
     ).resolves.toEqual(newCursor);
     expect(getEpoch).toHaveBeenCalledOnce();
+  });
+
+  it("waits for Mail to mark an older saved baseline before exposing the new cursor", async () => {
+    vi.mocked(restoreWorkspaceSessionUsers).mockResolvedValue({ status: "applied" });
+    vi.mocked(restoreMessengerSessionCatalog).mockResolvedValue("restored");
+    mail.hasRealtimeBaseline.mockResolvedValue(false);
+    const marker = Promise.withResolvers<void>();
+    mail.prepareRealtimeSnapshot.mockReturnValue(marker.promise);
+    const prepared = vi.fn();
+    const snapshot = prepareWorkspaceSessionSnapshots(context, {
+      savedCursor: stored,
+      expiry: null,
+      resetRequired: false,
+    }).then(prepared);
+    await vi.waitFor(() =>
+      expect(mail.prepareRealtimeSnapshot).toHaveBeenCalledWith(newCursor, expect.any(Function)),
+    );
+    expect(prepared).not.toHaveBeenCalled();
+    marker.resolve();
+    await snapshot;
+    expect(prepared).toHaveBeenCalledWith(newCursor);
   });
 
   it("starts users HTTP when an older saved cursor is missing a users baseline and catalog cache is stalled", async () => {

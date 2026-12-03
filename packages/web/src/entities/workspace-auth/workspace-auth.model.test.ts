@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as LoggerModule from "~/shared/lib/logger";
-import { useWorkspaceAuthStore } from "./workspace-auth.model";
+import {
+  getStoredWorkspaceAuthLoginId,
+  useWorkspaceAuthStore,
+  workspaceAuthLoginId,
+} from "./workspace-auth.model";
 import { getWorkspaceSessionStorageScopeFromAuthState } from "./workspace-session-storage-scope.lib";
 import type { WorkspaceAuthSession } from "./workspace-auth.model";
 
@@ -234,6 +238,45 @@ describe("workspace-auth store", () => {
       accountId: "account-a",
       userUuid: "user-a",
     });
+    expect(freshStore.getState().getCurrentSession()).toMatchObject({ runtimeGeneration: 0 });
+    expect(getStoredWorkspaceAuthLoginId(createSession())).toBe("legacy:0");
+  });
+
+  it("shares the login ID across tabs and changes it after logout and reload", async () => {
+    const owner = createSession();
+    useWorkspaceAuthStore.getState().setSession(owner);
+    const first = useWorkspaceAuthStore.getState().getCurrentSession()!;
+    const firstLoginId = workspaceAuthLoginId(first);
+
+    vi.resetModules();
+    const { useWorkspaceAuthStore: secondTab } = await import("./workspace-auth.model");
+    expect(workspaceAuthLoginId(secondTab.getState().getCurrentSession()!)).toBe(firstLoginId);
+    secondTab.getState().updateTokens(owner.accountId, { accessToken: "rotated" });
+    expect(getStoredWorkspaceAuthLoginId(owner)).toBe(firstLoginId);
+
+    vi.resetModules();
+    const { useWorkspaceAuthStore: restartedTab } = await import("./workspace-auth.model");
+    expect(workspaceAuthLoginId(restartedTab.getState().getCurrentSession()!)).toBe(firstLoginId);
+    restartedTab.getState().removeSession(owner.accountId);
+    expect(getStoredWorkspaceAuthLoginId(owner)).toBeNull();
+    expect(workspaceAuthLoginId(first)).toBe(firstLoginId);
+
+    const lateRefresh = () =>
+      secondTab.getState().updateTokens(owner.accountId, { accessToken: "stale-refresh" });
+    expect(lateRefresh()).toBe(false);
+    secondTab.getState().setCurrentAccountId(null);
+    expect(getStoredWorkspaceAuthLoginId(owner)).toBeNull();
+
+    vi.resetModules();
+    const { useWorkspaceAuthStore: nextTab } = await import("./workspace-auth.model");
+    expect(nextTab.getState().getCurrentSession()).toBeNull();
+    nextTab.getState().setSession(owner);
+    const next = nextTab.getState().getCurrentSession()!;
+    expect(next.incarnationGeneration).toBe(first.incarnationGeneration);
+    expect(workspaceAuthLoginId(next)).not.toBe(firstLoginId);
+    expect(lateRefresh()).toBe(false);
+    secondTab.getState().removeSession(owner.accountId);
+    expect(getStoredWorkspaceAuthLoginId(owner)).toBe(workspaceAuthLoginId(next));
   });
 
   it("hydrates a selected locked account with its preference scope and no runtime", async () => {

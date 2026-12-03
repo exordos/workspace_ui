@@ -25,7 +25,11 @@ import { createLogger } from "~/shared/lib/logger";
 import { buildOrgRouteIdFromOrigin } from "~/shared/lib/org-route";
 import { workspaceOrgOriginFromLoginServerUrlInput } from "~/shared/lib/workspace-org-origin.lib";
 import { buildWorkspaceSessionRequestOptions } from "./workspace-auth-request-options.lib";
-import { useWorkspaceAuthStore, workspaceAuthSessionIncarnation } from "./workspace-auth.model";
+import {
+  useWorkspaceAuthStore,
+  workspaceAuthLoginId,
+  workspaceAuthSessionIncarnation,
+} from "./workspace-auth.model";
 import { recordSuccessfulWorkspaceOrganization } from "./workspace-organization-history.lib";
 import type { WorkspaceRequestOptionsOverrides } from "./workspace-auth-request-options.lib";
 import type {
@@ -54,7 +58,11 @@ let instanceIdFallbackCounter = 0;
 type WorkspaceSessionRemovalReason = "explicit-logout" | "owner-mismatch";
 
 // App supplies cleanup for resources owned outside auth and receives the removal's write guard.
-type WorkspaceSessionCleanup = (ownerKey: string, isWriteCurrent: () => boolean) => Promise<void>;
+type WorkspaceSessionCleanup = (
+  ownerKey: string,
+  isWriteCurrent: () => boolean,
+  loginId: string | undefined,
+) => Promise<void>;
 
 let applicationSessionCleanup: { cleanup: WorkspaceSessionCleanup } | undefined;
 
@@ -444,10 +452,11 @@ useWorkspaceAuthStore.subscribe((state, previous) => {
 async function cleanupWorkspaceApplicationSession(
   ownerKey: string,
   isWriteCurrent: () => boolean,
+  loginId: string | undefined,
 ): Promise<void> {
   if (!isWriteCurrent()) return;
   try {
-    await applicationSessionCleanup?.cleanup(ownerKey, isWriteCurrent);
+    await applicationSessionCleanup?.cleanup(ownerKey, isWriteCurrent, loginId);
   } catch (error) {
     authLogger.warn("Application cleanup failed during Workspace session removal", {
       errorName: error instanceof Error ? error.name : typeof error,
@@ -476,7 +485,11 @@ async function revokeAndCleanupWorkspaceSession(
     !ownerReentered && !useWorkspaceAuthStore.getState().sessions.some(hasOwnerKey);
   try {
     useWorkspaceAuthStore.getState().removeSession(account.accountId);
-    await cleanupWorkspaceApplicationSession(ownerKey, isWriteCurrent);
+    await cleanupWorkspaceApplicationSession(
+      ownerKey,
+      isWriteCurrent,
+      session == null ? account.loginId : workspaceAuthLoginId(session),
+    );
   } finally {
     unsubscribe();
   }
@@ -675,11 +688,12 @@ async function refreshWorkspaceAuthSessionOnce(
     });
   }
 
-  useWorkspaceAuthStore.getState().updateTokens(session.accountId, {
+  const updated = useWorkspaceAuthStore.getState().updateTokens(session.accountId, {
     accessToken: token.accessToken,
     refreshToken: token.refreshToken ?? session.refreshToken,
     expiresAtMs: expiresAtMsFromToken(token.expiresIn, claims?.expiresAtSeconds),
   });
+  if (!updated) throw abortSignalError();
 
   const refreshedSession = useWorkspaceAuthStore.getState().getRuntimeContextForOwner(session);
   if (

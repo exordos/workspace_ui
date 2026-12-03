@@ -2,6 +2,7 @@ import React from "react";
 import AccountCircleIcon from "~/shared/assets/icons/account_circle.svg?react";
 import AddIcon from "~/shared/assets/icons/add.svg?react";
 import AlternateEmailIcon from "~/shared/assets/icons/alternate_email.svg?react";
+import ArchiveIcon from "~/shared/assets/icons/archive.svg?react";
 import AtIcon from "~/shared/assets/icons/at.svg?react";
 import AttachIcon from "~/shared/assets/icons/attach.svg?react";
 import BedtimeIcon from "~/shared/assets/icons/bedtime.svg?react";
@@ -59,6 +60,7 @@ import LinksIcon from "~/shared/assets/icons/links.svg?react";
 import LinksCompactIcon from "~/shared/assets/icons/links_compact.svg?react";
 import ListArrowIcon from "~/shared/assets/icons/list_arrow.svg?react";
 import ListBulletedIcon from "~/shared/assets/icons/list_bulleted.svg?react";
+import ListChecksIcon from "~/shared/assets/icons/list_checks.svg?react";
 import ListsIcon from "~/shared/assets/icons/lists.svg?react";
 import LogoutIcon from "~/shared/assets/icons/logout.svg?react";
 import LogoutCompactIcon from "~/shared/assets/icons/logout_compact.svg?react";
@@ -81,11 +83,14 @@ import PinIcon from "~/shared/assets/icons/pin.svg?react";
 import PlusIcon from "~/shared/assets/icons/plus.svg?react";
 import PollIcon from "~/shared/assets/icons/poll.svg?react";
 import ProfileIcon from "~/shared/assets/icons/profile.svg?react";
+import RepeatIcon from "~/shared/assets/icons/repeat.svg?react";
 import ReplyIcon from "~/shared/assets/icons/reply.svg?react";
+import ReportIcon from "~/shared/assets/icons/report.svg?react";
 import ScheduleIcon from "~/shared/assets/icons/schedule.svg?react";
 import SearchIcon from "~/shared/assets/icons/search.svg?react";
 import SelectedBookmarkIcon from "~/shared/assets/icons/selected_bookmark_icon.svg?react";
 import SendIcon from "~/shared/assets/icons/send.svg?react";
+import SendOutlineIcon from "~/shared/assets/icons/send_outline.svg?react";
 import SentimentSatisfiedIcon from "~/shared/assets/icons/sentiment_satisfied.svg?react";
 import SettingsIcon from "~/shared/assets/icons/settings.svg?react";
 import SidePanelIcon from "~/shared/assets/icons/side_panel.svg?react";
@@ -99,6 +104,7 @@ import TopicFollowIcon from "~/shared/assets/icons/topic_follow.svg?react";
 import TopicInheritIcon from "~/shared/assets/icons/topic_inherit.svg?react";
 import TopicMuteIcon from "~/shared/assets/icons/topic_mute.svg?react";
 import TopicUnmuteIcon from "~/shared/assets/icons/topic_unmute.svg?react";
+import TuneIcon from "~/shared/assets/icons/tune.svg?react";
 import VideosIcon from "~/shared/assets/icons/videos.svg?react";
 import VisibilityIcon from "~/shared/assets/icons/visibility.svg?react";
 import VolumeUpIcon from "~/shared/assets/icons/volume_up.svg?react";
@@ -137,11 +143,13 @@ const ICONS: Record<string, IconSvgComponent> = {
   folder_open: FolderOpenIcon,
   folder_copy: FolderCopyIcon,
   folders: FoldersIcon,
+  archive: ArchiveIcon,
   plus: PlusIcon,
   poll: PollIcon,
   add: AddIcon,
   phone: PhoneIcon,
   send: SendIcon,
+  send_outline: SendOutlineIcon,
   sparkles: SparklesIcon,
   check: CheckIcon,
   copy: CopyIcon,
@@ -153,6 +161,7 @@ const ICONS: Record<string, IconSvgComponent> = {
   draw: DrawIcon,
   forward: ForwardIcon,
   profile: ProfileIcon,
+  repeat: RepeatIcon,
   reply: ReplyIcon,
   close: CloseIcon,
   command: CommandIcon,
@@ -193,6 +202,7 @@ const ICONS: Record<string, IconSvgComponent> = {
   magic_wand: MagicWandIcon,
   info: InfoIcon,
   warning: WarningIcon,
+  report: ReportIcon,
   // Clipboard checklist — connection diagnostics (Figma lab_profile)
   lab_profile: LabProfileIcon,
   language: LanguageIcon,
@@ -228,7 +238,9 @@ const ICONS: Record<string, IconSvgComponent> = {
   // Same chain glyph as `links`, tighter viewBox for 32px menu rows (does not replace `links`)
   links_compact: LinksCompactIcon,
   list_bulleted: ListBulletedIcon,
+  list_checks: ListChecksIcon,
   list_arrow: ListArrowIcon,
+  tune: TuneIcon,
   // Dense list rows — chat list density (Figma lists)
   lists: ListsIcon,
   chat_bubble_outline: ChatBubbleOutlineIcon,

@@ -6,6 +6,8 @@ export interface CheckboxIndicatorProps {
   checked: boolean;
   size?: 16 | 20;
   tone?: "accent" | "success";
+  /** Square controls use a muted idle border and support --checkbox-checked-color. */
+  shape?: "circle" | "square";
   disabled?: boolean;
   className?: string;
 }
@@ -15,6 +17,7 @@ export function CheckboxIndicator({
   checked,
   size = 16,
   tone = "accent",
+  shape = "circle",
   disabled = false,
   className = "",
 }: Readonly<CheckboxIndicatorProps>) {
@@ -25,6 +28,7 @@ export function CheckboxIndicator({
       data-state={checked ? "checked" : "unchecked"}
       data-size={size}
       data-tone={tone}
+      data-shape={shape}
       data-disabled={disabled || undefined}
       style={{ width: size, height: size }}
     >
@@ -51,7 +55,15 @@ export type CheckboxProps = Omit<
 
 /** A controlled native checkbox; labels and larger hit areas belong to the caller. */
 export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Checkbox(
-  { checked, size = 16, tone = "accent", disabled = false, className = "", ...props },
+  {
+    checked,
+    size = 16,
+    tone = "accent",
+    shape = "circle",
+    disabled = false,
+    className = "",
+    ...props
+  },
   ref,
 ) {
   return (
@@ -64,7 +76,13 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
         disabled={disabled}
         className="checkbox-input absolute inset-0 z-10 m-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
       />
-      <CheckboxIndicator checked={checked} size={size} tone={tone} disabled={disabled} />
+      <CheckboxIndicator
+        checked={checked}
+        size={size}
+        tone={tone}
+        shape={shape}
+        disabled={disabled}
+      />
     </span>
   );
 });

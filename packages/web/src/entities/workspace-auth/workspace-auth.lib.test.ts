@@ -1303,7 +1303,11 @@ describe("workspace-auth flow", () => {
       await removeWorkspaceSession(session.accountId);
 
       const ownerKey = ownerKeyFromSession(session);
-      expect(cleanup).toHaveBeenCalledExactlyOnceWith(ownerKey, expect.any(Function));
+      expect(cleanup).toHaveBeenCalledExactlyOnceWith(
+        ownerKey,
+        expect.any(Function),
+        session.loginId,
+      );
       expect(deleteWorkspaceExternalAccountOwnerCache).not.toHaveBeenCalled();
       expect(useWorkspaceAuthStore.getState().sessions).toEqual([]);
     } finally {

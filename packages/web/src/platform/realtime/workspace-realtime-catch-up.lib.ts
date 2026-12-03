@@ -36,6 +36,7 @@ export interface WorkspaceRealtimeCatchUpContext {
   ownerKey: string;
   surface: WorkspaceRealtimeCatchUpSurface;
   source: "catch_up";
+  epochGeneration: string;
   signal?: AbortSignal;
 }
 
@@ -139,15 +140,16 @@ export async function catchUpWorkspaceRealtime(
 ): Promise<WorkspaceRealtimeCatchUpResult> {
   const getEventsPage = options.getEventsPage ?? defaultGetEventsPage;
   const normalizeRestEvent = options.normalizeRestEvent ?? defaultNormalizeWorkspaceRestEvent;
+  const startCursor = await resolveStartCursor(options);
   const context: WorkspaceRealtimeCatchUpContext = {
     owner: options.owner,
     ownerKey: options.ownerKey,
     surface: options.surface,
     source: "catch_up",
+    epochGeneration: startCursor.epochGeneration,
     signal: options.clientOptions.signal,
   };
 
-  const startCursor = await resolveStartCursor(options);
   let lastCursor = startCursor;
   let pageMarker: string | number | undefined;
   let appliedCount = 0;

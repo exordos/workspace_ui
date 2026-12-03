@@ -1,5 +1,7 @@
+import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
 import {
   messengerDeleteJson,
+  messengerGetJson,
   messengerRequestBinaryResult,
   messengerRequestFormDataResult,
   parseDto,
@@ -12,27 +14,36 @@ export interface WorkspaceFileMetadata {
   name: string;
   content_type: string;
   size_bytes: number;
-  stream_uuid?: string;
+  stream_uuid?: string | null;
   description?: string;
   hash?: string;
   created_at?: string;
   updated_at?: string;
 }
 
-export interface UploadWorkspaceFileInput {
+export type UploadWorkspaceFileInput = {
   file: File;
-  streamUuid: string;
   name?: string;
   description?: string;
-}
+} & ({ streamUuid: string; acl?: never } | { acl: { mode: "owner" }; streamUuid?: never });
 
 export interface WorkspaceFileUploadProgress {
   loaded: number;
   total: number;
 }
 
-export interface UploadWorkspaceFileWithProgressInput extends UploadWorkspaceFileInput {
+export type UploadWorkspaceFileWithProgressInput = UploadWorkspaceFileInput & {
   onProgress?: (progress: WorkspaceFileUploadProgress) => void;
+};
+
+function uploadForm(input: UploadWorkspaceFileInput): FormData {
+  const form = new FormData();
+  form.append("file", input.file);
+  if (input.acl != null) form.append("acl", JSON.stringify(input.acl));
+  else form.append("stream_uuid", input.streamUuid);
+  if (input.name !== undefined) form.append("name", input.name);
+  if (input.description !== undefined) form.append("description", input.description);
+  return form;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -50,16 +61,24 @@ function isNonNegativeInteger(value: unknown): value is number {
 function isWorkspaceFileMetadata(value: unknown): value is WorkspaceFileMetadata {
   return (
     isRecord(value) &&
-    typeof value.uuid === "string" &&
+    isWorkspaceUuid(value.uuid) &&
     typeof value.name === "string" &&
     typeof value.content_type === "string" &&
     isNonNegativeInteger(value.size_bytes) &&
-    isOptionalString(value.stream_uuid) &&
+    (value.stream_uuid == null || isWorkspaceUuid(value.stream_uuid)) &&
     isOptionalString(value.description) &&
     isOptionalString(value.hash) &&
     isOptionalString(value.created_at) &&
     isOptionalString(value.updated_at)
   );
+}
+
+export async function getWorkspaceFileMetadata(
+  options: MessengerClientOptions,
+  fileUuid: string,
+): Promise<WorkspaceFileMetadata> {
+  const data = await messengerGetJson(`/files/${encodeURIComponent(fileUuid)}`, options);
+  return parseDto(data, isWorkspaceFileMetadata, "workspace file metadata response");
 }
 
 export async function downloadWorkspaceFile(
@@ -76,17 +95,7 @@ export async function uploadWorkspaceFile(
   options: MessengerClientOptions,
   input: UploadWorkspaceFileInput,
 ): Promise<WorkspaceFileMetadata> {
-  const form = new FormData();
-  form.append("file", input.file);
-  form.append("stream_uuid", input.streamUuid);
-  if (input.name !== undefined) {
-    form.append("name", input.name);
-  }
-  if (input.description !== undefined) {
-    form.append("description", input.description);
-  }
-
-  const { data } = await messengerRequestFormDataResult("/files/", options, form);
+  const { data } = await messengerRequestFormDataResult("/files/", options, uploadForm(input));
   return parseDto(data, isWorkspaceFileMetadata, "workspace file upload response");
 }
 
@@ -94,17 +103,12 @@ export async function uploadWorkspaceFileWithProgress(
   options: MessengerClientOptions,
   input: UploadWorkspaceFileWithProgressInput,
 ): Promise<WorkspaceFileMetadata> {
-  const form = new FormData();
-  form.append("file", input.file);
-  form.append("stream_uuid", input.streamUuid);
-  if (input.name !== undefined) {
-    form.append("name", input.name);
-  }
-  if (input.description !== undefined) {
-    form.append("description", input.description);
-  }
-
-  const { data } = await messengerUploadFormDataResult("/files/", options, form, input.onProgress);
+  const { data } = await messengerUploadFormDataResult(
+    "/files/",
+    options,
+    uploadForm(input),
+    input.onProgress,
+  );
   return parseDto(data, isWorkspaceFileMetadata, "workspace file upload response");
 }
 

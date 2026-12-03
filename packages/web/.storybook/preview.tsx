@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { Preview } from "@storybook/react-vite";
 import { getLocale, getSupportedLocales, setLocale } from "~/i18n/i18n";
 import type { Locale } from "~/i18n/i18n";
+import { initTabNavigation } from "~/shared/lib/focus";
 import { applyTheme } from "~/shared/lib/themes/engine";
 import { defaultPaletteId, palettes } from "~/shared/lib/themes/registry";
 import { LocalizedDocsPage } from "./docs-page";
@@ -21,6 +22,8 @@ function PreviewTheme({
   mode: "light" | "dark";
   locale: Locale;
 }>) {
+  useLayoutEffect(() => initTabNavigation(), []);
+
   useLayoutEffect(() => {
     // Root tokens also reach dialogs, menus and tooltips rendered through body portals.
     applyTheme(palette, mode);

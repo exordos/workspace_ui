@@ -10,12 +10,12 @@ import {
   TOAST_SUCCESS_DISMISS_MS,
 } from "~/shared/config/constants";
 import { logStoreAction } from "~/shared/lib/logger";
-import type { ToastEntry, ToastVariant } from "./toast.types";
+import type { ToastEntry, ToastOptions, ToastVariant } from "./toast.types";
 
 interface ToastState {
   toasts: ToastEntry[];
-  push: (message: string, variant: ToastVariant) => string | null;
-  dismiss: (id: string) => void;
+  push: (message: string, variant: ToastVariant, options?: ToastOptions) => string | null;
+  dismiss: (id: string) => boolean;
   clearAll: () => void;
 }
 
@@ -85,12 +85,12 @@ export function resetToastStateForTests(): void {
 export const useToastStore = create<ToastState>((set, get) => ({
   toasts: [],
 
-  push(message, variant) {
+  push(message, variant, options) {
     const trimmed = message.trim();
     if (trimmed.length === 0) {
       return null;
     }
-    if (shouldDedupMessage(trimmed, variant)) {
+    if (options?.deduplicate !== false && shouldDedupMessage(trimmed, variant)) {
       return null;
     }
 
@@ -100,6 +100,7 @@ export const useToastStore = create<ToastState>((set, get) => ({
       message: trimmed,
       variant,
       createdAt: Date.now(),
+      ...(options?.action == null ? {} : { action: options.action }),
     };
 
     logStoreAction("toast", "push", { variant, messageLength: trimmed.length });
@@ -117,10 +118,12 @@ export const useToastStore = create<ToastState>((set, get) => ({
 
   dismiss(id) {
     clearDismissTimer(id);
+    if (!get().toasts.some((toast) => toast.id === id)) return false;
     set((state) => ({
       toasts: state.toasts.filter((toast) => toast.id !== id),
     }));
     logStoreAction("toast", "dismiss", { id });
+    return true;
   },
 
   clearAll() {

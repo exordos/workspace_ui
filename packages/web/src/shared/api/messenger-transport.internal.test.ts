@@ -167,6 +167,22 @@ describe("messenger transport helper", () => {
     });
   });
 
+  it("keeps a collection RecordNotFound response for a missing page marker", async () => {
+    const data = { type: "RecordNotFound" };
+    const fetchMock = createFetchMock(data, 404);
+
+    await expect(
+      getJsonResult(
+        "/mail/messages/",
+        { accessToken: "token", fetchImpl: fetchMock },
+        {
+          page_marker: "stale-marker",
+        },
+      ),
+    ).rejects.toMatchObject({ status: 404, data });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("retries trailing-slash requests without slash after 404", async () => {
     const fetchMock = vi.fn<typeof fetch>();
     fetchMock

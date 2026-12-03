@@ -6,6 +6,11 @@ import { getListboxOptionId } from "./listbox.lib";
 import type { ListboxOption, ListboxProps } from "./listbox.types";
 import type { CSSProperties } from "react";
 
+const PANEL_CLASS =
+  "z-modal m-0 overflow-y-auto overscroll-contain rounded-xl border border-border-subtle bg-bg-elevated p-1 text-text-primary shadow-xl";
+const OPTION_CLASS =
+  "flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-sm text-text-primary";
+
 function groupOptions(options: readonly ListboxOption[]) {
   const sections: { group: ListboxOption["group"]; options: ListboxOption[] }[] = [];
   for (const option of options) {
@@ -25,6 +30,8 @@ export function Listbox({
   emptyText,
   ariaLabel,
   ariaLabelledBy,
+  className = PANEL_CLASS,
+  optionClassName = OPTION_CLASS,
   onActiveChange,
   onSelect,
   onClose,
@@ -35,10 +42,13 @@ export function Listbox({
   const [portalHost, setPortalHost] = useState<Element | null>(null);
   // Keep a portaled list inside its owning dialog's focus/dismiss boundary.
   useLayoutEffect(() => {
-    setPortalHost(anchorRef.current?.closest('[role="dialog"]') ?? document.body);
+    if (anchorRef != null) {
+      setPortalHost(anchorRef.current?.closest('[role="dialog"]') ?? document.body);
+    }
   }, [anchorRef]);
 
   useLayoutEffect(() => {
+    if (anchorRef == null) return;
     const popover = panelRef.current;
     popover?.showPopover?.();
     const updatePosition = () => {
@@ -66,7 +76,7 @@ export function Listbox({
         !anchorRef.current?.contains(target) &&
         !panelRef.current?.contains(target)
       ) {
-        onClose();
+        onClose?.();
       }
     };
     const dismissOnEscape = (event: KeyboardEvent) => {
@@ -80,7 +90,7 @@ export function Listbox({
       // Close the suggestion list before the dialog's document capture handler.
       event.preventDefault();
       event.stopPropagation();
-      onClose();
+      onClose?.();
     };
     updatePosition();
     const observer =
@@ -103,24 +113,27 @@ export function Listbox({
 
   useLayoutEffect(() => {
     if (activeValue == null) return;
-    document
+    panelRef.current?.ownerDocument
       .getElementById(getListboxOptionId(id, activeValue))
       ?.scrollIntoView?.({ block: "nearest" });
-  }, [activeValue, id]);
+  }, [activeValue, id, portalHost]);
 
-  if (portalHost == null) return null;
+  const anchored = anchorRef != null;
+  if (anchored && portalHost == null) return null;
 
-  return createPortal(
+  const panel = (
     <div
       ref={panelRef}
       id={id}
       role="listbox"
       tabIndex={-1}
-      popover={typeof HTMLElement.prototype.showPopover === "function" ? "manual" : undefined}
+      popover={
+        anchored && typeof HTMLElement.prototype.showPopover === "function" ? "manual" : undefined
+      }
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
-      className="z-modal m-0 overflow-y-auto overscroll-contain rounded-xl border border-border-subtle bg-bg-elevated p-1 text-text-primary shadow-xl"
-      style={panelStyle ?? { position: "fixed", visibility: "hidden" }}
+      className={className}
+      style={anchored ? (panelStyle ?? { position: "fixed", visibility: "hidden" }) : undefined}
       onMouseDown={(event) => event.preventDefault()}
     >
       {options.length === 0 ? (
@@ -154,10 +167,10 @@ export function Listbox({
                     ? `${getListboxOptionId(id, option.value)}-description`
                     : undefined
                 }
-                aria-selected={option.value === value}
+                aria-selected={option.value === (value ?? activeValue)}
                 aria-disabled={option.disabled}
                 data-active={option.value === activeValue || undefined}
-                className={`flex min-h-9 items-center gap-3 rounded-lg px-2.5 py-2 text-sm text-text-primary ${option.disabled ? "cursor-not-allowed opacity-45" : "cursor-pointer hover:bg-card-bg-active"} ${option.value === activeValue ? "bg-card-bg-active" : ""}`}
+                className={`${optionClassName} ${option.disabled ? "cursor-not-allowed opacity-45" : "cursor-pointer hover:bg-card-bg-active"} ${option.value === activeValue ? "bg-card-bg-active" : ""}`}
                 onPointerMove={() => {
                   if (!option.disabled) onActiveChange?.(option.value);
                 }}
@@ -179,18 +192,20 @@ export function Listbox({
                     </span>
                   ) : null}
                 </span>
-                <span
-                  className="flex w-4 shrink-0 items-center justify-center text-accent"
-                  aria-hidden
-                >
-                  {option.value === value ? <Icon name="check" size={16} /> : null}
-                </span>
+                {value != null ? (
+                  <span
+                    className="flex w-4 shrink-0 items-center justify-center text-accent"
+                    aria-hidden
+                  >
+                    {option.value === value ? <Icon name="check" size={16} /> : null}
+                  </span>
+                ) : null}
               </div>
             ))}
           </div>
         ))
       )}
-    </div>,
-    portalHost,
+    </div>
   );
+  return anchored && portalHost != null ? createPortal(panel, portalHost) : panel;
 }

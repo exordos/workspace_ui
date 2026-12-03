@@ -1,8 +1,9 @@
 import { act, screen, waitFor } from "@testing-library/react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WorkspaceAuthSession } from "~/entities/workspace-auth/workspace-auth.model";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
+import { isWebView, onNativeMessage } from "~/shared/lib/webview";
 import { renderWithProviders } from "~/test/render";
 import App from "./app";
 import { WebViewShell } from "./webview-shell";
@@ -13,6 +14,7 @@ vi.mock("~/pages/login/login-page.ui", () => ({ LoginPage: () => <div>login-page
 vi.mock("~/pages/inbox/inbox-page.ui", () => ({
   InboxPage: () => <div>inbox-page</div>,
 }));
+vi.mock("~/pages/mail/mail-page.ui", () => ({ MailPage: () => <div>mail-page</div> }));
 
 vi.mock("~/pages/licenses/licenses-page.ui", () => ({
   LicensesPage: () => <div>licenses-page</div>,
@@ -77,20 +79,27 @@ vi.mock("~/shared/lib/plugins", () => ({
 }));
 
 vi.mock("~/shared/lib/webview", () => ({
-  isWebView: () => false,
+  isWebView: vi.fn(() => false),
   getNativeBridge: () => ({
     setTitle: vi.fn(),
   }),
   onAuthFromNative: () => vi.fn(),
-  onNativeMessage: () => vi.fn(),
+  onNativeMessage: vi.fn(() => () => {}),
 }));
 
 function LocationProbe() {
-  return <span data-testid="location-path">{useLocation().pathname}</span>;
+  const { pathname, search } = useLocation();
+  return (
+    <span data-testid="location-path" data-search={search}>
+      {pathname}
+    </span>
+  );
 }
 
 describe("App default routing", () => {
   afterEach(() => {
+    vi.mocked(isWebView).mockReturnValue(false);
+    vi.mocked(onNativeMessage).mockClear();
     layoutOwners.length = 0;
     useWorkspaceAuthStore.setState({
       sessions: [],
@@ -428,5 +437,58 @@ describe("App default routing", () => {
     });
 
     expect(await screen.findByTestId("chat-page")).toBeInTheDocument();
+  });
+
+  it("keeps an explicit mail link for the organization that needs sign-in", async () => {
+    setAuthorizedSession();
+    const path = "/org/other.example.com/mail";
+    renderWithProviders(
+      <>
+        <App />
+        <LocationProbe />
+      </>,
+      { route: `${path}?message=mail-1` },
+    );
+
+    expect(await screen.findByText("login-page")).toBeInTheDocument();
+    expect(screen.queryByText("mail-page")).not.toBeInTheDocument();
+    expect(screen.getByTestId("location-path")).toHaveTextContent(path);
+  });
+
+  it("opens WebView mail under its saved account and revokes that account on native logout", async () => {
+    vi.mocked(isWebView).mockReturnValue(true);
+    const old = createSession();
+    const target = createSessionWithOverrides({
+      accountId: "mail-account",
+      organizationId: "mail.example.com",
+      organizationOrigin: "https://mail.example.com",
+    });
+    useWorkspaceAuthStore.setState({ sessions: [old, target], currentAccountId: old.accountId });
+    const link = "/webview/org/mail.example.com/mail?webview=1&message=mail-1#reading";
+    renderWithProviders(
+      <>
+        <App />
+        <LocationProbe />
+        <Link to={link}>Open mail link</Link>
+      </>,
+      { route: link },
+    );
+
+    expect(await screen.findByText("mail-page")).toBeInTheDocument();
+    expect(useWorkspaceAuthStore.getState().currentAccountId).toBe(target.accountId);
+    act(() => vi.mocked(onNativeMessage).mock.lastCall?.[0]({ type: "logout" }));
+    expect(await screen.findByText("login-page")).toBeInTheDocument();
+    expect(useWorkspaceAuthStore.getState().sessions.map(({ accountId }) => accountId)).toEqual([
+      old.accountId,
+    ]);
+    const loginQuery = new URLSearchParams(
+      screen.getByTestId("location-path").getAttribute("data-search") ?? "",
+    );
+    expect(loginQuery.get("webview")).toBe("1");
+    expect(loginQuery.get("redirectTo")).toBe(link);
+
+    act(() => screen.getByRole("link", { name: "Open mail link" }).click());
+    expect(await screen.findByText("login-page")).toBeInTheDocument();
+    expect(screen.queryByText("mail-page")).not.toBeInTheDocument();
   });
 });

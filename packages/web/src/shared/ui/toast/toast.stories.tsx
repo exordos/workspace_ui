@@ -62,4 +62,17 @@ export const Variants: Story = {
     </div>
   ),
 };
+export const Action: Story = {
+  render: (args) => (
+    <ToastItem
+      {...args}
+      toast={{
+        ...args.toast,
+        variant: "error",
+        message: t("app.loadFailed"),
+        action: { label: t("common.open"), onSelect: fn() },
+      }}
+    />
+  ),
+};
 export const Host: Story = { render: () => <HostExample /> };

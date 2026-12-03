@@ -1,4 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetToastStateForTests, useToastStore } from "~/shared/lib/toast/toast.model";
 import { ToastHost } from "./toast-host.ui";
@@ -34,6 +35,25 @@ describe("ToastHost", () => {
     act(() => {
       vi.advanceTimersByTime(3000);
     });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("activates and dismisses an actionable toast with the keyboard", async () => {
+    vi.useRealTimers();
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    useToastStore.getState().push("Could not send", "error", {
+      action: { label: "Open outbox", onSelect },
+    });
+    render(<ToastHost />);
+
+    await user.tab();
+    const action = screen.getByRole("button", { name: "Open outbox" });
+    expect(action).toHaveFocus();
+    expect(action).toHaveAccessibleDescription("Could not send");
+    await user.keyboard("{Enter}");
+
+    expect(onSelect).toHaveBeenCalledOnce();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

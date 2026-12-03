@@ -1,3 +1,4 @@
+import { getMailRuntime } from "~/applications/mail/runtime/mail-runtime.lib";
 import { repairDeletedMessagePointers } from "~/applications/messenger/model/chats/messenger-deleted-message-pointer-repair.lib";
 import { createMessengerReactionAggregateRevalidateHandler } from "~/applications/messenger/model/messages/messenger-message-reactions-actions.lib";
 import {
@@ -14,6 +15,7 @@ import {
 } from "~/entities/workspace-auth/workspace-auth.lib";
 import {
   useWorkspaceAuthStore,
+  workspaceAuthLoginId,
   workspaceAuthSessionIncarnation,
   type WorkspaceAuthSession,
 } from "~/entities/workspace-auth/workspace-auth.model";
@@ -35,7 +37,9 @@ import {
   type WorkspaceRealtimeManagerRuntimeContext,
 } from "~/platform/realtime/workspace-realtime-manager.lib";
 import {
+  createWorkspaceRealtimeNoopApplier,
   createWorkspaceRealtimeTransportCore,
+  type WorkspaceRealtimeEventApplier,
   type WorkspaceRealtimeEventContext,
   type WorkspaceRealtimeRuntimeOwner,
 } from "~/platform/realtime/workspace-realtime-runtime.lib";
@@ -143,6 +147,26 @@ function createOwnerApplier(isOwnerCurrent: (owner: WorkspaceRealtimeRuntimeOwne
   });
 }
 
+function createMailApplier(
+  isOwnerCurrent: (owner: WorkspaceRealtimeRuntimeOwner) => boolean,
+): WorkspaceRealtimeEventApplier {
+  return {
+    ...createWorkspaceRealtimeNoopApplier(),
+    async applyEvent(event, context) {
+      if (event.type !== "mail") return;
+      const { owner, epochGeneration, signal } = context;
+      const isCurrent = () => signal?.aborted !== true && isOwnerCurrent(owner);
+      const session = isCurrent() ? readWorkspaceSession(owner) : null;
+      if (session == null) return;
+      if (epochGeneration == null) throw new Error("Workspace Mail event has no epoch generation");
+      await getMailRuntime(owner, workspaceAuthLoginId(session)).applyMailEvent(event, {
+        epochGeneration,
+        isCurrent,
+      });
+    },
+  };
+}
+
 // A projection deletion belongs to the owner even if the screen selection changes during cleanup.
 function bindExternalProjectionRemoval(
   isOwnerCurrent: (owner: WorkspaceRealtimeRuntimeOwner) => boolean,
@@ -204,6 +228,7 @@ export function createWorkspaceSessionRuntimeManager(
           removeProjection: bindExternalProjectionRemoval(isOwnerCurrent),
         }),
         createOwnerApplier(isOwnerCurrent),
+        createMailApplier(isOwnerCurrent),
         createUserRealtimeApplier({ isOwnerCurrent, requireActiveProjection: true }),
       ]);
     },
@@ -221,6 +246,7 @@ export function createWorkspaceSessionRuntimeManager(
           removeProjection: bindExternalProjectionRemoval(isOwnerCurrent),
         }),
         createOwnerApplier(isOwnerCurrent),
+        createMailApplier(isOwnerCurrent),
         createUserRealtimeApplier({ isOwnerCurrent, requireActiveProjection: true }),
       ]);
     },

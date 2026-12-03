@@ -45,9 +45,9 @@ function FormHost({ editAccount }: { readonly editAccount?: ExternalAccount }) {
   );
 }
 
-function requestUrl(input: RequestInfo | URL): string {
-  if (typeof input === "string") return input;
-  return input instanceof URL ? input.href : input.url;
+function requestPath(input: RequestInfo | URL): string {
+  const url = typeof input === "string" || input instanceof URL ? input : input.url;
+  return new URL(url, "https://workspace.example.test").pathname;
 }
 
 describe("external account registration form", () => {
@@ -169,7 +169,7 @@ function accountResponse(
   updated: unknown,
 ): unknown {
   if (method === "PUT") return updated;
-  return requestUrl(input).endsWith("/external_accounts/") ? [existingDto] : existingDto;
+  return requestPath(input).endsWith("/external_accounts/") ? [existingDto] : existingDto;
 }
 
 describe("external account editing", () => {
@@ -182,7 +182,7 @@ describe("external account editing", () => {
     };
     const fetchMock = vi.fn<typeof fetch>().mockImplementation((input, init) => {
       let body: unknown = empty;
-      if (requestUrl(input).endsWith("/external_accounts/")) body = [empty];
+      if (requestPath(input).endsWith("/external_accounts/")) body = [empty];
       if (init?.method === "PUT") body = { ...empty, settings };
       return Promise.resolve(
         new Response(JSON.stringify(body), {
@@ -320,7 +320,7 @@ describe("external account editing", () => {
     };
     const fetchMock = vi.fn<typeof fetch>().mockImplementation((input, init) => {
       let body: unknown = latest;
-      if (requestUrl(input).endsWith("/external_accounts/")) body = [existingDto];
+      if (requestPath(input).endsWith("/external_accounts/")) body = [existingDto];
       if (init?.method === "PUT") body = updated;
       return Promise.resolve(
         new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } }),

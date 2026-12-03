@@ -77,6 +77,7 @@ export interface WorkspaceRealtimeRuntimeContext {
 
 export interface WorkspaceRealtimeEventContext extends WorkspaceRealtimeRuntimeContext {
   source: WorkspaceRealtimeEventSource;
+  epochGeneration?: string;
   notificationsEnabled?: boolean;
 }
 
@@ -551,6 +552,7 @@ export function createWorkspaceRealtimeTransportCore(
     await options.applier.skipEvent(event, reason, {
       ...context,
       source,
+      epochGeneration: lastCursor?.epochGeneration,
       notificationsEnabled,
     });
   }
@@ -615,6 +617,7 @@ export function createWorkspaceRealtimeTransportCore(
       ...context,
       signal,
       source: "websocket",
+      epochGeneration: currentCursor?.epochGeneration,
       notificationsEnabled,
     };
     await applyTrackedEvent(event, eventContext);
@@ -946,20 +949,12 @@ export function createWorkspaceRealtimeTransportCore(
     const catchUpApplier: WorkspaceRealtimeCatchUpApplier = {
       applyEvent: (event, catchUpContext) =>
         applyTrackedEvent(event, {
-          owner: catchUpContext.owner,
-          ownerKey: catchUpContext.ownerKey,
-          surface: catchUpContext.surface,
-          signal: catchUpContext.signal,
-          source: "catch_up",
+          ...catchUpContext,
           notificationsEnabled: false,
         }),
       skipEvent: (event, reason, catchUpContext) =>
         options.applier.skipEvent(event, reason, {
-          owner: catchUpContext.owner,
-          ownerKey: catchUpContext.ownerKey,
-          surface: catchUpContext.surface,
-          signal: catchUpContext.signal,
-          source: "catch_up",
+          ...catchUpContext,
           notificationsEnabled: false,
         }),
     };
