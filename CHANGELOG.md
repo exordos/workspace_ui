@@ -6,6 +6,20 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-03
+
+### Added
+
+- Connect a mailbox and use native Workspace Mail in the web, desktop, and
+  mobile WebView clients where the Workspace Mail API is available.
+- Browse folders, search and read messages, write drafts with attachments, and
+  follow pending sends in the outbox. Search also works on cached mail offline.
+
+### Changed
+
+- Replace the embedded mail page with the native Mail interface and retire the
+  old mail embed setting.
+
 ## [0.9.15] — 2026-12-02
 
 ### Fixed

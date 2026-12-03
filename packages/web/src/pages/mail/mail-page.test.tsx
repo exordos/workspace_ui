@@ -1042,6 +1042,7 @@ it("shows the SMTP failure outside the editor and opens a separate draft only on
     }
     const draftUuid = /\/mail\/drafts\/([^/]+)$/.exec(path)?.[1];
     const existing = draftUuid == null ? undefined : saved.get(draftUuid);
+    if (existing != null && init?.method === "GET") return Response.json(existing);
     if (existing != null && init?.method === "PUT") {
       if (typeof init.body !== "string") throw new Error("Missing draft JSON body");
       const body = JSON.parse(init.body) as Partial<WorkspaceMailMessageDto>;
@@ -1067,6 +1068,7 @@ it("shows the SMTP failure outside the editor and opens a separate draft only on
   await user.click(await screen.findByRole("button", { name: "New message" }));
   const editor = within(await screen.findByRole("dialog", { name: "New message" }));
   await user.type(editor.getByRole("textbox", { name: "Subject" }), "SMTP fixture");
+  await waitFor(() => expect(saved.size).toBe(1));
   const body = editor.getByRole("textbox", { name: "Message" });
   body.textContent = "Original failed message";
   fireEvent.input(body);
