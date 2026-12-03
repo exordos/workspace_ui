@@ -133,7 +133,11 @@ describe("Connected MailReader", () => {
               kind: "multipart",
               parts: [
                 { kind: "text", content: "Plain <br> text" },
-                { kind: "html", content: "<p>Alternate HTML body</p>" },
+                {
+                  kind: "html",
+                  content:
+                    '<p><a href="https://example.test/alternate">Alternate HTML body</a></p>',
+                },
               ],
             },
           },
@@ -142,6 +146,45 @@ describe("Connected MailReader", () => {
     );
     expect(screen.getByText("Plain <br> text")).toBeVisible();
     expect(screen.queryByText("Alternate HTML body")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("preserves safe HTML-only links and displays other link labels as text", () => {
+    render(
+      <ConnectedReader
+        letter={{
+          ...record,
+          message: {
+            ...record.message,
+            payload: {
+              kind: "multipart",
+              parts: [
+                {
+                  kind: "html",
+                  content:
+                    '  <p>Hi 👋, <a href="https://example.test/invoice?a=1&amp;b=2"><strong>open</strong> invoice</a></p>' +
+                    '<br><p><a href="mailto:billing@example.test">Email billing</a> or ' +
+                    '<a href="javascript:alert(1)"><b>unsafe</b> label</a> and ' +
+                    '<a href="/relative">relative link</a>.</p>',
+                },
+              ],
+            },
+          },
+        }}
+      />,
+    );
+
+    const article = within(screen.getByRole("article"));
+    const invoice = article.getByRole("link", { name: "open invoice" });
+    expect(invoice).toHaveAttribute("href", "https://example.test/invoice?a=1&b=2");
+    expect(invoice).toHaveAttribute("target", "_blank");
+    expect(invoice).toHaveAttribute("rel", "noopener noreferrer");
+    expect(article.getByRole("link", { name: "Email billing" })).toHaveAttribute(
+      "href",
+      "mailto:billing@example.test",
+    );
+    expect(article.getAllByRole("link")).toHaveLength(2);
+    expect(article.getByText(/unsafe label and relative link/)).toBeVisible();
   });
 
   it("downloads an owner file only after explicit activation", async () => {

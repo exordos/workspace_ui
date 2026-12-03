@@ -1,4 +1,5 @@
 import type { MailDraftResponseMode } from "../../model/drafts/mail-draft-response.lib";
+import type { MailMessageLink } from "../../model/messages/mail-message-text.lib";
 import type { ReactNode } from "react";
 
 // Address information rendered in the message header and supplied to reply handlers.
@@ -36,6 +37,7 @@ export interface MailReaderMessage {
   sentAt?: string; // ISO timestamp with an explicit time zone.
   createdAt?: string; // Workspace record time when the original send time is unknown.
   body: string; // Plain text with preserved line breaks.
+  bodyLinks?: readonly MailMessageLink[]; // Ordered ranges in body with validated destinations.
   invitation?: MailReaderInvitation;
   attachments?: readonly MailReaderAttachment[];
   canReplyAll?: boolean; // Override when the caller has more complete recipient information.

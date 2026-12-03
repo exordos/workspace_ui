@@ -16,7 +16,7 @@ import { toast } from "~/shared/lib/toast/toast";
 import { parseWorkspaceMessageFileHref } from "~/shared/lib/workspace-message-render/workspace-message-file-reference.lib";
 import { mailReplyRecipients } from "../../model/drafts/mail-draft-response.lib";
 import { captureMailRequestContext } from "../../model/mail-request-context.lib";
-import { readMailMessageText } from "../../model/messages/mail-message-text.lib";
+import { readMailMessageBody } from "../../model/messages/mail-message-text.lib";
 import type { MailReaderProps, MailReaderThread } from "./mail-reader.types";
 import type { MailDraftResponseMode } from "../../model/drafts/mail-draft-response.lib";
 import type { MailMessageRecord } from "../../model/messages/mail-messages.model";
@@ -42,7 +42,10 @@ export function useMailReaderProps(
   const message = record?.message;
   const messageUuid = message?.uuid;
   const parts = message?.payload.parts;
-  const body = useMemo(() => (parts == null ? "" : readMailMessageText(parts)), [parts]);
+  const { text: body, links: bodyLinks } = useMemo(
+    () => (parts == null ? { text: "" } : readMailMessageBody(parts)),
+    [parts],
+  );
   const pending = useRef(new Map<string, AbortController>());
   const [unavailable, setUnavailable] = useState<{
     messageUuid: string;
@@ -76,6 +79,7 @@ export function useMailReaderProps(
         sentAt: message.sent_at ?? undefined,
         createdAt: message.created_at,
         body,
+        bodyLinks,
         attachments: message.attachment_urns.flatMap((urn, index) => {
           const file = parseWorkspaceMessageFileHref(urn, "");
           if (file == null) return [];

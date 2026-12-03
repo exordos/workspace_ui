@@ -14,6 +14,7 @@ import type {
   MailReaderResponseMode,
   MailReaderRsvp,
 } from "./mail-reader.types";
+import type { MailMessageLink } from "../../model/messages/mail-message-text.lib";
 import type { ReactNode } from "react";
 
 export type {
@@ -101,6 +102,48 @@ interface MessageProps extends Pick<
 
 const RESPONSE_MODES: readonly MailReaderResponseMode[] = ["reply", "replyAll", "forward"];
 
+function renderBodyParagraphs(text: string, links: readonly MailMessageLink[] = []) {
+  let offset = 0;
+  let linkIndex = 0;
+  return text.split(/(\r?\n\r?\n)/).map((part, index) => {
+    const paragraphStart = offset;
+    offset += part.length;
+    if (index % 2 !== 0) return null;
+
+    const children: ReactNode[] = [];
+    let cursor = paragraphStart;
+    let link = links[linkIndex];
+    while (link != null && link.start < offset) {
+      const start = Math.max(cursor, link.start);
+      const end = Math.min(link.end, offset);
+      if (start < end) {
+        children.push(
+          text.slice(cursor, start),
+          <a
+            key={link.start}
+            className="text-accent underline underline-offset-2"
+            href={link.href}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            {text.slice(start, end)}
+          </a>,
+        );
+        cursor = end;
+      }
+      if (link.end > offset) break;
+      linkIndex += 1;
+      link = links[linkIndex];
+    }
+    return (
+      <p key={paragraphStart}>
+        {children}
+        {text.slice(cursor, offset)}
+      </p>
+    );
+  });
+}
+
 // Keeps author metadata, body, attachments, and response controls together.
 function ReaderMessage({
   message,
@@ -175,9 +218,7 @@ function ReaderMessage({
         ) : null}
         {message.body ? (
           <div ref={bodyRef} className="mail-reader-message__body">
-            {message.body.split(/\r?\n\r?\n/).map((paragraph, index) => (
-              <p key={index}>{paragraph}</p>
-            ))}
+            {renderBodyParagraphs(message.body, message.bodyLinks)}
           </div>
         ) : null}
         {attachments?.length ? (
