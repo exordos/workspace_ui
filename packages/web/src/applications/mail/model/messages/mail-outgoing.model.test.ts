@@ -491,7 +491,7 @@ it.each([false, true])(
 );
 
 it("keeps passive outbox refreshes separate from recovery and allows an explicit refresh", async () => {
-  const fetchImpl = vi.fn<typeof fetch>(async () => outboxPage([]));
+  const fetchImpl = vi.fn<typeof fetch>(() => Promise.resolve(outboxPage([])));
   const { outgoing } = await install(fetchImpl);
   const now = Date.now();
   const clock = vi.spyOn(Date, "now").mockReturnValue(now);

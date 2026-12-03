@@ -1040,7 +1040,7 @@ it("shows the SMTP failure outside the editor and opens a separate draft only on
       saved.set(draft.uuid, draft);
       return Response.json(draft, { status: 201 });
     }
-    const draftUuid = path.match(/\/mail\/drafts\/([^/]+)$/)?.[1];
+    const draftUuid = /\/mail\/drafts\/([^/]+)$/.exec(path)?.[1];
     const existing = draftUuid == null ? undefined : saved.get(draftUuid);
     if (existing != null && init?.method === "PUT") {
       if (typeof init.body !== "string") throw new Error("Missing draft JSON body");
