@@ -41,7 +41,7 @@ Operational guides describe repository configuration. External account permissio
 
 [Заметки об архитектуре мессенджера](plans/messenger-architecture/README.md) связывают сценарии, границы модулей и примеры вызовов.
 
-[Архитектура почты](plans/mail-architecture/README.md) фиксирует порядок писем для списка, кэша и догрузки.
+[Архитектура почты](plans/mail-architecture/README.md) фиксирует владельцев данных, кэш, прогрев и догрузку. [Требования к почте](plans/mail-architecture/requirements.md) описывают сценарии и приёмку. [Промпт агента](plans/mail-architecture/planning-prompt.md) задаёт порядок исследования и формат плана.
 
 [Локальная проверка опросов](plans/message-polls-local-test-cases.md) содержит тест-кейсы и проверяемые ревизии. [Результаты по 106 кейсам](plans/message-polls-local-test-results.md) и [список проблем](plans/message-polls-local-test-issues.md) фиксируют фактическую проверку. [Ретест PR №322](plans/message-polls-pr322-retest.md) фиксирует проверку встроенных превью.
 
