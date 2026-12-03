@@ -44,7 +44,12 @@ async function install(fetchImpl: typeof fetch) {
   const session = auth.getCurrentSession()!;
   const ownerKey = workspaceRuntimeOwnerKey(session);
   const loginId = workspaceAuthLoginId(session);
-  const { getCurrentRuntimeContext: getRuntimeContext } = auth;
+  function getRuntimeContext() {
+    const current = auth.getCurrentSession();
+    return current != null && workspaceAuthLoginId(current) === loginId
+      ? auth.getCurrentRuntimeContext()
+      : null;
+  }
   const signal = new AbortController().signal;
   vi.stubGlobal("fetch", fetchImpl);
   const reopenDrafts = (isWriteBlocked?: (uuid: string) => boolean) =>
@@ -111,6 +116,20 @@ async function install(fetchImpl: typeof fetch) {
     messages,
   };
 }
+
+it("does not autosave a draft after replacing its login", async () => {
+  const prior = await install(vi.fn<typeof fetch>());
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    prior.drafts.create(mailboxUuid, { subject: "Previous fixture draft" });
+    const currentFetch = vi.fn<typeof fetch>().mockResolvedValue(Response.json({}));
+    await install(currentFetch);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(currentFetch).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 function serverDraft(
   uuid: string,
