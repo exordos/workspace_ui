@@ -36,13 +36,8 @@ export async function getExternalAccounts(
   options: MessengerClientOptions,
   query: MessengerPaginationQuery = {},
 ): Promise<WorkspaceExternalAccountDto[]> {
-  const { data } = await messengerRequestJsonResult(
-    "GET",
-    "/external_accounts/",
-    options,
-    paginationParams(query),
-  );
-  return parseStrictDtoList(data, isWorkspaceExternalAccountDto, "external accounts response");
+  const { items } = await getExternalAccountsPage(options, query);
+  return items;
 }
 
 export async function getExternalAccountsPage(
@@ -53,7 +48,10 @@ export async function getExternalAccountsPage(
     "GET",
     "/external_accounts/",
     options,
-    paginationParams(query),
+    {
+      ...paginationParams(query),
+      provider: "zulip",
+    },
   );
   return {
     items: parseStrictDtoList(data, isWorkspaceExternalAccountDto, "external accounts response"),

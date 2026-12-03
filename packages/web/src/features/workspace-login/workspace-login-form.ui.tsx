@@ -45,6 +45,7 @@ interface LoginServerSettings {
 
 interface WorkspaceLoginFormProps {
   readonly messageTarget?: Extract<WorkspaceMessengerRouteMatch, { kind: "message" }> | null;
+  readonly targetOrganizationId?: string;
   readonly profileShare?: boolean;
   readonly reauthAccount?: WorkspaceReauthRequiredAccount;
   readonly embedded?: boolean;
@@ -53,11 +54,12 @@ interface WorkspaceLoginFormProps {
 }
 
 export function WorkspaceLoginForm(props: WorkspaceLoginFormProps) {
-  const { messageTarget, profileShare, reauthAccount } = props;
+  const { messageTarget, targetOrganizationId, profileShare, reauthAccount } = props;
   // A different saved identity or organization must start with fresh credentials.
   let key = profileShare ? "profile" : "login";
   if (reauthAccount != null) key = `reauth:${reauthAccount.accountId}:${reauthAccount.instanceId}`;
   else if (messageTarget != null) key = `message:${messageTarget.orgId}`;
+  else if (targetOrganizationId != null) key = `organization:${targetOrganizationId}`;
 
   return <OrganizationLogin key={key} {...props} />;
 }
@@ -77,6 +79,7 @@ function getAccountErrorKey(error: unknown): string | null {
 
 function OrganizationLogin({
   messageTarget,
+  targetOrganizationId,
   profileShare,
   reauthAccount,
   embedded = false,
@@ -90,7 +93,9 @@ function OrganizationLogin({
     (state) => state.reauthRequiredAccounts.length > 0,
   );
   const isAddServer = sessions.length > 0 || hasReauthRequiredAccounts;
-  const messageOrgId = messageTarget?.orgId;
+  const organizationId = messageTarget?.orgId ?? targetOrganizationId;
+  const organizationError =
+    messageTarget == null ? "auth.loginLinkWrongOrganization" : "messageLinkEntry.wrongAccount";
   const [initialOrganization] = useState(() =>
     reauthAccount != null
       ? {
@@ -101,7 +106,7 @@ function OrganizationLogin({
           browserOrigin:
             !isElectron() && typeof window !== "undefined" ? window.location.origin : null,
           defaultOrganizationUrl: env.DEFAULT_LOGIN_ORGANIZATION_URL,
-          messageOrgId,
+          messageOrgId: organizationId,
           sessionOrigins: sessions.map((session) => session.organizationOrigin),
           profileShare,
         }),
@@ -154,8 +159,11 @@ function OrganizationLogin({
       }
 
       const organizationOrigin = new URL(nextRealm).origin;
-      if (messageOrgId != null && buildOrgRouteIdFromOrigin(organizationOrigin) !== messageOrgId) {
-        setError(t("messageLinkEntry.wrongAccount"));
+      if (
+        organizationId != null &&
+        buildOrgRouteIdFromOrigin(organizationOrigin) !== organizationId
+      ) {
+        setError(t(organizationError));
         return false;
       }
       const id = ++fetchIdRef.current;
@@ -203,7 +211,7 @@ function OrganizationLogin({
         }
       }
     },
-    [messageOrgId],
+    [organizationError, organizationId],
   );
 
   useEffect(() => {

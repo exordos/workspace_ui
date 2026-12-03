@@ -257,12 +257,17 @@ export async function sendJsonResult(
   let response = await fetchImpl(url, init);
   let responsePath = path;
   const fallbackPath = pathWithoutTrailingSlash(path);
-  if (response.status === 404 && fallbackPath != null) {
+  let data = response.ok ? await parseJsonResponse(response) : await parseErrorResponse(response);
+  if (
+    response.status === 404 &&
+    fallbackPath != null &&
+    !(isRecord(data) && data.type === "RecordNotFound")
+  ) {
     responsePath = fallbackPath;
     onDispatch?.();
     response = await fetchImpl(buildMessengerUrl(options.baseUrl, fallbackPath, params), init);
+    data = response.ok ? await parseJsonResponse(response) : await parseErrorResponse(response);
   }
-  let data = response.ok ? await parseJsonResponse(response) : await parseErrorResponse(response);
   if (!response.ok && shouldRetryAfterAuthFailure(response, data)) {
     const retryUrl = buildMessengerUrl(options.baseUrl, responsePath, params);
     const retryInit = {

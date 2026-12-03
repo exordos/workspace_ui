@@ -1,3 +1,4 @@
+import { getMailRuntime } from "~/applications/mail/runtime/mail-runtime.lib";
 import {
   invalidateMessengerSessionProtectedResources,
   markMessengerSessionBootstrapError,
@@ -11,7 +12,11 @@ import {
   buildWorkspaceRequestOptions,
   ensureFreshWorkspaceSession,
 } from "~/entities/workspace-auth/workspace-auth.lib";
-import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
+import {
+  useWorkspaceAuthStore,
+  workspaceAuthLoginId,
+  type WorkspaceAuthSession,
+} from "~/entities/workspace-auth/workspace-auth.model";
 import {
   refreshWorkspaceSessionUsers,
   restoreWorkspaceSessionUsers,
@@ -23,7 +28,6 @@ import type {
   WorkspaceRealtimeRuntimeOwner,
 } from "~/platform/realtime/workspace-realtime-runtime.lib";
 import { isWorkspaceRuntimeRequestContextCurrent } from "~/platform/sessions/workspace-runtime.lib";
-import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
 import { getEpoch } from "~/shared/api/workspace-client";
 
 const CACHE_RESUME_WAIT_MS = 150; // A blocked IDB read must not hold network startup.
@@ -48,7 +52,7 @@ function waitForRestoredBaseline(checks: readonly Promise<boolean>[]): Promise<b
 export function readWorkspaceSession(
   owner: WorkspaceRealtimeRuntimeOwner,
   surface?: WorkspaceRealtimeRuntimeContext["surface"],
-): WorkspaceRuntimeContext | null {
+): WorkspaceAuthSession | null {
   const { getRuntimeContextForOwner, currentAccountId } = useWorkspaceAuthStore.getState();
   if (surface != null && (owner.accountId === currentAccountId) !== (surface === "active")) {
     return null;
@@ -99,10 +103,12 @@ export async function prepareWorkspaceSessionSnapshots(
 
   await ensureFreshWorkspaceSession(owner.accountId, { signal });
   requireCurrent();
+  const mail = getMailRuntime(owner, workspaceAuthLoginId(runtimeContext));
   if (savedCursor != null && useCachedSnapshots) {
     const canResume = await waitForRestoredBaseline([
       usersRestore.then((result) => result?.status === "applied"),
       messengerRestore.then((result) => result === "restored"),
+      mail.hasRealtimeBaseline(savedCursor),
     ]);
     requireCurrent();
     if (canResume) return savedCursor;
@@ -121,10 +127,12 @@ export async function prepareWorkspaceSessionSnapshots(
     useActivityStore.getState().invalidateUnreadMentions(ownerKey);
   }
 
-  // Neither participant awaits the other. The fresh cursor is the only shared barrier.
+  const boundary = { epochGeneration: epoch.epoch_generation, epochVersion: epoch.epoch_version };
+  // The fresh cursor is the only shared barrier between participants.
   const requiredSnapshots = [
     refreshWorkspaceSessionUsers({ ...scope, reset: resetRequired }).then(requireSnapshot),
     prepareMessengerSessionSnapshot({ ...scope, reset: resetRequired }).then(requireSnapshot),
+    mail.prepareRealtimeSnapshot(boundary, isCurrent),
   ];
   if (resetRequired) {
     requiredSnapshots.push(
@@ -144,7 +152,7 @@ export async function prepareWorkspaceSessionSnapshots(
   if (!resetRequired && readWorkspaceSession(owner, "active") != null) {
     useActivityStore.getState().invalidateUnreadMentions(ownerKey);
   }
-  return { epochGeneration: epoch.epoch_generation, epochVersion: epoch.epoch_version };
+  return boundary;
 }
 
 // Repair the participant that rejected the next event without replacing the journal boundary.

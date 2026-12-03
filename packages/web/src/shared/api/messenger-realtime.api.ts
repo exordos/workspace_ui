@@ -1,6 +1,8 @@
+import { normalizeWorkspaceMailEvent } from "./mail-realtime.lib";
 import { getMessengerWebSocketBearerProtocol } from "./messenger-auth";
 import {
   isWorkspaceMessengerEventDto,
+  isWorkspaceMessengerRawEventDto,
   isWorkspaceMessengerWebSocketFrameDto,
 } from "./messenger.types";
 import type {
@@ -88,7 +90,7 @@ export function normalizeWorkspaceRestEvent(
   model: WorkspaceMessengerRealtimeEventDto,
 ): WorkspaceRealtimeEvent | null {
   if (!isWorkspaceMessengerEventDto(model)) {
-    return null;
+    return isWorkspaceMessengerRawEventDto(model) ? normalizeWorkspaceMailEvent(model) : null;
   }
 
   switch (model.payload.kind) {
@@ -298,8 +300,5 @@ export function normalizeWorkspaceRestEvent(
 export function normalizeWorkspaceWebSocketFrame(
   frame: WorkspaceMessengerWebSocketFrameDto,
 ): WorkspaceRealtimeEvent | null {
-  if (isWorkspaceMessengerEventDto(frame)) {
-    return normalizeWorkspaceRestEvent(frame);
-  }
-  return null;
+  return "payload" in frame ? normalizeWorkspaceRestEvent(frame) : null;
 }

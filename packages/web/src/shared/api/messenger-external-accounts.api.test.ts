@@ -90,18 +90,28 @@ describe("messenger external accounts API", () => {
       }),
     ).resolves.toEqual({ account: saved, etag: undefined });
   });
-  it("loads the paginated sanitized contract", async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
-      jsonResponse([accountDto], 200, {
-        "X-Pagination-Marker": "next",
-        "X-Pagination-Limit": "20",
-      }),
-    );
-    await expect(getExternalAccountsPage(options(fetchMock), { pageLimit: 20 })).resolves.toEqual({
+  it("filters both collection reads to Zulip and passes through pagination", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse([accountDto]))
+      .mockResolvedValueOnce(
+        jsonResponse([accountDto], 200, {
+          "X-Pagination-Marker": "next",
+          "X-Pagination-Limit": "20",
+        }),
+      );
+    await expect(getExternalAccounts(options(fetchMock))).resolves.toEqual([accountDto]);
+    await expect(
+      getExternalAccountsPage(options(fetchMock), { pageLimit: 20, pageMarker: "previous+" }),
+    ).resolves.toEqual({
       items: [accountDto],
       nextPageMarker: "next",
       pageLimit: 20,
     });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/workspace/v1/messenger/external_accounts/?provider=zulip",
+      "/api/workspace/v1/messenger/external_accounts/?page_limit=20&page_marker=previous%2B&provider=zulip",
+    ]);
   });
 
   it("returns strong ETags for get and create", async () => {

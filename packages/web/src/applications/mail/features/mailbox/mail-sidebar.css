@@ -1,0 +1,18 @@
+/* Account and folder buttons reach both sides of the scrollport. */
+.mail-sidebar-scroll button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mail-account-actions {
+    opacity: 0;
+  }
+
+  .mail-account-header:hover .mail-account-actions,
+  .mail-account-header:focus-within .mail-account-actions,
+  .mail-account-actions[data-state="open"] {
+    opacity: 1;
+  }
+}

@@ -5,10 +5,11 @@
  * Used when native iOS/Android app opens a web page in WKWebView/WebView.
  *
  * Route: /webview/* mirrors the main app routes but without the Layout wrapper.
- * Auth is injected from the native side via the bridge.
+ * Workspace pages use the persisted IAM session or the Workspace login form.
  */
 import React, { Suspense, useEffect } from "react";
 import { Routes, Route, useNavigate, useLocation, Navigate, useParams } from "react-router-dom";
+import { removeWorkspaceSession } from "~/entities/workspace-auth/workspace-auth.lib";
 import type { WorkspaceAuthSession } from "~/entities/workspace-auth/workspace-auth.model";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { useSettingsStore } from "~/features/settings/settings.model";
@@ -18,12 +19,14 @@ import { setLocale } from "~/i18n/i18n";
 import { IS_CONNECTION_DIAGNOSTICS_ENABLED } from "~/shared/config/constants";
 import { wipeCredentials } from "~/shared/lib/auth-guard";
 import { withCurrentOrgRoute } from "~/shared/lib/org-route";
+import { reportUnexpectedError } from "~/shared/lib/unexpected-error.lib";
 import {
   getNativeBridge,
   onNativeMessage,
   onAuthFromNative,
   type NativeMessage,
 } from "~/shared/lib/webview";
+import { parseWorkspaceMailRoute } from "~/shared/lib/workspace-mail-route.lib";
 import {
   isLegacyMessengerPathname,
   workspaceInboxRoute,
@@ -104,9 +107,22 @@ const WebviewWorkspaceMessengerDefaultRedirect: React.FC = () => {
 export const WebViewShell: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const mailRoute = parseWorkspaceMailRoute(location.pathname);
+  const isMailRoute = mailRoute != null;
+  const mailOrgId = mailRoute?.orgId;
   const reauthAccount = useWorkspaceAuthStore((state) =>
     state.reauthRequiredAccounts.find((account) => account.accountId === state.currentAccountId),
   );
+  const canOpenMail = useWorkspaceAuthStore((state) => {
+    if (!isMailRoute) return false;
+    const runtime = state.getCurrentRuntimeContext();
+    return runtime != null && (mailOrgId == null || runtime.organizationId === mailOrgId);
+  });
+  const showReauth =
+    reauthAccount != null &&
+    location.pathname !== "/login" &&
+    (!isMailRoute || mailOrgId == null || reauthAccount.organizationId === mailOrgId);
+  const mailRouteElement = canOpenMail ? <MailPage /> : <LoginPage />;
   const diagnosticsRouteElement = IS_CONNECTION_DIAGNOSTICS_ENABLED ? (
     <LogsPage />
   ) : (
@@ -152,18 +168,31 @@ export const WebViewShell: React.FC = () => {
         }
       }
       if (msg.type === "logout") {
-        wipeCredentials();
-        void navigate("/login");
+        const accountId = useWorkspaceAuthStore.getState().currentAccountId;
+        if (accountId == null) {
+          wipeCredentials();
+        } else {
+          void removeWorkspaceSession(accountId).catch((error: unknown) =>
+            reportUnexpectedError("webview:logout", error),
+          );
+        }
+        const query = new URLSearchParams();
+        if (new URLSearchParams(location.search).get("webview") === "1") query.set("webview", "1");
+        if (isMailRoute) {
+          query.set("redirectTo", `${location.pathname}${location.search}${location.hash}`);
+        }
+        const loginSearch = query.toString();
+        void navigate(loginSearch === "" ? "/login" : `/login?${loginSearch}`, { replace: true });
       }
     });
-  }, [navigate]);
+  }, [isMailRoute, location, navigate]);
 
   return (
     <div className="safe-area-all flex h-screen flex-col bg-bg text-text-primary">
       <ErrorBoundary fallback={(api) => <PageErrorFallback onRetry={api.resetErrorBoundary} />}>
         <Suspense fallback={<PageLoader />}>
           <main className="touch-scroll flex min-h-0 flex-1 flex-col overflow-auto">
-            {reauthAccount != null && location.pathname !== "/login" ? (
+            {showReauth ? (
               <WorkspaceLoginForm key={reauthAccount.accountId} reauthAccount={reauthAccount} />
             ) : (
               <Routes>
@@ -171,7 +200,7 @@ export const WebViewShell: React.FC = () => {
                 <Route path="/" element={<WebviewWorkspaceMessengerRootRedirect />} />
                 <Route path="/org/:orgId" element={<WebviewWorkspaceMessengerRootRedirect />} />
                 <Route path="/calendar" element={<CalendarPage />} />
-                <Route path="/mail" element={<MailPage />} />
+                <Route path="/mail" element={mailRouteElement} />
                 <Route path="/call" element={<CallsPage />} />
                 <Route path="/calls" element={<CallsPage />} />
                 <Route path="/settings/logs" element={diagnosticsRouteElement} />
@@ -203,7 +232,7 @@ export const WebViewShell: React.FC = () => {
                   element={<ChatPage key={location.pathname} />}
                 />
                 <Route path="/org/:orgId/calendar" element={<CalendarPage />} />
-                <Route path="/org/:orgId/mail" element={<MailPage />} />
+                <Route path="/org/:orgId/mail" element={mailRouteElement} />
                 <Route path="/org/:orgId/call" element={<CallsPage />} />
                 <Route path="/org/:orgId/calls" element={<CallsPage />} />
                 <Route path="/org/:orgId/settings/logs" element={diagnosticsRouteElement} />

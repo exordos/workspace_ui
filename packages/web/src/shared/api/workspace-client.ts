@@ -17,7 +17,9 @@ import {
 } from "./messenger.types";
 import type {
   MessengerCollectionPage,
+  MessengerJsonResult,
   MessengerPaginationQuery,
+  MessengerQueryParams,
   WorkspaceApiClientOptions,
 } from "./messenger-transport.internal";
 import type {
@@ -58,6 +60,23 @@ function withWorkspaceApiBase(options: WorkspaceClientOptions): WorkspaceApiClie
   };
 }
 
+export function workspaceGetJsonResult(
+  path: string,
+  options: WorkspaceClientOptions,
+  params?: MessengerQueryParams,
+): Promise<MessengerJsonResult> {
+  return messengerRequestJsonResult("GET", path, withWorkspaceApiBase(options), params);
+}
+
+export function workspaceWriteJsonResult(
+  method: "POST" | "PUT" | "DELETE",
+  path: string,
+  options: WorkspaceClientOptions,
+  body?: unknown,
+): Promise<MessengerJsonResult> {
+  return messengerRequestJsonResult(method, path, withWorkspaceApiBase(options), undefined, body);
+}
+
 function isWorkspaceServiceDto(value: unknown): value is WorkspaceServiceDto {
   if (value == null || typeof value !== "object" || Array.isArray(value)) {
     return false;
@@ -90,10 +109,9 @@ export async function getUsersPage(
   options: WorkspaceClientOptions,
   query: WorkspacePaginationQuery = {},
 ): Promise<WorkspaceCollectionPage<WorkspaceMessengerUserDto>> {
-  const { data, headers } = await messengerRequestJsonResult(
-    "GET",
+  const { data, headers } = await workspaceGetJsonResult(
     "/users/",
-    withWorkspaceApiBase(options),
+    options,
     paginationParams(query),
   );
   return {
@@ -198,16 +216,11 @@ export async function getEventsPage(
   if ((query.afterEpochVersion ?? 0) > 0 && !query.epochGeneration?.trim()) {
     throw new TypeError("Workspace events resume cursor requires epoch_generation");
   }
-  const { data, headers } = await messengerRequestJsonResult(
-    "GET",
-    "/events/",
-    withWorkspaceApiBase(options),
-    {
-      ...paginationParams(query),
-      "epoch_version>": query.afterEpochVersion,
-      epoch_generation: query.epochGeneration,
-    },
-  );
+  const { data, headers } = await workspaceGetJsonResult("/events/", options, {
+    ...paginationParams(query),
+    "epoch_version>": query.afterEpochVersion,
+    epoch_generation: query.epochGeneration,
+  });
   return {
     items: parseStrictDtoList(
       data,

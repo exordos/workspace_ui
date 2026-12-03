@@ -1,0 +1,214 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "~/i18n/i18n";
+import { MailList } from "./mail-list.ui";
+import type { MailListItem } from "./mail-list.ui";
+
+const now = new Date(2026, 7, 14, 12);
+const messages: readonly MailListItem[] = [
+  {
+    id: "today",
+    senderName: "Avery Green",
+    senderAddress: "avery@example.test",
+    subject: "Design notes",
+    preview: "Please check the plan",
+    sentAt: now,
+    unread: true,
+  },
+  {
+    id: "yesterday",
+    senderName: "Charlie Rose",
+    subject: "Release checklist",
+    preview: "Build the app",
+    sentAt: new Date(2026, 7, 13, 22),
+    unread: false,
+    hasAttachments: true,
+  },
+  {
+    id: "week",
+    senderName: "Sam Morgan",
+    subject: "Design feedback",
+    preview: "Suggestions below",
+    sentAt: new Date(2026, 7, 11, 14),
+    unread: true,
+  },
+];
+
+// The list notifies a controlled host of selections and actions.
+function ControlledList({
+  onOpenMessage,
+  onAction,
+}: Pick<React.ComponentProps<typeof MailList>, "onOpenMessage" | "onAction">) {
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  return (
+    <MailList
+      title="Inbox"
+      messages={messages}
+      now={now}
+      selectedIds={selectedIds}
+      onSelectionChange={setSelectedIds}
+      onOpenMessage={onOpenMessage}
+      onAction={onAction}
+    />
+  );
+}
+
+describe("MailList", () => {
+  beforeEach(() => setLocale("en"));
+
+  it("groups by calendar day, filters by unread and address, and opens from the keyboard", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    render(<ControlledList onOpenMessage={open} />);
+    expect(screen.getByRole("heading", { name: "Today" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Yesterday" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "This week" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Unread" }));
+    expect(screen.queryByText("Release checklist")).not.toBeInTheDocument();
+
+    await user.type(screen.getByRole("searchbox"), "avery@example.test");
+    expect(screen.queryByText("Design feedback")).not.toBeInTheDocument();
+    screen.getByRole("button", { name: "Unread: Design notes from Avery Green" }).focus();
+    await user.keyboard("{Enter}");
+    expect(open).toHaveBeenCalledExactlyOnceWith("today");
+  });
+
+  it("loads another page manually when the current filter or page has no rows", async () => {
+    const user = userEvent.setup();
+    const onLoadMore = vi.fn();
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe = observe;
+        disconnect = disconnect;
+      },
+    );
+    const list = (rows: readonly MailListItem[]) => (
+      <MailList
+        title="Inbox"
+        messages={rows}
+        now={now}
+        selectedIds={new Set<string>()}
+        onSelectionChange={vi.fn()}
+        onOpenMessage={vi.fn()}
+        onLoadMore={onLoadMore}
+      />
+    );
+
+    try {
+      const { rerender } = render(list(messages.map((message) => ({ ...message, unread: false }))));
+      expect(observe).toHaveBeenCalledOnce();
+      await user.click(screen.getByRole("button", { name: "Unread" }));
+      expect(screen.getByText("No matching messages")).toBeVisible();
+      expect(disconnect).toHaveBeenCalledOnce();
+      expect(observe).toHaveBeenCalledOnce();
+      expect(onLoadMore).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("button", { name: "Load more" }));
+      expect(onLoadMore).toHaveBeenCalledOnce();
+
+      rerender(list([]));
+      expect(screen.getByText("This folder is empty")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Load more" })).toBeVisible();
+      expect(observe).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("maintains a mixed select-all state, sends the selected IDs and exits via Escape", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    const onAction = vi.fn();
+    render(<ControlledList onOpenMessage={open} onAction={onAction} />);
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Design notes" }));
+
+    const all = screen.getByRole("checkbox", { name: "Select all visible messages" });
+    expect(all).toBePartiallyChecked();
+    expect(screen.getByRole("status")).toHaveTextContent("1 message selected");
+    const reply = screen.getByRole("button", { name: "Reply" });
+    const forward = screen.getByRole("button", { name: "Forward" });
+    expect(reply).toBeEnabled();
+    expect(forward).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Unread" }));
+    await user.click(all);
+    expect(reply).toBeDisabled();
+    expect(forward).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Archive" }));
+    expect(onAction).toHaveBeenCalledExactlyOnceWith("archive", ["today", "week"]);
+    expect(open).not.toHaveBeenCalled();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("chooses a destination and confirms permanent deletion separately", async () => {
+    const user = userEvent.setup();
+    const onAction = vi.fn();
+    const onMove = vi.fn();
+    render(
+      <MailList
+        title="Trash"
+        messages={messages}
+        now={now}
+        selectedIds={new Set(["today"])}
+        onSelectionChange={vi.fn()}
+        onOpenMessage={vi.fn()}
+        enabledActions={new Set(["restore", "deleteForever"])}
+        onAction={onAction}
+        move={{ folders: [{ id: "archive-a", label: "Archive" }], onSelect: onMove }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Move to folder" }));
+    await user.click(screen.getByRole("menuitem", { name: "Archive" }));
+    expect(onMove).toHaveBeenCalledExactlyOnceWith("archive-a");
+    await user.click(screen.getByRole("button", { name: "Restore from Trash" }));
+    expect(onAction).toHaveBeenCalledExactlyOnceWith("restore", ["today"]);
+
+    const deleteButton = screen.getByRole("button", { name: "Delete permanently" });
+    await user.click(deleteButton);
+    const dialog = screen.getByRole("dialog", { name: "Delete permanently" });
+    expect(onAction).toHaveBeenCalledTimes(1);
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+    expect(onAction).toHaveBeenLastCalledWith("deleteForever", ["today"]);
+  });
+
+  it("preserves filtered selections and blocks move and delete actions until all targets are visible", async () => {
+    const user = userEvent.setup();
+    const onAction = vi.fn();
+    render(<ControlledList onOpenMessage={vi.fn()} onAction={onAction} />);
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const designNotes = screen.getByRole("checkbox", { name: "Select Design notes" });
+    const releaseChecklist = screen.getByRole("checkbox", { name: "Select Release checklist" });
+    await user.click(designNotes);
+    await user.click(releaseChecklist);
+
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "Design notes");
+    const hiddenNotice = "Selected messages outside the visible list: 1.";
+    expect(screen.getByText(hiddenNotice, { exact: false })).toBeVisible();
+    expect(designNotes).toBeChecked();
+    expect(releaseChecklist).not.toBeInTheDocument();
+
+    for (const name of ["Archive", "Report spam", "Delete"]) {
+      const action = screen.getByRole("button", { name });
+      expect(action).toBeDisabled();
+      await user.click(action);
+    }
+    expect(onAction).not.toHaveBeenCalled();
+
+    await user.clear(search);
+    expect(screen.queryByText(hiddenNotice, { exact: false })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select Release checklist" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(onAction).toHaveBeenCalledExactlyOnceWith("delete", ["today", "yesterday"]);
+  });
+});

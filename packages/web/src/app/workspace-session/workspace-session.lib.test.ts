@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vitest";
+import { getMailRuntime } from "~/applications/mail/runtime/mail-runtime.lib";
 import { adaptMessengerStream } from "~/applications/messenger/model/chats/messenger-catalog-adapters.lib";
 import { getMessengerStoreForOwner } from "~/applications/messenger/model/chats/messenger.model";
 import { loadMessengerConversationMessages } from "~/applications/messenger/model/messages/history/messenger-messages-loader.lib";
@@ -9,6 +10,7 @@ import { adaptMessengerMessage } from "~/applications/messenger/model/messages/m
 import { prepareMessengerSessionSnapshot } from "~/applications/messenger/runtime/sync/messenger-session-snapshot.lib";
 import {
   useWorkspaceAuthStore,
+  workspaceAuthLoginId,
   type WorkspaceAuthSession,
 } from "~/entities/workspace-auth/workspace-auth.model";
 import { createWorkspaceRealtimeBrowserCursorStorage } from "~/platform/realtime/workspace-realtime-cursor.lib";
@@ -18,6 +20,7 @@ import type {
   WorkspaceMessengerMessageDto,
   WorkspaceMessengerRealtimeEventDto,
 } from "~/shared/api/messenger.types";
+import { WORKSPACE_AUTH_STORAGE_KEY } from "~/shared/lib/workspace-auth-storage.lib";
 import {
   createWorkspaceSessionRuntimeManager,
   toWorkspaceSessionContext,
@@ -68,6 +71,68 @@ const TOPIC_UUID = "4ec0b996-b778-45f8-8ef4-ef863be0c047";
 const MESSAGE_UUID = "a93dca35-3061-4748-bda4-7f6f8c660ea5";
 const DATE = "2026-07-07T10:00:00Z";
 const CONVERSATION = `topic:${STREAM_UUID}:${TOPIC_UUID}` as const;
+
+it("detaches the old transport owner before acknowledging a baseline after peer logout", async () => {
+  useWorkspaceAuthStore.getState().setSession(createSession("account-a"));
+  const session = useWorkspaceAuthStore.getState().getCurrentSession();
+  if (session == null) throw new Error("Missing test login");
+  const mail = getMailRuntime(session, workspaceAuthLoginId(session));
+  const isCurrent = () =>
+    useWorkspaceAuthStore.getState().getRuntimeContextForOwner(session) != null;
+  // The other tab has signed out, but this tab has yet to receive the storage event.
+  window.localStorage.setItem(WORKSPACE_AUTH_STORAGE_KEY, "[]");
+  expect(isCurrent()).toBe(true);
+  await mail.prepareRealtimeSnapshot({ epochGeneration: "journal", epochVersion: 10 }, isCurrent);
+  expect(isCurrent()).toBe(false);
+  expect(mail.controller.signal.aborted).toBe(true);
+});
+
+it("delegates Mail in both surfaces and awaits the current owner's application", async () => {
+  const a = createSession("account-a");
+  const b = createSession("account-b");
+  const aContext = toWorkspaceSessionContext(a);
+  const bContext = toWorkspaceSessionContext(b);
+  useWorkspaceAuthStore.setState({ sessions: [a, b], currentAccountId: a.accountId });
+  const aApply = vi.spyOn(getMailRuntime(a, workspaceAuthLoginId(a)), "applyMailEvent");
+  const bApply = vi.spyOn(getMailRuntime(b, workspaceAuthLoginId(b)), "applyMailEvent");
+  const pending = Promise.withResolvers<void>();
+  aApply.mockReturnValue(pending.promise);
+  bApply.mockResolvedValue(undefined);
+  const manager = createWorkspaceSessionRuntimeManager(
+    createWorkspaceRealtimeBrowserCursorStorage(),
+  );
+  try {
+    await manager.update([aContext, bContext], aContext.ownerKey);
+    const calls = vi.mocked(createWorkspaceRealtimeTransportCore).mock.calls;
+    const completed = vi.fn();
+    const apply = (index: number, entry: ReturnType<typeof toWorkspaceSessionContext>) =>
+      calls[index]?.[0].applier.applyEvent(
+        {
+          type: "mail",
+          kind: "mail.message.deleted",
+          epoch_version: 11,
+          project_id: entry.owner.projectId,
+          user_uuid: entry.owner.userUuid,
+          snapshot: { uuid: MESSAGE_UUID },
+        },
+        { ...entry, surface: "active", source: "catch_up", epochGeneration: "journal" },
+      );
+    const first = Promise.resolve(apply(0, aContext)).then(completed);
+    await apply(1, bContext);
+    expect(aApply).toHaveBeenCalledOnce();
+    expect(bApply).toHaveBeenCalledOnce();
+    const context = aApply.mock.calls[0]?.[1];
+    expect(context?.epochGeneration).toBe("journal");
+    expect(context?.isCurrent()).toBe(true);
+    expect(completed).not.toHaveBeenCalled();
+    useWorkspaceAuthStore.getState().removeSession(a.accountId);
+    expect(context?.isCurrent()).toBe(false);
+    pending.resolve();
+    await first;
+  } finally {
+    await manager.stopAll();
+  }
+});
 
 function messageDto(session: WorkspaceAuthSession, content: string): WorkspaceMessengerMessageDto {
   return {

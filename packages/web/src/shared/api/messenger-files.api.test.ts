@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { downloadWorkspaceFile, uploadWorkspaceFile } from "./messenger-files.api";
+import {
+  downloadWorkspaceFile,
+  getWorkspaceFileMetadata,
+  uploadWorkspaceFile,
+} from "./messenger-files.api";
 import { MessengerApiError } from "./messenger-transport.internal";
 
 const FILE_UUID = "33333333-3333-4333-8333-333333333333";
@@ -21,6 +25,35 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe("messenger files API", () => {
+  it.each([undefined, null, STREAM_UUID])(
+    "reads file metadata with stream_uuid %s",
+    async (streamUuid) => {
+      const metadata = {
+        uuid: FILE_UUID,
+        name: "report.txt",
+        content_type: "text/plain",
+        size_bytes: 14,
+        ...(streamUuid === undefined ? {} : { stream_uuid: streamUuid }),
+      };
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(metadata));
+
+      await expect(
+        getWorkspaceFileMetadata({ accessToken: "token", fetchImpl: fetchMock }, FILE_UUID),
+      ).resolves.toEqual(metadata);
+      const [url, init] = firstFetchCall(fetchMock);
+      expect(url).toBe(`/api/workspace/v1/messenger/files/${FILE_UUID}`);
+      expect(init?.method).toBe("GET");
+    },
+  );
+
+  it("keeps an unavailable file distinguishable by HTTP status", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({}, 404));
+
+    await expect(
+      getWorkspaceFileMetadata({ accessToken: "token", fetchImpl: fetchMock }, FILE_UUID),
+    ).rejects.toMatchObject({ name: "MessengerApiError", status: 404 });
+  });
+
   it("downloads Workspace file bytes through the confirmed file download endpoint", async () => {
     const fetchMock = vi.fn<typeof fetch>();
     fetchMock.mockResolvedValue(
@@ -105,6 +138,7 @@ describe("messenger files API", () => {
       throw new Error("Expected multipart FormData body");
     }
     expect(body.get("stream_uuid")).toBe(STREAM_UUID);
+    expect(body.has("acl")).toBe(false);
     expect(body.get("name")).toBe("report.txt");
     expect(body.get("description")).toBe("Quarterly report");
     const filePart = body.get("file");
@@ -115,6 +149,27 @@ describe("messenger files API", () => {
     expect(filePart.name).toBe("original.txt");
     expect(filePart.type).toBe("text/plain");
     expect(await filePart.text()).toBe("workspace file");
+  });
+
+  it("uploads a private file with owner ACL and no stream field", async () => {
+    const metadata = {
+      uuid: FILE_UUID,
+      name: "private.txt",
+      content_type: "text/plain",
+      size_bytes: 7,
+      stream_uuid: null,
+    };
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(metadata, 201));
+    const file = new File(["private"], metadata.name, { type: "text/plain" });
+    await expect(
+      uploadWorkspaceFile({ accessToken: "token", fetchImpl }, { file, acl: { mode: "owner" } }),
+    ).resolves.toEqual(metadata);
+    const [url, init] = firstFetchCall(fetchImpl);
+    expect(url).toBe("/api/workspace/v1/messenger/files/");
+    const body = init?.body;
+    if (!(body instanceof FormData)) throw new Error("Expected multipart FormData body");
+    expect([...body.keys()]).toEqual(["file", "acl"]);
+    expect(body.get("acl")).toBe('{"mode":"owner"}');
   });
 
   it("omits optional multipart metadata when caller does not provide it", async () => {

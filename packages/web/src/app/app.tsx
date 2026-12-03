@@ -31,6 +31,7 @@ import {
 import { setPluginNavigate } from "~/shared/lib/plugins/api";
 import { useAppUpdate } from "~/shared/lib/updater";
 import { isWebView } from "~/shared/lib/webview";
+import { parseWorkspaceMailRoute } from "~/shared/lib/workspace-mail-route.lib";
 import {
   isLegacyMessengerPathname,
   parseWorkspaceMessengerRoute,
@@ -74,6 +75,13 @@ const AppContent: React.FC = () => {
   const currentOrgRouteId = currentAccount?.organizationId ?? null;
   const currentSession = sessions.find((session) => session.accountId === currentAccountId) ?? null;
   const webView = isWebView();
+  const mailRoute = parseWorkspaceMailRoute(location.pathname);
+  const isWebviewMailRoute = mailRoute != null && webView;
+  const mailOrgId = mailRoute?.orgId;
+  const mailOrgMismatch = mailOrgId != null && mailOrgId !== currentOrgRouteId;
+  const targetMailAccount = mailOrgMismatch
+    ? savedAccounts.find((account) => account.organizationId === mailOrgId)
+    : undefined;
   const retryWorkspaceBootstrap = useWorkspaceSessionRuntime(sessions, currentSession, !webView);
   const defaultMessengerRoute = useMemo(
     () =>
@@ -155,6 +163,11 @@ const AppContent: React.FC = () => {
   }, [hasSessions, updateStatus, checkUpdates]);
 
   useEffect(() => {
+    if (mailOrgMismatch) {
+      if (targetMailAccount != null) setCurrentAccountId(targetMailAccount.accountId);
+      return;
+    }
+    if (isWebviewMailRoute) return;
     const messageEntry = parseWorkspaceMessengerRoute(location.pathname);
     if (messageEntry?.kind === "message") {
       const targetSession = resolveMessageEntrySession(
@@ -224,6 +237,9 @@ const AppContent: React.FC = () => {
     currentAccount,
     currentAccountId,
     setCurrentAccountId,
+    isWebviewMailRoute,
+    mailOrgMismatch,
+    targetMailAccount,
   ]);
 
   useEffect(() => {
@@ -250,6 +266,8 @@ const AppContent: React.FC = () => {
     { edgeOnly: true, edgeWidth: 24, threshold: 60 },
   );
 
+  if (targetMailAccount != null) return <PageLoader />;
+
   if (webView) {
     return <WebViewAppRoutes />;
   }
@@ -265,6 +283,7 @@ const AppContent: React.FC = () => {
   }
   if (
     savedAccounts.length === 0 ||
+    mailOrgMismatch ||
     (messageRoute?.kind === "message" && targetMessageSession == null)
   ) {
     return (

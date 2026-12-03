@@ -1,3 +1,4 @@
+import { decodeMailRealtimeChange, type WorkspaceMailRealtimeEvent } from "./mail-realtime.lib";
 import {
   isWorkspaceExternalAccountDto,
   type WorkspaceExternalAccountDto,
@@ -660,6 +661,7 @@ export interface WorkspaceMessengerServerSettingsDto {
 // Это уже не REST-модель, а нормализованное realtime-событие.
 // Его получают и из REST-догонки, и из WebSocket, чтобы дальше использовать один applier.
 export type WorkspaceRealtimeEvent =
+  | WorkspaceMailRealtimeEvent
   | {
       epoch_version: WorkspaceMessengerEpochVersion;
       type: "message";
@@ -1786,6 +1788,12 @@ export function isWorkspaceRealtimeEvent(value: unknown): value is WorkspaceReal
   }
 
   switch (value.type) {
+    case "mail":
+      return (
+        isUuid(value.project_id) &&
+        isUuid(value.user_uuid) &&
+        decodeMailRealtimeChange(value.kind, value.snapshot, value.project_id) != null
+      );
     case "message":
       return isWorkspaceRealtimeMessageEvent(value);
     case "messages":
