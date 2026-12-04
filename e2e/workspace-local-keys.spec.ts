@@ -5,6 +5,7 @@ import { e2eOrgBasePath } from "./helpers/navigate-messenger";
 import { seedAuthStorage } from "./helpers/seed-auth";
 import { WorkspaceApiMock } from "./helpers/workspace-api-mock";
 import {
+  E2E_PROJECT_ID,
   E2E_STREAM_UUID,
   E2E_TOPIC_UUID,
   E2E_USER_UUID,
@@ -12,6 +13,104 @@ import {
   streamsSuccess,
   usersSuccess,
 } from "./mocks/workspace-default-responses";
+
+test("Sign in again can decrypt existing history when the bearer omits the project", async ({
+  page,
+}) => {
+  const project = { uuid: E2E_PROJECT_ID, name: "Test project", status: "ACTIVE" };
+  const claims = Buffer.from(JSON.stringify({ sub: E2E_USER_UUID })).toString("base64url");
+  await page.route("**/actions/get_token/invoke", (route) =>
+    route.fulfill({
+      json: {
+        access_token: `header.${claims}.signature`,
+        refresh_token: "fixture",
+        expires_in: 3600,
+      },
+    }),
+  );
+  await page.route("**/iam/projects/", (route) => route.fulfill({ json: [project] }));
+  await page.route("**/actions/introspect", (route) =>
+    route.fulfill({
+      json: {
+        user_info: { uuid: E2E_USER_UUID },
+        project_id: project.uuid,
+        otp_verified: false,
+        permissions: [],
+      },
+    }),
+  );
+  await page.goto("/embeds/calendar-placeholder.html");
+  const plaintext = "History from before session expiry";
+  const seeded = await page.evaluate(
+    async ({ projectId, streamUuid, plaintext }) => {
+      const { loginWorkspaceWithPassword } =
+        await import("/src/entities/workspace-auth/workspace-auth.lib.ts");
+      const { useWorkspaceAuthStore } =
+        await import("/src/entities/workspace-auth/workspace-auth.model.ts");
+      const { ensureChatDeviceIdentity, realChatKeyStorage, realChatCryptoProvider } =
+        await import("/src/applications/messenger/model/crypto/chat-crypto-resources.lib.ts");
+      const { session } = await loginWorkspaceWithPassword({
+        organizationUrl: location.origin,
+        login: "reader",
+        password: "fixture",
+        projectId,
+      });
+      const { deviceId } = await ensureChatDeviceIdentity(session, () => true);
+      const context = { streamUuid, keyUuid: crypto.randomUUID() };
+      const groupKey = await realChatCryptoProvider.createGroupKey();
+      if (!groupKey.ok) throw new Error("Cannot create test key");
+      await realChatKeyStorage.writeChatKey(
+        { owner: session, deviceId, ...context },
+        { groupKey: groupKey.value },
+      );
+      const encrypted = await realChatCryptoProvider.encryptMessage({
+        groupKey: groupKey.value,
+        context,
+        plaintext: new TextEncoder().encode(plaintext),
+      });
+      if (!encrypted.ok) throw new Error("Cannot encrypt test history");
+      useWorkspaceAuthStore.getState().requireReauthorization(session.accountId);
+      return {
+        organizationId: session.organizationId,
+        keyUuid: context.keyUuid,
+        content: btoa(String.fromCharCode(...encrypted.value.bytes)),
+      };
+    },
+    { projectId: project.uuid, streamUuid: E2E_STREAM_UUID, plaintext },
+  );
+
+  const stream = {
+    ...streamsSuccess()[0],
+    encryption: true,
+    current_encryption_key_uuid: seeded.keyUuid,
+  };
+  await page.route(/\/messenger\/streams(?:\/[^/?]+)?\/?(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      json: new URL(route.request().url()).pathname.replace(/\/$/, "").endsWith("/streams")
+        ? [stream]
+        : stream,
+    }),
+  );
+  const history = [
+    {
+      ...messageSuccess(""),
+      payload: { kind: "e2ee", key_uuid: seeded.keyUuid, content: seeded.content },
+    },
+  ];
+  await page.route(/\/messenger\/messages\/?(?:\?.*)?$/, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const unreadOnly = new URL(route.request().url()).searchParams.get("read") === "false";
+    return route.fulfill({ json: unreadOnly ? [] : history });
+  });
+  await page.goto(
+    `/org/${seeded.organizationId}/project/${project.uuid}/stream/${E2E_STREAM_UUID}/topic/${E2E_TOPIC_UUID}`,
+  );
+  await page.getByLabel(/^password$|^пароль$/i).fill("fixture");
+  await page.getByRole("button", { name: /^(sign in again|войти снова)$/i }).click();
+  await expect(
+    page.locator("[data-workspace-message-bubble]").getByText(plaintext, { exact: true }),
+  ).toBeVisible();
+});
 
 async function expandKeyEvents(page: Page): Promise<void> {
   const toggle = page.getByRole("button", {

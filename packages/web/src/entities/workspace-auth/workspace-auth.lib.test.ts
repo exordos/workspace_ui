@@ -1545,6 +1545,49 @@ describe("workspace-auth flow", () => {
     expect(useWorkspaceAuthStore.getState().reauthRequiredAccounts).toHaveLength(1);
   });
 
+  it.each([
+    { userUuid: "other-user", projectId: PROJECT_ID, code: "owner-mismatch" },
+    { userUuid: USER_UUID, projectId: "other-project", code: "project-mismatch" },
+    { userUuid: USER_UUID, projectId: null, code: "project-mismatch" },
+  ])(
+    "keeps the account locked when IAM reports $userUuid / $projectId",
+    async ({ userUuid, projectId, code }) => {
+      const session = await loginAndGetCurrentSession();
+      useWorkspaceAuthStore.getState().requireReauthorization(session.accountId);
+      const scopedToken = tokenWithClaims({ sub: USER_UUID });
+      refreshWorkspaceIamToken.mockResolvedValueOnce({ accessToken: scopedToken });
+      const fetchImpl = vi.fn().mockResolvedValue(
+        Response.json({
+          user_info: { uuid: userUuid },
+          project_id: projectId,
+          otp_verified: false,
+          permissions: [],
+        }),
+      );
+
+      await expect(
+        reauthorizeWorkspaceAccount({
+          accountId: session.accountId,
+          login: session.login,
+          password: "secret",
+          fetchImpl,
+        }),
+      ).rejects.toMatchObject({ code });
+
+      expect(fetchImpl).toHaveBeenCalledWith(
+        session.organizationOrigin + "/api/core/v1/iam/clients/default/actions/introspect",
+        expect.objectContaining({
+          headers: expect.objectContaining({ Authorization: `Bearer ${scopedToken}` }),
+        }),
+      );
+      expect(useWorkspaceAuthStore.getState().sessions).toEqual([]);
+      expect(useWorkspaceAuthStore.getState().reauthRequiredAccounts[0]?.instanceId).toBe(
+        session.instanceId,
+      );
+      expect(deleteWorkspaceMessengerOwnerCache).not.toHaveBeenCalled();
+    },
+  );
+
   it("does not mistake the project exchange rejection for an OTP challenge", async () => {
     const session = await loginAndGetCurrentSession();
     useWorkspaceAuthStore.getState().requireReauthorization(session.accountId);

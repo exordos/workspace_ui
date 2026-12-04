@@ -14,6 +14,7 @@ import {
   workspaceIamProjectScope,
   WorkspaceIamAuthError,
 } from "~/shared/api/workspace-iam-auth";
+import { getWorkspaceIamIntrospection } from "~/shared/api/workspace-iam-introspection.api";
 import {
   getWorkspaceIamProjects,
   type WorkspaceIamProject,
@@ -871,8 +872,8 @@ async function resolveWorkspaceProjectLogin({
   projectId,
   fetchImpl,
   signal,
-  requireProjectClaim = false,
-}: CompleteWorkspaceProjectLoginParams & { requireProjectClaim?: boolean }): Promise<{
+  requireVerifiedProject = false,
+}: CompleteWorkspaceProjectLoginParams & { requireVerifiedProject?: boolean }): Promise<{
   session: Omit<WorkspaceAuthSession, "runtimeGeneration" | "instanceId">;
   serverSettings: WorkspaceMessengerServerSettingsDto;
 }> {
@@ -904,10 +905,21 @@ async function resolveWorkspaceProjectLogin({
   if (userUuid !== preparedLogin.userUuid) {
     throw new WorkspaceAuthFlowError("owner-mismatch", "Workspace IAM token user mismatch");
   }
-  if (
-    (requireProjectClaim || claims?.projectId != null) &&
-    claims?.projectId !== trimmedProjectId
-  ) {
+  let tokenProjectId = claims?.projectId;
+  if (requireVerifiedProject && tokenProjectId == null) {
+    // Core can omit the project claim from the bearer. Verify that same bearer before unlocking local data.
+    const identity = await getWorkspaceIamIntrospection({
+      accessToken: token.accessToken,
+      baseUrl: preparedLogin.organizationOrigin,
+      fetchImpl,
+      signal,
+    });
+    if (identity.userInfo.uuid !== userUuid) {
+      throw new WorkspaceAuthFlowError("owner-mismatch", "Workspace IAM token user mismatch");
+    }
+    tokenProjectId = identity.projectId ?? undefined;
+  }
+  if ((requireVerifiedProject || tokenProjectId != null) && tokenProjectId !== trimmedProjectId) {
     throw new WorkspaceAuthFlowError("project-mismatch", "Workspace IAM token project mismatch");
   }
 
@@ -1017,7 +1029,7 @@ export async function reauthorizeWorkspaceAccount({
         projectId: account.projectId,
         fetchImpl,
         signal,
-        requireProjectClaim: true,
+        requireVerifiedProject: true,
       });
       assertCurrent();
 
