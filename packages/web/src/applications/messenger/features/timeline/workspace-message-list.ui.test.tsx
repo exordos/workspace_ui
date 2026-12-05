@@ -1264,6 +1264,23 @@ describe("WorkspaceMessageList", () => {
     expect(container.querySelector("[data-presence]")).toBeNull();
   });
 
+  it("renders the display profile from a message without using the directory", () => {
+    const message = createWorkspaceMessage({
+      authorUuid: "former-member",
+      authorProfile: { displayName: "Former Member", avatarUrl: null },
+    });
+    render(
+      <WorkspaceMessageList
+        messages={[message, { ...message, uuid: "message-uuid-2" }]}
+        currentUserUuid="current-user-uuid"
+        conversationId={message.conversationId}
+      />,
+    );
+
+    expect(screen.getByText("Former Member")).toBeInTheDocument();
+    expect(useUsersStore.getState().usersById["former-member"]).toBeUndefined();
+  });
+
   it("does not render a peer avatar for own messages", () => {
     useUsersStore.getState().replaceUsers([
       createWorkspaceUser({

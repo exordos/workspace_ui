@@ -101,8 +101,7 @@ export interface WorkspaceMessageListOutgoingItem {
 }
 
 export type WorkspaceMessageListItem =
-  | WorkspaceMessageListServerItem
-  | WorkspaceMessageListOutgoingItem;
+  WorkspaceMessageListServerItem | WorkspaceMessageListOutgoingItem;
 
 export interface WorkspaceMessageListPresentation {
   serviceMessages?: "all" | "account";

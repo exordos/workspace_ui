@@ -19,11 +19,7 @@ export type WorkspaceMessengerSourceName = "native" | "zulip";
 export type WorkspaceMessengerStreamNotificationMode = "mentions_only" | "muted" | "all_messages";
 export type WorkspaceMessengerTopicNotificationMode = "mute" | "default" | "unmute" | "follow";
 export type WorkspaceMessengerTopicSummaryReasoningEffort =
-  | "off"
-  | "minimal"
-  | "low"
-  | "medium"
-  | "high";
+  "off" | "minimal" | "low" | "medium" | "high";
 export type WorkspaceMessengerFolderSystemType = "all" | "created" | "personal" | "channels" | null;
 export type WorkspaceMessengerFolderItemChatType = "stream" | "group" | "private";
 export type WorkspaceMessengerUserStatus = "active" | "idle" | "offline" | "do_not_disturb";
@@ -193,11 +189,7 @@ export interface WorkspaceMessengerProviderDto {
 }
 
 export type WorkspaceMessengerDeliveryStatus =
-  | "pending"
-  | "delivered"
-  | "failed"
-  | "manual_reconciliation_required"
-  | "discarded";
+  "pending" | "delivered" | "failed" | "manual_reconciliation_required" | "discarded";
 
 export interface WorkspaceMessengerDeliveryDto {
   external_operation_uuid?: WorkspaceMessengerUuid | null;
@@ -282,6 +274,7 @@ export interface WorkspaceMessengerMessageDto {
   stream_uuid: WorkspaceMessengerUuid;
   topic_uuid: WorkspaceMessengerUuid;
   author_uuid: WorkspaceMessengerUuid;
+  author_profile?: { display_name: string; avatar: string } | null;
   payload: WorkspaceMessengerMessagePayloadDto;
   poll_state?: WorkspaceMessengerPollStateDto | null;
   user_uuid: WorkspaceMessengerUuid;
@@ -621,8 +614,7 @@ export interface WorkspaceMessengerRawEventDto {
 }
 
 export type WorkspaceMessengerRealtimeEventDto =
-  | WorkspaceMessengerEventDto
-  | WorkspaceMessengerRawEventDto;
+  WorkspaceMessengerEventDto | WorkspaceMessengerRawEventDto;
 
 export interface WorkspaceMessengerAuthenticationMethodsDto {
   password: boolean;
@@ -779,9 +771,7 @@ export type WorkspaceRealtimeEvent =
       epoch_version: WorkspaceMessengerEpochVersion;
       type: "external_operation";
       kind:
-        | "external_operation.created"
-        | "external_operation.updated"
-        | "external_operation.deleted";
+        "external_operation.created" | "external_operation.updated" | "external_operation.deleted";
       external_operation: WorkspaceExternalOperationSnapshotDto;
     };
 
@@ -1359,6 +1349,10 @@ export function isWorkspaceMessengerMessageDto(
     isUuid(value.stream_uuid) &&
     isUuid(value.topic_uuid) &&
     isUuid(value.author_uuid) &&
+    (value.author_profile == null ||
+      (isRecord(value.author_profile) &&
+        typeof value.author_profile.display_name === "string" &&
+        typeof value.author_profile.avatar === "string")) &&
     isWorkspaceMessengerMessagePayloadDto(value.payload) &&
     (value.payload.kind === "poll" ? isPollState(value.poll_state) : value.poll_state == null) &&
     isUuid(value.user_uuid) &&
