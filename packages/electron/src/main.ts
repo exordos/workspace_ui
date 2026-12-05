@@ -37,6 +37,7 @@ import { registerJitsiCallWindow } from "./jitsi-call-window";
 import { relaunchAfterLinuxPackageUpdate } from "./linux-package-update-relaunch.lib";
 import { getShellContentSecurityPolicy } from "./security-policy.lib";
 import { createUnreadDotOverlaySvg } from "./unread-indicator.lib";
+import { createMacTrayIcon } from "./mac-tray-icon";
 import {
   getTrayMenuLabels,
   resolveDockIconFileName,
@@ -520,6 +521,10 @@ function loadTrayBaseIcon(): Electron.NativeImage | null {
 }
 
 function resolveTrayIcon(unread: boolean): Electron.NativeImage | null {
+  if (process.platform === "darwin") {
+    const logo = nativeImage.createFromPath(getIconPath("icons/512x512.png"));
+    if (!logo.isEmpty()) return createMacTrayIcon(logo, unread);
+  }
   const fileName = resolveTrayIconFileName(process.platform, unread);
   if (fileName != null) {
     const icon = loadTrayIconFromFile(fileName);
