@@ -6,6 +6,17 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.2] — 2026-12-05
+
+### Changed
+
+- Update the desktop runtime to Electron 43.9.1 on Linux, macOS, and Windows.
+- Refresh React, Vite, and the dependencies used to build and test Workspace.
+
+### Security
+
+- Update the HTML sanitizer, router, and supporting packages to patched versions.
+
 ## [0.10.1] — 2026-12-05
 
 ### Fixed
