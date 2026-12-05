@@ -6,7 +6,6 @@ import type {
   MessengerUuid,
 } from "~/applications/messenger/model/messenger.types";
 import type { WorkspaceMessageAnchorFocusTarget } from "~/applications/messenger/pages/messenger/anchor-navigation/workspace-message-anchor-navigation.types";
-import type { MessageAuthorProfile } from "~/shared/api/messenger-messages.api";
 import type {
   WorkspaceMessageFileReference,
   WorkspaceMessageMentionResolver,
@@ -146,10 +145,6 @@ export interface WorkspaceMessageListProps {
   onUnreadMessagesVisible?: (messageUuids: MessengerUuid[]) => void;
   onUnreadMessagesAtBottom?: (messageUuids: MessengerUuid[]) => void;
   resolveAuthorLabel?: (authorUuid: MessengerUuid) => string | null | undefined;
-  loadAuthorProfile?: (
-    messageUuid: MessengerUuid,
-    signal: AbortSignal,
-  ) => Promise<MessageAuthorProfile>;
   resolveTopicLabel?: (topicUuid: MessengerUuid) => string | null | undefined;
   presentation?: WorkspaceMessageListPresentation;
   resolveMention?: WorkspaceMessageMentionResolver;

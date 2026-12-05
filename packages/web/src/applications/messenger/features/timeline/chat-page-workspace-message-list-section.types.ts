@@ -15,13 +15,11 @@ import type {
   WorkspaceMessageConversationReference,
   WorkspaceMessageMediaGalleryOpenRequest,
   WorkspaceMessageListPresentation,
-  WorkspaceMessageListProps,
 } from "./workspace-message-list.types";
 
 export type WorkspaceChatMessagesLoadErrorKind = "initial" | "refresh";
 
 export interface ChatPageWorkspaceMessageListSectionProps {
-  loadAuthorProfile?: WorkspaceMessageListProps["loadAuthorProfile"];
   messagesLoading: boolean;
   hasInitialPayload: boolean;
   initialPositionReady: boolean;

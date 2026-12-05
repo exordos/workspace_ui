@@ -35,7 +35,6 @@ import type { WorkspaceMessageFileReference } from "~/shared/lib/workspace-messa
 import { workspaceMessengerMessageAnchor } from "~/shared/lib/workspace-messenger-route.lib";
 import { FloatingScrollToBottomButton } from "~/shared/ui/floating-scroll-to-bottom-button";
 import { useResolvedMessengerQuoteMessage } from "../../model/messages/messenger-quote-resolver.hook";
-import { useMessageAuthorProfiles } from "./workspace-message-author-profiles.hook";
 import { WorkspaceMessageBubble } from "./workspace-message-bubble.ui";
 import { formatWorkspaceMessageDayLabel } from "./workspace-message-day-label.lib";
 import { WorkspaceMessageDivider } from "./workspace-message-divider.ui";
@@ -622,7 +621,7 @@ interface WorkspaceMessageAuthorGroupViewProps {
   readRequestBoundariesByTopic: ReadonlyMap<string, WorkspaceReadRequestBoundary>;
   selectionMode: boolean;
   usersById: UsersById;
-  authorAvatar?: string;
+  authorAvatar?: string | null;
 }
 
 const WorkspaceMessageAuthorGroupView = React.memo(function WorkspaceMessageAuthorGroupView({
@@ -919,7 +918,6 @@ const WorkspaceMessageListContent: React.FC<
   onUnreadMessagesVisible,
   onUnreadMessagesAtBottom,
   resolveAuthorLabel,
-  loadAuthorProfile,
   resolveTopicLabel,
   presentation,
   resolveMention,
@@ -966,16 +964,17 @@ const WorkspaceMessageListContent: React.FC<
   }, [anchorHandoffPending, firstUnreadUuid, initialPositionReady]);
 
   const usersById = useUsersById();
-  const authorProfiles = useMessageAuthorProfiles(
-    conversationId,
-    messages,
-    usersById,
-    loadAuthorProfile,
-  );
+  const authorProfiles = useMemo(() => {
+    const profiles = new Map<string, NonNullable<MessengerMessage["authorProfile"]>>();
+    for (const message of messages) {
+      if (message.authorProfile) profiles.set(message.authorUuid, message.authorProfile);
+    }
+    return profiles;
+  }, [messages]);
   const effectiveResolveAuthorLabel = useCallback(
     (authorUuid: MessengerUuid) =>
       resolveWorkspaceAuthorLabel(authorUuid, resolveAuthorLabel, usersById) ??
-      authorProfiles.get(authorUuid)?.display_name,
+      authorProfiles.get(authorUuid)?.displayName,
     [authorProfiles, resolveAuthorLabel, usersById],
   );
   const listItems = useMemo<readonly WorkspaceMessageListItem[]>(() => {
@@ -1517,7 +1516,7 @@ const WorkspaceMessageListContent: React.FC<
                   readRequestBoundariesByTopic={readRequestBoundariesByTopic}
                   selectionMode={selectionMode}
                   usersById={usersById}
-                  authorAvatar={authorProfiles.get(authorGroup.authorUuid)?.avatar}
+                  authorAvatar={authorProfiles.get(authorGroup.authorUuid)?.avatarUrl}
                 />
               </React.Fragment>
             );

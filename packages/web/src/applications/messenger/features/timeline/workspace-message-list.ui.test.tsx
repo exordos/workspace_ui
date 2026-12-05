@@ -1264,28 +1264,20 @@ describe("WorkspaceMessageList", () => {
     expect(container.querySelector("[data-presence]")).toBeNull();
   });
 
-  it("loads a missing author through a message without adding them to the directory", async () => {
-    const message = createWorkspaceMessage({ authorUuid: "former-member" });
-    const avatar = "urn:gravatar:0123456789abcdef0123456789abcdef";
-    const loadAuthorProfile = vi.fn().mockResolvedValue({
-      uuid: "former-member",
-      display_name: "Former Member",
-      avatar,
+  it("renders the display profile from a message without using the directory", () => {
+    const message = createWorkspaceMessage({
+      authorUuid: "former-member",
+      authorProfile: { displayName: "Former Member", avatarUrl: null },
     });
     render(
       <WorkspaceMessageList
         messages={[message, { ...message, uuid: "message-uuid-2" }]}
         currentUserUuid="current-user-uuid"
         conversationId={message.conversationId}
-        loadAuthorProfile={loadAuthorProfile}
       />,
     );
 
-    expect(await screen.findByText("Former Member")).toBeInTheDocument();
-    expect(loadAuthorProfile).toHaveBeenCalledExactlyOnceWith(
-      "message-uuid-2",
-      expect.any(AbortSignal),
-    );
+    expect(screen.getByText("Former Member")).toBeInTheDocument();
     expect(useUsersStore.getState().usersById["former-member"]).toBeUndefined();
   });
 
