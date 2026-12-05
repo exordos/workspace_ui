@@ -80,7 +80,7 @@ export const WorkspaceMessageMediaThumbnail = React.memo(function WorkspaceMessa
             abortController.signal,
           );
           if (!isCurrent()) return;
-          const url = await createDisplayableBlobUrl(displayBlob, objectUrls);
+          const url = await createDisplayableBlobUrl(displayBlob, objectUrls, reference.mediaKind);
           if (!isCurrent()) {
             releaseUrl(url);
             return;
