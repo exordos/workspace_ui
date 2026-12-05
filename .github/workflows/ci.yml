@@ -26,15 +26,15 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Download HEIC decoder
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: heic-decoder
           path: packages/web/vendor/heic
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -67,15 +67,15 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Download HEIC decoder
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: heic-decoder
           path: packages/web/vendor/heic
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -105,15 +105,15 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Download HEIC decoder
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: heic-decoder
           path: packages/web/vendor/heic
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -138,20 +138,20 @@ jobs:
   e2e:
     name: E2E (Playwright)
     needs: check
-    # Playwright 1.60 supports Ubuntu 24.04; ubuntu-latest can select 26.04.
+    # Keep Playwright's system dependencies on a fixed Ubuntu image.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Download HEIC decoder
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: heic-decoder
           path: packages/web/vendor/heic
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -239,15 +239,15 @@ jobs:
             update_blockmap: "*.exe.blockmap"
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Download HEIC decoder
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: heic-decoder
           path: packages/web/vendor/heic
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -331,15 +331,15 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Download HEIC decoder
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: heic-decoder
           path: packages/web/vendor/heic
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -491,7 +491,7 @@ jobs:
         run: rm -rf artifacts debs
 
       - name: Download Linux artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: electron-ubuntu-latest
           path: artifacts
@@ -579,7 +579,7 @@ jobs:
 
     steps:
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
           pattern: electron-*
@@ -589,7 +589,7 @@ jobs:
         run: ls -la artifacts/
 
       - name: Create Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: artifacts/*
           fail_on_unmatched_files: true
