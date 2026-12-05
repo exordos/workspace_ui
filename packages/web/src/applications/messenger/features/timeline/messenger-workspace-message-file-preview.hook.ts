@@ -686,7 +686,11 @@ export function useWorkspaceMessageFilePreviews({
               abortController.signal,
             );
             if (!isCurrent()) return;
-            const displayUrl = await createDisplayableBlobUrl(displayBlob, objectUrlRegistry);
+            const displayUrl = await createDisplayableBlobUrl(
+              displayBlob,
+              objectUrlRegistry,
+              reference.mediaKind,
+            );
             if (!isCurrent()) {
               previewLog.debug("preview aborted before display", {
                 fileUuid,

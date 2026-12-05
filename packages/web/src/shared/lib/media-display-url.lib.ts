@@ -17,8 +17,11 @@ const FILE_PROTOCOL_BLOB_AS_DATA_URL_MAX_BYTES = 15 * 1024 * 1024;
 export async function createDisplayableBlobUrl(
   blob: Blob,
   revokeRegistry: string[],
+  mediaKind?: "image" | "video",
 ): Promise<string> {
+  // Chromium rejects data URLs for some playable videos, including QuickTime.
   const preferDataUrl =
+    mediaKind !== "video" &&
     typeof window !== "undefined" &&
     window.location.protocol === "file:" &&
     blob.size <= FILE_PROTOCOL_BLOB_AS_DATA_URL_MAX_BYTES;
