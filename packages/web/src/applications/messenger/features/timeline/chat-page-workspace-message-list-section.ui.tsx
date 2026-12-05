@@ -111,6 +111,7 @@ export const ChatPageWorkspaceMessageListSection = React.memo(
     onRetryBoundaryLoad,
     scrollToBottomAfterSendNonce,
     resolveAuthorLabel,
+    loadAuthorProfile,
     resolveTopicLabel,
     presentation,
     resolveMention,
@@ -301,6 +302,7 @@ export const ChatPageWorkspaceMessageListSection = React.memo(
             onUnreadMessagesVisible={onUnreadMessagesVisible}
             onUnreadMessagesAtBottom={onUnreadMessagesAtBottom}
             resolveAuthorLabel={resolveAuthorLabel}
+            loadAuthorProfile={loadAuthorProfile}
             resolveTopicLabel={resolveTopicLabel}
             presentation={presentation}
             resolveMention={resolveMention}

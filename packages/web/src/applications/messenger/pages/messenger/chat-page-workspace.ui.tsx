@@ -154,6 +154,7 @@ import {
   isWorkspaceRuntimeRequestContextCurrent,
   workspaceRuntimeOwnerKey,
 } from "~/platform/sessions/workspace-runtime.lib";
+import { getMessageAuthor } from "~/shared/api/messenger-messages.api";
 import { useOpenSearch } from "~/shared/contexts/open-search";
 import { useRightDrawer } from "~/shared/contexts/right-drawer";
 import type { RightDrawerContextValue } from "~/shared/contexts/right-drawer.types";
@@ -719,6 +720,14 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     () => useWorkspaceAuthStore.getState().getCurrentRuntimeContext(),
     [],
   );
+  const loadAuthorProfile = useMemo(() => {
+    if (runtimeContext == null) return undefined;
+    return (messageUuid: MessengerUuid, signal: AbortSignal) =>
+      getMessageAuthor(
+        buildMessengerRequestOptions(runtimeContext, undefined, signal),
+        messageUuid,
+      );
+  }, [runtimeContext]);
   const messages = useMemo(
     () =>
       runtimeContext == null
@@ -4094,6 +4103,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
             outgoingMessages={outgoingMessages}
             currentUserUuid={currentUserUuid}
             conversationId={selection.conversationId}
+            loadAuthorProfile={loadAuthorProfile}
             scrollToBottomKey={buildWorkspaceMessageScrollKey({
               conversationId: selection.conversationId,
               focusTarget: activeMessageFocusTarget,

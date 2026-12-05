@@ -135,6 +135,32 @@ export async function getMessage(
   return parseDto(data, isWorkspaceMessengerMessageDto, "messenger message response");
 }
 
+export interface MessageAuthorProfile {
+  uuid: string;
+  display_name: string;
+  avatar: string;
+}
+
+export async function getMessageAuthor(
+  options: MessengerClientOptions,
+  messageUuid: string,
+): Promise<MessageAuthorProfile> {
+  const data = await messengerGetJson(`/messages/${messageUuid}/actions/get_author`, options);
+  return parseDto(
+    data,
+    (value): value is MessageAuthorProfile =>
+      value !== null &&
+      typeof value === "object" &&
+      "uuid" in value &&
+      isUuid(value.uuid) &&
+      "display_name" in value &&
+      typeof value.display_name === "string" &&
+      "avatar" in value &&
+      typeof value.avatar === "string",
+    "messenger message author response",
+  );
+}
+
 export async function getMessagePagesAroundResolvedMessage(
   options: MessengerClientOptions,
   query: GetMessagePagesAroundResolvedMessageQuery,

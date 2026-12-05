@@ -35,6 +35,7 @@ import type { WorkspaceMessageFileReference } from "~/shared/lib/workspace-messa
 import { workspaceMessengerMessageAnchor } from "~/shared/lib/workspace-messenger-route.lib";
 import { FloatingScrollToBottomButton } from "~/shared/ui/floating-scroll-to-bottom-button";
 import { useResolvedMessengerQuoteMessage } from "../../model/messages/messenger-quote-resolver.hook";
+import { useMessageAuthorProfiles } from "./workspace-message-author-profiles.hook";
 import { WorkspaceMessageBubble } from "./workspace-message-bubble.ui";
 import { formatWorkspaceMessageDayLabel } from "./workspace-message-day-label.lib";
 import { WorkspaceMessageDivider } from "./workspace-message-divider.ui";
@@ -621,6 +622,7 @@ interface WorkspaceMessageAuthorGroupViewProps {
   readRequestBoundariesByTopic: ReadonlyMap<string, WorkspaceReadRequestBoundary>;
   selectionMode: boolean;
   usersById: UsersById;
+  authorAvatar?: string;
 }
 
 const WorkspaceMessageAuthorGroupView = React.memo(function WorkspaceMessageAuthorGroupView({
@@ -641,6 +643,7 @@ const WorkspaceMessageAuthorGroupView = React.memo(function WorkspaceMessageAuth
   readRequestBoundariesByTopic,
   selectionMode,
   usersById,
+  authorAvatar,
 }: WorkspaceMessageAuthorGroupViewProps): React.ReactElement {
   const firstMessage = group.messages[0];
   const serviceGroup = firstMessage != null && isWorkspaceServiceMessage(firstMessage);
@@ -723,7 +726,7 @@ const WorkspaceMessageAuthorGroupView = React.memo(function WorkspaceMessageAuth
               size="lg"
               interactive
               className="bg-bg-elevated text-accent-soft"
-              avatarUrn={passiveLoadersEnabled ? author?.avatarUrl : null}
+              avatarUrn={passiveLoadersEnabled ? (author?.avatarUrl ?? authorAvatar) : null}
               imageLoading="lazy"
               presence={presence}
             >
@@ -916,6 +919,7 @@ const WorkspaceMessageListContent: React.FC<
   onUnreadMessagesVisible,
   onUnreadMessagesAtBottom,
   resolveAuthorLabel,
+  loadAuthorProfile,
   resolveTopicLabel,
   presentation,
   resolveMention,
@@ -962,10 +966,17 @@ const WorkspaceMessageListContent: React.FC<
   }, [anchorHandoffPending, firstUnreadUuid, initialPositionReady]);
 
   const usersById = useUsersById();
+  const authorProfiles = useMessageAuthorProfiles(
+    conversationId,
+    messages,
+    usersById,
+    loadAuthorProfile,
+  );
   const effectiveResolveAuthorLabel = useCallback(
     (authorUuid: MessengerUuid) =>
-      resolveWorkspaceAuthorLabel(authorUuid, resolveAuthorLabel, usersById),
-    [resolveAuthorLabel, usersById],
+      resolveWorkspaceAuthorLabel(authorUuid, resolveAuthorLabel, usersById) ??
+      authorProfiles.get(authorUuid)?.display_name,
+    [authorProfiles, resolveAuthorLabel, usersById],
   );
   const listItems = useMemo<readonly WorkspaceMessageListItem[]>(() => {
     // The canonical store keeps only server snapshots. Local rows are merged
@@ -1506,6 +1517,7 @@ const WorkspaceMessageListContent: React.FC<
                   readRequestBoundariesByTopic={readRequestBoundariesByTopic}
                   selectionMode={selectionMode}
                   usersById={usersById}
+                  authorAvatar={authorProfiles.get(authorGroup.authorUuid)?.avatar}
                 />
               </React.Fragment>
             );
