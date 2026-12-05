@@ -128,12 +128,14 @@ Run commands from the repository root unless stated otherwise.
 | Focused web behavior          | `npm run test --workspace=web -- src/path/to/file.test.ts` (replace the path)                    |
 | Type/API/store contracts      | `npm run typecheck` (web and Electron)                                                           |
 | Web import boundaries         | `npm run arch:check`                                                                             |
-| All unit tests                | `npm run test` (architecture checker, web Vitest and Electron script tests)                      |
+| All unit tests                | `npm run test` (architecture and dependency checks, web Vitest, Electron script tests)           |
 | Broad web quality gate        | `npm run check` (web typecheck, lint, format, coverage; complexity report; npm audit)            |
 | Electron scripts              | `npm run test --workspace=exordos-workspace`                                                     |
 | User flow or route regression | Focused Playwright spec, e.g. `npm run e2e -- e2e/workspace-realtime.spec.ts --project=chromium` |
 
 `npm run check` is not a substitute for Electron tests/typecheck, E2E, or visual QA. [GitHub CI](../.github/workflows/ci.yml) and [GitLab CI](../.gitlab-ci.yml) define what automation currently executes; not every local gate is enabled in CI.
+
+After changing dependencies, run `npm ci` from the root. The React renderer and its dependencies share one installation of React, React DOM, and their type packages. The root and web workspace share TypeScript 6 for tools that use the compiler API. The Electron workspace uses TypeScript 7 for its CLI type check.
 
 Use the [component catalog](COMPONENT_CATALOG.md) to select UI before adding another implementation. Storybook configuration lives in [main.ts](../packages/web/.storybook/main.ts) and [preview.tsx](../packages/web/.storybook/preview.tsx); adjacent `*.stories.tsx` files demonstrate component states with application themes and synthetic fixtures. A static build does not run screenshot comparisons, accessibility audits or interaction tests, and does not validate backend integration. Report any browser/native visual checks separately.
 

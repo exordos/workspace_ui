@@ -32,17 +32,17 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Download HEIC decoder
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: heic-decoder
           path: packages/web/vendor/heic
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
