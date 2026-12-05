@@ -20,7 +20,11 @@ Place app icons here for electron-builder packaging:
 | `tray-icon-mac.png`          | macOS menu bar tray              | PNG    | 32×32 solid white        |
 | `tray-icon-mac-unread.png`   | macOS tray (small dot)           | PNG    | 32×32                    |
 
-Runtime code only **loads** these PNGs (no bitmap compositing in main).
+macOS builds a 22pt template tray image from `icons/512x512.png` at startup,
+with independent 1x and 2x representations and preserved edge alpha. Its unread
+state uses a monochrome dot with a transparent halo so AppKit can adapt both
+states to the menu bar theme. The baked macOS tray PNGs remain fallback assets.
+Dock, Windows and Linux icons load the baked PNGs directly.
 
 ## Regenerate Dock icons
 
