@@ -6,6 +6,15 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.1] — 2026-12-05
+
+### Fixed
+
+- Restore saved Workspace accounts when the access token omits the project
+  claim, and keep encrypted history readable after signing in again.
+- Render a smoother macOS menu bar icon with an unread indicator.
+- Play QuickTime attachments directly in the Electron chat preview.
+
 ## [0.10.0] — 2026-12-03
 
 ### Added
