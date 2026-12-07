@@ -1,4 +1,4 @@
-import { useCallback, useId, useImperativeHandle, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "~/i18n/i18n";
 import { Icon } from "~/shared/ui/icon";
 import {
@@ -14,14 +14,10 @@ import type { KeyboardEvent } from "react";
 export function InputSelector({
   value,
   onValueChange,
-  onOptionSelect = onValueChange,
-  ref,
   options,
   searchable = false,
-  showToggle = true,
   invalid = false,
   emptyText,
-  submitOnEnter = true,
   className = "",
   inputClassName = "",
   size = "default",
@@ -39,10 +35,8 @@ export function InputSelector({
   const listId = `${generatedId}-listbox`;
   const anchorRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  useImperativeHandle(ref, () => inputRef.current!, []);
   const [open, setOpen] = useState(false);
   const [activeValue, setActiveValue] = useState<string | null>(null);
-  if (open && (disabled || readOnly)) setOpen(false);
   const query = value.toLocaleLowerCase();
   const visibleOptions =
     searchable && query.length > 0
@@ -52,14 +46,16 @@ export function InputSelector({
             .includes(query),
         )
       : options;
-  const expanded =
-    open && !disabled && !readOnly && (visibleOptions.length > 0 || emptyText != null);
+  const expanded = open && !disabled && !readOnly && visibleOptions.length > 0;
   const activeOption = visibleOptions.find(
     (option) => option.value === activeValue && !option.disabled,
   );
   const close = useCallback(() => setOpen(false), []);
+  useEffect(() => {
+    if (disabled || readOnly) close();
+  }, [disabled, readOnly, close]);
   const choose = (nextValue: string) => {
-    onOptionSelect(nextValue);
+    onValueChange(nextValue);
     setActiveValue(null);
     close();
     inputRef.current?.focus();
@@ -84,11 +80,7 @@ export function InputSelector({
         if (expanded && activeOption != null) {
           event.preventDefault();
           choose(activeOption.value);
-        } else if (submitOnEnter) {
-          close();
-        } else {
-          event.preventDefault();
-        }
+        } else close();
         break;
       case "Escape":
         if (expanded) {
@@ -144,29 +136,27 @@ export function InputSelector({
             close();
           }}
         />
-        {showToggle ? (
-          <button
-            type="button"
-            tabIndex={-1}
-            disabled={disabled || readOnly}
-            aria-label={t("selector.showOptions")}
-            aria-controls={expanded ? listId : undefined}
-            aria-expanded={expanded}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-text-muted hover:bg-card-bg-active hover:text-text-primary disabled:pointer-events-none"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              inputRef.current?.focus();
-              setActiveValue(null);
-              setOpen(!expanded);
-            }}
-          >
-            <Icon
-              name="chevron-down"
-              size={16}
-              className={`transition-transform ${expanded ? "rotate-180" : ""}`}
-            />
-          </button>
-        ) : null}
+        <button
+          type="button"
+          tabIndex={-1}
+          disabled={disabled || readOnly}
+          aria-label={t("selector.showOptions")}
+          aria-controls={expanded ? listId : undefined}
+          aria-expanded={expanded}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-text-muted hover:bg-card-bg-active hover:text-text-primary disabled:pointer-events-none"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            inputRef.current?.focus();
+            setActiveValue(null);
+            setOpen(!expanded);
+          }}
+        >
+          <Icon
+            name="chevron-down"
+            size={16}
+            className={`transition-transform ${expanded ? "rotate-180" : ""}`}
+          />
+        </button>
       </div>
       {expanded ? (
         <Listbox

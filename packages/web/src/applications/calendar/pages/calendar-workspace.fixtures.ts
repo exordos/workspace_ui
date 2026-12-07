@@ -1,7 +1,7 @@
 import { moveCalendarDay } from "../model/calendar-dates.lib";
-import type { CalendarMeetingCategory, CalendarMeetingDraft } from "../features/meeting";
+import type { CalendarEventDraft } from "../features/meeting";
 import type { CalendarFilterGroup } from "../features/navigation";
-import type { CalendarEvent, CalendarPerson } from "../model/calendar.types";
+import type { CalendarEvent } from "../model/calendar.types";
 
 export const previewDay = new Date(2025, 10, 11, 12, 45);
 export const previewMonth = new Date(2026, 9, 14, 12, 45);
@@ -39,32 +39,6 @@ export function previewGroups(russian: boolean): readonly CalendarFilterGroup[] 
       calendars: [
         { id: "personal-home", name: russian ? "Дом" : "Home", color: "green", eventCount: 3 },
       ],
-    },
-  ];
-}
-
-export function previewContacts(russian: boolean): readonly CalendarPerson[] {
-  return [
-    {
-      id: "10000000-0000-4000-8000-000000000001",
-      name: russian ? "Елена Морозова" : "Elena Morris",
-      color: "orange",
-    },
-    {
-      id: "10000000-0000-4000-8000-000000000002",
-      name: russian ? "Дмитрий Перов" : "Dmitri Perry",
-      color: "blue",
-      username: "dperry",
-    },
-    {
-      id: "10000000-0000-4000-8000-000000000003",
-      name: russian ? "Майя Ли" : "Maya Lee",
-      color: "purple",
-    },
-    {
-      id: "10000000-0000-4000-8000-000000000004",
-      name: russian ? "Егор Ким" : "Egor Kim",
-      color: "green",
     },
   ];
 }
@@ -112,65 +86,45 @@ function atTime(day: Date, hour: number, minute = 0): Date {
 
 export function previewEvents(
   russian: boolean,
-  categories: readonly CalendarMeetingCategory[],
-  contacts: readonly CalendarPerson[],
+  calendars: CalendarFilterGroup["calendars"],
   today: Date,
   monthOverview: boolean,
 ): CalendarEvent[] {
   const dates = monthOverview ? monthEvents : weekEvents;
   const sync = russian ? "Синхронизация" : "Sync";
-  const weekly = russian ? "Каждую неделю" : "Every week";
-  const calendarName = russian ? "Рабочий" : "Work";
   return dates.map(([offset, hour, minute, endHour, endMinute, calendarId, names], index) => {
     const date = moveCalendarDay(today, offset);
-    const category = categories.find(({ id }) => id === calendarId);
-    const repeating = !monthOverview && (index === 2 || index === 10);
+    const calendar = calendars.find(({ id }) => id === calendarId);
     return {
       id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
       title: names?.[russian ? 0 : 1] ?? sync,
       startsAt: atTime(date, hour, minute),
       endsAt: atTime(date, endHour, endMinute),
-      color: category?.color ?? "blue",
+      color: calendar?.color ?? "blue",
       calendarId,
-      calendarName,
-      categoryName: category?.name,
-      repeat: repeating ? weekly : undefined,
-      organizer: contacts[0],
-      participants: contacts.slice(1),
-      meetingUrl: "https://example.com/meet/workspace-preview",
+      calendarName: calendar?.name,
     };
   });
 }
 
-export function newPreviewMeeting(
-  date: Date,
-  participants: readonly CalendarPerson[] = [],
-): CalendarMeetingDraft {
+export function newPreviewMeeting(date: Date): CalendarEventDraft {
   return {
     title: "",
-    participants,
     calendarId: "planning",
-    categoryId: "planning",
     startsAt: atTime(date, 10, 30),
     endsAt: atTime(date, 11),
-    allDay: false,
-    repeat: "none",
-    notification: "email",
-    reminder: "15",
     location: "",
+    description: "",
   };
 }
 
-export function editPreviewMeeting(event: CalendarEvent): CalendarMeetingDraft {
+export function editPreviewMeeting(event: CalendarEvent, description = ""): CalendarEventDraft {
   return {
-    ...newPreviewMeeting(event.startsAt, event.participants),
     title: event.title,
     calendarId: event.calendarId,
-    categoryId: event.calendarId,
     startsAt: event.startsAt,
-    endsAt: event.allDay ? moveCalendarDay(event.endsAt, -1) : event.endsAt,
-    allDay: event.allDay ?? false,
-    repeat: event.repeat ? "weekly" : "none",
-    location: event.meetingUrl ?? event.location ?? "",
+    endsAt: event.endsAt,
+    location: event.location ?? "",
+    description,
   };
 }

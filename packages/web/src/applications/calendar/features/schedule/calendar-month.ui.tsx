@@ -51,7 +51,7 @@ function CalendarMonthOverflow({
         key: event.id,
         label: t("calendarUi.schedule.eventLabel", {
           title: event.title,
-          time: event.allDay ? t("calendarUi.schedule.allDay") : formatter.format(event.startsAt),
+          time: formatter.format(event.startsAt),
         }),
         onSelect: () => {
           selectedEvent.current = event;

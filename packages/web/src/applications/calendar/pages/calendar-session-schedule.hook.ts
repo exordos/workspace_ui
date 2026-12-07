@@ -20,7 +20,6 @@ import type { CalendarRuntime } from "../runtime/calendar-runtime.lib";
 
 interface AgendaWindow {
   mode: CalendarAgendaMode;
-  from: Date;
   pages: number;
 }
 
@@ -44,26 +43,23 @@ export function useCalendarSessionSchedule(
   const [date, setDate] = useState(() => startOfCalendarDay(today));
   const [view, setView] = useState<CalendarView>("week");
   const [showAgenda, setShowAgenda] = useState(true);
-  const [agendaWindow, setAgendaWindow] = useState<AgendaWindow>(() => ({
+  const [agendaWindow, setAgendaWindow] = useState<AgendaWindow>({
     mode: "upcoming",
-    from: today,
     pages: 1,
-  }));
+  });
   const gridRange = useMemo(() => getCalendarGridRange(view, date), [view, date]);
   const visibleAgenda = showAgenda && view !== "day";
-  const agendaRanges = useMemo(
-    () =>
-      visibleAgenda
-        ? Array.from({ length: agendaWindow.pages }, (_, page) =>
-            getCalendarAgendaRange(
-              agendaWindow.mode,
-              agendaWindow.from,
-              page * CALENDAR_AGENDA_RANGE_DAYS,
-            ),
-          )
-        : [],
-    [visibleAgenda, agendaWindow],
-  );
+  const { mode: agendaMode, pages: agendaPages } = agendaWindow;
+  const dayStart = startOfCalendarDay(today);
+  // Both modes cover today so the view can reclassify events without fetching again each minute.
+  const agendaAnchor = (agendaMode === "past" ? moveCalendarDay(dayStart, 1) : dayStart).getTime();
+  const agendaRanges = useMemo(() => {
+    if (!visibleAgenda) return [];
+    const anchor = new Date(agendaAnchor);
+    return Array.from({ length: agendaPages }, (_, page) =>
+      getCalendarAgendaRange(agendaMode, anchor, page * CALENDAR_AGENDA_RANGE_DAYS),
+    );
+  }, [visibleAgenda, agendaMode, agendaAnchor, agendaPages]);
   const grid = ranges.get(calendarEventRangeKey(gridRange));
   const agendaBatches = agendaRanges.map((range) => ranges.get(calendarEventRangeKey(range)));
   const failedRanges = agendaRanges.filter((_, index) => agendaBatches[index]?.status === "error");
@@ -76,16 +72,14 @@ export function useCalendarSessionSchedule(
   }, []);
 
   function changeAgendaMode(mode: CalendarAgendaMode) {
-    setAgendaWindow((current) =>
-      current.mode === mode ? current : { mode, from: new Date(), pages: 1 },
-    );
+    setAgendaWindow((current) => (current.mode === mode ? current : { mode, pages: 1 }));
   }
 
   function goToToday() {
     const now = new Date();
     setToday(now);
     setDate(startOfCalendarDay(now));
-    setAgendaWindow((current) => ({ ...current, from: now, pages: 1 }));
+    setAgendaWindow((current) => ({ ...current, pages: 1 }));
   }
 
   function navigate(direction: -1 | 1) {
@@ -102,7 +96,7 @@ export function useCalendarSessionSchedule(
     agendaRanges,
     gridRecords,
     agendaRecords,
-    agendaMode: agendaWindow.mode,
+    agendaMode,
     gridError: grid?.status === "error",
     agendaError: failedRanges.length > 0,
     gridLoading: isLoading(grid),

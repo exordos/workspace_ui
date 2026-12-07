@@ -24,7 +24,8 @@ function useEventDetails(
 ) {
   useEffect(() => (id == null ? undefined : events.openDetails(id)), [events, id]);
   const state = id == null ? undefined : details.get(id);
-  const record = state?.status === "missing" ? null : (state?.event ?? fallback ?? null);
+  const record =
+    state?.status === "missing" || state?.accessDenied ? null : (state?.event ?? fallback ?? null);
   return { state, record };
 }
 
@@ -114,7 +115,7 @@ export function useCalendarSessionEditor({
   const baseline = dialog?.kind === "event" ? dialog.baseline : undefined;
   const editedId = dialog?.kind === "move" ? dialog.id : baseline?.id;
   const fallback = editedId != null && editedId === selection.id ? selection.record : baseline;
-  const { record } = useEventDetails(events, details, editedId, fallback);
+  const { record, state } = useEventDetails(events, details, editedId, fallback);
   const writable = record != null && catalog.canWrite(record.calendarId);
   const destinationOptions = catalog.options.filter(
     (option) => option.value !== record?.calendarId,
@@ -124,7 +125,6 @@ export function useCalendarSessionEditor({
       ? {
           draftKey: dialog.id,
           dialog: {
-            type: "event",
             open: actions.dialogVisible,
             mode: baseline == null ? "create" : "edit",
             draft: dialog.draft,
@@ -138,6 +138,7 @@ export function useCalendarSessionEditor({
             onSubmit: actions.save,
             onDelete: baseline != null && writable ? actions.removeEvent : undefined,
             readOnly: baseline != null && !writable,
+            accessDenied: state?.accessDenied,
             changedRemotely: eventChanged(baseline, record),
             pending: actions.pending,
             issue: actions.issue,

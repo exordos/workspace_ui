@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "~/i18n/i18n";
 import { AppTooltip } from "~/shared/ui/app-tooltip";
-import { Icon } from "~/shared/ui/icon";
 import "../../model/calendar-colors.css";
 import { formatCalendarEventTime } from "./calendar-schedule.lib";
 import "./calendar-schedule.css";
@@ -27,16 +26,8 @@ export function CalendarEventTile({
     () => new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }),
     [locale],
   );
-  const allDay = t("calendarUi.schedule.allDay");
-  const timeRange = event.allDay ? allDay : formatCalendarEventTime(event, clock);
-  const titleAndTime = t("calendarUi.schedule.eventLabel", { title: event.title, time: timeRange });
-  const label = [
-    titleAndTime,
-    event.repeat && t("calendarUi.schedule.recurring"),
-    event.meetingUrl && t("calendarUi.schedule.videoMeeting"),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const timeRange = formatCalendarEventTime(event, clock);
+  const label = t("calendarUi.schedule.eventLabel", { title: event.title, time: timeRange });
   const isCompact = variant === "month";
 
   const tile = (
@@ -51,7 +42,7 @@ export function CalendarEventTile({
       aria-label={label}
       onClick={(click) => onSelect(event, click.currentTarget)}
     >
-      {isCompact && !event.allDay ? (
+      {isCompact ? (
         <time className="calendar-event-tile__time" dateTime={event.startsAt.toISOString()}>
           {clock.format(event.startsAt)}
         </time>
@@ -62,12 +53,6 @@ export function CalendarEventTile({
           {variant === "short" ? null : (
             <span className="calendar-event-tile__time">{timeRange}</span>
           )}
-          {event.repeat || event.meetingUrl ? (
-            <span className="calendar-event-tile__icons">
-              {event.repeat ? <Icon name="repeat" size={20} /> : null}
-              {event.meetingUrl ? <Icon name="videocam" size={20} /> : null}
-            </span>
-          ) : null}
         </span>
       )}
     </button>
@@ -75,7 +60,7 @@ export function CalendarEventTile({
 
   if (variant === "week" || variant === "short") {
     return (
-      <AppTooltip content={titleAndTime} side="bottom" align="start" wrapperClassName="size-full">
+      <AppTooltip content={label} side="bottom" align="start" wrapperClassName="size-full">
         {tile}
       </AppTooltip>
     );

@@ -62,67 +62,6 @@
   margin: 0 -8px;
 }
 
-.calendar-meeting__people {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.calendar-meeting__people > li {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.calendar-meeting-person {
-  display: inline-flex;
-  max-width: 100%;
-  align-items: center;
-  gap: 8px;
-  vertical-align: middle;
-}
-
-.calendar-meeting-person[data-chip] {
-  min-height: 32px;
-  padding: 4px 8px 4px 4px;
-  border-radius: 9999px;
-  background-color: var(--color-text-field-bg);
-}
-
-.calendar-meeting-person__avatar {
-  flex-shrink: 0;
-}
-
-.calendar-meeting-person__avatar .calendar-meeting-person__avatar-image {
-  width: 24px;
-  height: 24px;
-  border: 0;
-  background-color: var(--calendar-color, var(--color-accent));
-  color: #1b1b1d;
-  font-size: 12px;
-}
-
-.calendar-meeting-person .calendar-meeting-person__remove {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
-  padding: 0;
-  border-radius: 50%;
-}
-
-.calendar-meeting__swatch,
-.calendar-meeting-dialog__category[data-calendar-color] button[role="combobox"]::before {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background-color: var(--calendar-color);
-}
-
-.calendar-meeting-dialog__category[data-calendar-color] button[role="combobox"]::before {
-  content: "";
-}
-
 .calendar-meeting-dialog {
   /* The fixed time picker uses viewport coordinates inside this scroll container. */
   position: fixed;
@@ -234,28 +173,10 @@
   color: var(--color-text-secondary);
 }
 
-.calendar-meeting-dialog__participants {
-  padding-bottom: 11px;
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-
-.calendar-meeting-dialog__participants .calendar-meeting__people {
-  margin-top: 12px;
-  font-size: 12px;
-}
-
 .calendar-meeting-dialog__fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-}
-
-.calendar-meeting-dialog__location {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 8px;
 }
 
 .calendar-meeting-schedule {
@@ -274,15 +195,6 @@
   outline-offset: -2px;
 }
 
-.calendar-meeting-schedule__all-day {
-  display: flex;
-  width: fit-content;
-  min-height: 20px;
-  align-items: center;
-  gap: 12px;
-  margin-top: 6px;
-}
-
 .calendar-meeting-schedule__picker {
   position: fixed;
   overflow: auto;
@@ -295,23 +207,15 @@
   overscroll-behavior: contain;
 }
 
-.calendar-meeting-schedule__picker [aria-pressed="true"],
-.calendar-meeting-dialog__series [aria-pressed="true"] {
+.calendar-meeting-schedule__picker [aria-pressed="true"] {
   box-shadow: inset 0 0 0 1px var(--color-text-secondary);
 }
 
-.calendar-meeting-dialog__actions,
-.calendar-meeting-dialog__series {
+.calendar-meeting-dialog__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.calendar-meeting-dialog__series {
-  padding: 8px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--color-accent) 15%, var(--color-bg));
 }
 
 .calendar-meeting-dialog__range-error {
@@ -328,8 +232,7 @@
 }
 
 @media (max-width: 560px) {
-  .calendar-meeting-dialog__fields,
-  .calendar-meeting-dialog__location {
+  .calendar-meeting-dialog__fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }

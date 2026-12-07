@@ -25,6 +25,10 @@ export function startOfLocalWeek(date: Date): Date {
   return startOfLocalDay(moveLocalDay(date, -weekday));
 }
 
+export function localDayKey(date: Date): string {
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
 /** Monday-first month grid with at least five complete weeks. */
 export function localCalendarMonthDays(date: Date): Date[] {
   const first = new Date(date);

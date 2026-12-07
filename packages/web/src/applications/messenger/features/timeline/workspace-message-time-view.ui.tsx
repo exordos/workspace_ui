@@ -1,7 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "~/i18n/i18n";
-import { computeFloatingPickerPosition } from "~/shared/lib/floating-panel-position.lib";
+import {
+  computeFloatingPickerPosition,
+  observeFloatingPickerLayout,
+} from "~/shared/lib/floating-panel-position.lib";
 import { AnchoredPopover } from "~/shared/ui/anchored-popover";
 import { DateTimePicker } from "~/shared/ui/date-time-picker";
 import type { CSSProperties } from "react";
@@ -39,19 +42,11 @@ export function WorkspaceMessageTimeView({
   const [style, setStyle] = useState(() => resolvePanelStyle(anchor, PANEL_FALLBACK_HEIGHT));
   useLayoutEffect(() => {
     const panel = panelRef.current;
-    panel?.focus({ preventScroll: true });
-    const update = () =>
-      setStyle(resolvePanelStyle(anchor, panel?.offsetHeight ?? PANEL_FALLBACK_HEIGHT));
-    update();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    if (panel != null) observer?.observe(panel);
-    window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
-    };
+    if (panel == null) return;
+    panel.focus({ preventScroll: true });
+    return observeFloatingPickerLayout(anchor, panel, () => {
+      setStyle(resolvePanelStyle(anchor, panel.offsetHeight));
+    });
   }, [anchor]);
 
   const date = new Date(utc);

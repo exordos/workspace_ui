@@ -24,7 +24,7 @@ function watchWebViewCalendar(runtime: CalendarRuntime) {
     void Promise.allSettled([
       runtime.accounts.load(),
       runtime.calendars.load(),
-      runtime.events.refreshOpen(),
+      runtime.events.refreshOpen({ invalidateClosed: true }),
     ]).then(finishRefresh);
   }
 

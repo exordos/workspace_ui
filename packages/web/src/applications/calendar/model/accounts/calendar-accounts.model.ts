@@ -10,6 +10,7 @@ import type {
   WorkspaceCaldavAccountDto,
 } from "~/shared/api/calendar-caldav.api";
 import { MessengerApiError } from "~/shared/api/messenger-client";
+import { visitWorkspacePages } from "~/shared/api/workspace-pagination.lib";
 import type { CalendarRequestContext, CaptureCalendarRequest } from "../calendar-request.types";
 import type { CalendarWriteResult } from "../calendar-write.types";
 
@@ -47,20 +48,17 @@ function safeAccount({
 
 async function collectAccounts(request: CalendarRequestContext) {
   const accounts = new Map<string, CalendarCaldavAccount>();
-  const markers = new Set<string>();
-  let marker: string | undefined;
-  do {
-    if (request.isInvalidated()) return null;
-    const page = await listCaldavAccounts(request.options, { pageLimit: 100, pageMarker: marker });
-    for (const account of page.items)
-      accounts.set(account.uuid.toLowerCase(), safeAccount(account));
-    marker = page.nextPageMarker ?? undefined;
-    if (marker != null) {
-      if (markers.has(marker)) throw new Error("Repeated CalDAV page marker");
-      markers.add(marker);
-    }
-  } while (marker != null);
-  return accounts;
+  const completed = await visitWorkspacePages(
+    (pageMarker) => listCaldavAccounts(request.options, { pageLimit: 100, pageMarker }),
+    request.isInvalidated,
+    (page) => {
+      for (const dto of page) {
+        const account = safeAccount(dto);
+        accounts.set(account.id, account);
+      }
+    },
+  );
+  return completed ? accounts : null;
 }
 
 export function createCalendarAccounts(

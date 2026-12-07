@@ -30,7 +30,6 @@ export interface CalendarWeekTile extends CalendarInterval {
 
 export interface CalendarWeekColumn {
   day: Date;
-  allDay: readonly CalendarEvent[];
   tiles: readonly CalendarWeekTile[];
 }
 
@@ -127,22 +126,16 @@ export function calendarWeekLayout(
 
   const columns = days.map((day) => {
     const nextDay = startOfCalendarDay(moveCalendarDay(day, 1));
-    const allDay: CalendarEvent[] = [];
     const timed: CalendarInterval[] = [];
 
     for (const event of byDay.get(calendarDayKey(day)) ?? []) {
-      if (event.allDay) {
-        allDay.push(event);
-        continue;
-      }
-
       const interval = timelineInterval(event, day, nextDay);
       timed.push(interval);
       firstHour = Math.min(firstHour, Math.floor(interval.start / 60));
       lastHour = Math.max(lastHour, Math.ceil(interval.end / 60));
     }
 
-    return { day, allDay, tiles: layoutTimelineIntervals(timed) };
+    return { day, tiles: layoutTimelineIntervals(timed) };
   });
 
   return { columns, firstHour, lastHour };

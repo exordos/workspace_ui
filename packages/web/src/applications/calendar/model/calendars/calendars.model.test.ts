@@ -115,7 +115,7 @@ describe("Calendar catalog reads", () => {
     expect(catalog.getSnapshot().calendars).toBe(previous);
     await expect(catalog.load()).resolves.toBe(false);
     expect(catalog.getSnapshot().error).toMatchObject({
-      message: "Calendar page marker did not advance",
+      message: "Workspace page marker repeated",
     });
     expect(catalog.getSnapshot().calendars).toBe(previous);
 

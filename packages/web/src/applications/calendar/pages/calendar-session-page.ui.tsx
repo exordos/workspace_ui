@@ -97,7 +97,6 @@ export function CalendarSessionPage({
   const actions = useCalendarSessionActions({
     runtime,
     selectEvent: selection.select,
-    selectCreatedCalendar: catalog.selectCreatedCalendar,
   });
   const editor = useCalendarSessionEditor({
     events,

@@ -26,7 +26,7 @@ import type {
   WorkspaceClientOptions,
   WorkspaceCollectionPage,
 } from "~/shared/api/workspace-client";
-import { visitMailPages } from "../mail-pagination.lib";
+import { visitWorkspacePages } from "~/shared/api/workspace-pagination.lib";
 import { captureMailRequestContext } from "../mail-request-context.lib";
 import type { MailSnapshotFreshness } from "../cache/mail-cache-read.lib";
 import type { MailCache } from "../cache/mail-cache-write.lib";
@@ -183,7 +183,7 @@ async function readCollection<T>(
   isInvalidated: () => boolean,
 ): Promise<T[]> {
   const items: T[] = [];
-  await visitMailPages(listPage, isInvalidated, (page) => items.push(...page));
+  await visitWorkspacePages(listPage, isInvalidated, (page) => items.push(...page));
   return items;
 }
 

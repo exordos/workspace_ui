@@ -7,7 +7,7 @@ import { CalendarAgenda, CalendarDayAgenda } from "../features/schedule/calendar
 import { CalendarMonth } from "../features/schedule/calendar-month.ui";
 import { CalendarWeek } from "../features/schedule/calendar-week.ui";
 import { calendarDayKey } from "../model/calendar-dates.lib";
-import type { CalendarMeetingDetailsProps, CalendarMeetingDialogProps } from "../features/meeting";
+import type { CalendarMeetingDetailsProps, CalendarEventDialogProps } from "../features/meeting";
 import type { CalendarFilterGroup, CalendarSidebarCatalogProps } from "../features/navigation";
 import type { CalendarAgendaData } from "../features/schedule/calendar-agenda.ui";
 import type { CalendarEvent, CalendarView } from "../model/calendar.types";
@@ -31,7 +31,7 @@ export interface CalendarWorkspaceProps {
     onClose: () => void;
     onRetry: () => void;
   };
-  meeting?: { draftKey: string; dialog: CalendarMeetingDialogProps };
+  meeting?: { draftKey: string; dialog: CalendarEventDialogProps };
   showAgenda: boolean;
   onToggleAgenda: () => void;
   onDateChange: (date: Date) => void;

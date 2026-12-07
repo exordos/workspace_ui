@@ -7,7 +7,8 @@ import type { WorkspaceRealtimeEventContext } from "~/platform/realtime/workspac
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceCalendarRealtimeEvent } from "~/shared/api/calendar-realtime.lib";
 import { createCalendarRealtimeApplier, markCalendarRealtimeReset } from "./calendar-realtime.lib";
-import { getCalendarRuntime, peekCalendarRuntime } from "./calendar-runtime.lib";
+import { peekCalendarRuntime } from "./calendar-runtime-registry.lib";
+import { getCalendarRuntime } from "./calendar-runtime.lib";
 
 const projectId = "11111111-1111-4111-8111-111111111111";
 const userUuid = "22222222-2222-4222-8222-222222222222";
@@ -91,6 +92,17 @@ describe("Calendar realtime", () => {
     const { owner, loginId, event, context, applier } = fixture();
     applier.applyEvent(event, context);
     markCalendarRealtimeReset(owner, loginId, () => true);
+    expect(peekCalendarRuntime(owner, loginId)).toBeUndefined();
+  });
+
+  it("releases a registered calendar runtime when its login ends", () => {
+    const { owner, loginId, createRuntime } = fixture();
+    const { runtime } = createRuntime(false);
+    expect(peekCalendarRuntime(owner, loginId)).toBe(runtime);
+
+    useWorkspaceAuthStore.getState().clear();
+
+    expect(runtime.controller.signal.aborted).toBe(true);
     expect(peekCalendarRuntime(owner, loginId)).toBeUndefined();
   });
 

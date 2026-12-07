@@ -8,24 +8,21 @@ import { AppDialogShell, DialogCloseIconButton } from "~/shared/ui/app-dialog";
 import { Button } from "~/shared/ui/button";
 import { CompactTextField, CompactTextFieldInput } from "~/shared/ui/compact-text-field";
 import { Icon } from "~/shared/ui/icon";
-import { startOfCalendarDay } from "../../model/calendar-dates.lib";
 import { CalendarEventWriteNotice } from "./calendar-event-write-notice.ui";
-import { CalendarMeetingAttendees } from "./calendar-meeting-attendees.ui";
-import { CalendarEventFields, CalendarMeetingFields } from "./calendar-meeting-fields.ui";
+import { CalendarEventFields } from "./calendar-meeting-fields.ui";
 import type { CalendarMeetingSchedulePicker } from "./calendar-meeting-schedule.ui";
-import type { CalendarMeetingDialogProps, CalendarMeetingScope } from "./calendar-meeting.types";
+import type { CalendarEventDialogProps } from "./calendar-meeting.types";
 import "../../model/calendar-colors.css";
 import "./calendar-meeting.css";
 
-export function CalendarMeetingDialog(props: Readonly<CalendarMeetingDialogProps>) {
+export function CalendarMeetingDialog(props: Readonly<CalendarEventDialogProps>) {
   return props.open ? <OpenCalendarMeetingDialog {...props} /> : null;
 }
 
-function OpenCalendarMeetingDialog(props: Readonly<CalendarMeetingDialogProps>) {
+function OpenCalendarMeetingDialog(props: Readonly<CalendarEventDialogProps>) {
   const { mode, draft, calendarOptions, onOpenChange, resumeRequest = 0, getFallbackFocus } = props;
-  const native = props.type === "event" ? props : undefined;
-  const preview = props.type !== "event" ? props : undefined;
   const { t } = useTranslation();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const hasOpened = useRef(false);
@@ -33,31 +30,25 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarMeetingDialogProps>) 
   const titleId = useId();
   const [expanded, setExpanded] = useState(false);
   const [minimizedForRequest, setMinimizedForRequest] = useState<number | null>(null);
-  const [participantQuery, setParticipantQuery] = useState("");
   const [dateEndpoint, setDateEndpoint] = useState<CalendarMeetingSchedulePicker["endpoint"]>(null);
-  const [scope, setScope] = useState<CalendarMeetingScope>("occurrence");
-  const [initiallyRepeating] = useState(preview != null && preview.draft.repeat !== "none");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const minimized = minimizedForRequest === resumeRequest;
   const editing = mode === "edit";
-  const editRepeating = editing && initiallyRepeating;
-  const currentScope = editRepeating ? scope : "occurrence";
   const heading = t(editing ? "calendarUi.meeting.edit" : "calendarUi.meeting.create");
   const { startsAt, endsAt } = draft;
-  const wrongOrder = preview?.draft.allDay
-    ? startOfCalendarDay(startsAt) > startOfCalendarDay(endsAt)
-    : startsAt >= endsAt ||
-      !Number.isFinite(startsAt.getTime()) ||
-      !Number.isFinite(endsAt.getTime());
-  const mutationBlocked = native?.pending === true || native?.issue === "unknown";
+  const wrongOrder =
+    startsAt >= endsAt ||
+    !Number.isFinite(startsAt.getTime()) ||
+    !Number.isFinite(endsAt.getTime());
+  const mutationBlocked = props.pending === true || props.issue === "unknown";
   const fieldsDisabled =
     mutationBlocked ||
-    native?.readOnly === true ||
-    native?.retryOriginal === true ||
-    native?.createConflict === true;
+    props.accessDenied === true ||
+    props.readOnly === true ||
+    props.retryOriginal === true ||
+    props.createConflict === true;
   const hasCalendar =
     editing ||
-    native == null ||
     calendarOptions.some((option) => option.value === draft.calendarId && !option.disabled);
   const canSubmit = draft.title.trim() !== "" && !wrongOrder && hasCalendar && !fieldsDisabled;
   const calendarUnavailable = !hasCalendar && draft.calendarId !== "";
@@ -73,7 +64,7 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarMeetingDialogProps>) 
   }
 
   function changeOpen(nextOpen: boolean) {
-    if (!native?.pending) onOpenChange(nextOpen);
+    if (!props.pending) onOpenChange(nextOpen);
   }
 
   return (
@@ -86,7 +77,7 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarMeetingDialogProps>) 
           variant="neutral"
           onClick={() => setMinimizedForRequest(null)}
         >
-          {draft.title.trim() || heading}
+          {props.accessDenied ? heading : draft.title.trim() || heading}
         </Button>
       ) : null}
       {!minimized ? <div className="calendar-meeting-dialog__scrim" aria-hidden="true" /> : null}
@@ -96,15 +87,14 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarMeetingDialogProps>) 
         contentClassName={`calendar-meeting-dialog z-modal shadow-xl ${expanded ? "calendar-meeting-dialog--expanded" : ""}`}
         overlayClassName="calendar-meeting-dialog__overlay z-overlay"
         onOpenAutoFocus={(event) => {
-          if (!hasOpened.current) {
-            const current = document.activeElement;
-            if (current instanceof HTMLElement && current !== document.body) {
-              openerRef.current = current;
-            }
-            hasOpened.current = true;
+          const current = document.activeElement;
+          if (!hasOpened.current && current instanceof HTMLElement && current !== document.body) {
+            openerRef.current = current;
           }
+          hasOpened.current = true;
           event.preventDefault();
-          if (dateEndpoint == null || fieldsDisabled) titleRef.current?.focus();
+          if (props.accessDenied) headingRef.current?.focus();
+          else if (dateEndpoint == null || fieldsDisabled) titleRef.current?.focus();
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -123,12 +113,13 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarMeetingDialogProps>) 
           onSubmit={(event) => {
             event.preventDefault();
             if (!canSubmit || confirmDelete) return;
-            if (native) native.onSubmit();
-            else preview?.onSubmit(currentScope);
+            props.onSubmit();
           }}
         >
           <div className="calendar-meeting-dialog__header">
-            <Title className="calendar-meeting-dialog__heading">{heading}</Title>
+            <Title ref={headingRef} tabIndex={-1} className="calendar-meeting-dialog__heading">
+              {heading}
+            </Title>
             <Button
               type="button"
               size="sm"
@@ -137,7 +128,7 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarMeetingDialogProps>) 
               className="calendar-meeting__icon-button"
               aria-label={t("calendarUi.meeting.minimize")}
               data-calendar-meeting-minimize
-              disabled={native?.pending}
+              disabled={props.pending}
               onClick={() => setMinimizedForRequest(resumeRequest)}
             >
               <MinimizeIcon width={20} height={20} aria-hidden="true" />
@@ -157,126 +148,75 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarMeetingDialogProps>) 
                 <ExpandIcon width={20} height={20} aria-hidden="true" />
               )}
             </Button>
-            <DialogCloseIconButton disabled={native?.pending} />
+            <DialogCloseIconButton disabled={props.pending} />
           </div>
-          {editRepeating ? (
-            <div className="calendar-meeting-dialog__series">
-              <Icon name="repeat" size={18} className="text-accent" />
-              <span className="mr-auto">{t("calendarUi.meeting.seriesPrompt")}</span>
-              <div
-                role="group"
-                aria-label={t("calendarUi.meeting.seriesOptions")}
-                className="flex shrink-0 gap-2"
-              >
-                <Button
-                  type="button"
-                  size="lg"
-                  variant="neutral"
-                  aria-pressed={scope === "occurrence"}
-                  onClick={() => setScope("occurrence")}
-                >
-                  {t("calendarUi.meeting.thisMeeting")}
-                </Button>
-                <Button
-                  type="button"
-                  size="lg"
-                  variant="neutral"
-                  aria-pressed={scope === "series"}
-                  onClick={() => setScope("series")}
-                >
-                  {t("calendarUi.meeting.allMeetings")}
-                </Button>
+          {props.accessDenied ? (
+            <p role="status">{t("calendarUi.meeting.detailsStatus.missing")}</p>
+          ) : (
+            <>
+              <div>
+                <label htmlFor={titleId} className="calendar-meeting__label">
+                  {t("calendarUi.meeting.title")}
+                </label>
+                <CompactTextField className="calendar-meeting__text-field">
+                  <CompactTextFieldInput
+                    id={titleId}
+                    ref={titleRef}
+                    className="calendar-meeting__input"
+                    value={draft.title}
+                    placeholder={t("calendarUi.meeting.titlePlaceholder")}
+                    required
+                    disabled={fieldsDisabled}
+                    onChange={(event) => {
+                      const title = event.target.value;
+                      props.onDraftChange({ ...draft, title });
+                    }}
+                  />
+                </CompactTextField>
               </div>
+              <CalendarEventFields
+                {...props}
+                invalidRange={wrongOrder}
+                schedulePicker={schedulePicker}
+                disabled={fieldsDisabled}
+              />
+            </>
+          )}
+          {!props.accessDenied && (props.readOnly || props.changedRemotely) ? (
+            <p role="status" className="text-sm text-text-secondary">
+              {t(
+                props.readOnly
+                  ? "calendarUi.meeting.unavailable"
+                  : "calendarUi.meeting.changedRemotely",
+              )}
+            </p>
+          ) : null}
+          {confirmDelete ? <p>{t("calendarUi.meeting.confirmDelete")}</p> : null}
+          <CalendarEventWriteNotice {...props} />
+          {calendarUnavailable ? (
+            <p role="status">{t("calendarUi.meeting.calendarUnavailable")}</p>
+          ) : null}
+          {props.retryOriginal && !props.pending ? (
+            <div className="space-y-2">
+              <p role="status">{t("calendarUi.operation.originalAbsent")}</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="neutral"
+                disabled={!hasCalendar}
+                onClick={props.onRetryOriginal}
+              >
+                {t("calendarUi.operation.retryOriginal")}
+              </Button>
             </div>
           ) : null}
-          <div>
-            <label htmlFor={titleId} className="calendar-meeting__label">
-              {t("calendarUi.meeting.title")}
-            </label>
-            <CompactTextField className="calendar-meeting__text-field">
-              <CompactTextFieldInput
-                id={titleId}
-                ref={titleRef}
-                className="calendar-meeting__input"
-                value={draft.title}
-                placeholder={t("calendarUi.meeting.titlePlaceholder")}
-                required
-                disabled={fieldsDisabled}
-                onChange={(event) => {
-                  const title = event.target.value;
-                  if (native) native.onDraftChange({ ...native.draft, title });
-                  else if (preview) preview.onDraftChange({ ...preview.draft, title });
-                }}
-              />
-            </CompactTextField>
-          </div>
-          {preview ? (
-            <>
-              <CalendarMeetingAttendees
-                participants={preview.draft.participants}
-                contacts={preview.contacts}
-                query={participantQuery}
-                onQueryChange={setParticipantQuery}
-                onChange={(participants) =>
-                  preview.onDraftChange({ ...preview.draft, participants })
-                }
-              />
-              <CalendarMeetingFields
-                {...preview}
-                invalidRange={wrongOrder}
-                schedulePicker={schedulePicker}
-              />
-            </>
-          ) : native ? (
-            <>
-              <CalendarEventFields
-                {...native}
-                invalidRange={wrongOrder}
-                schedulePicker={schedulePicker}
-                disabled={fieldsDisabled}
-              />
-              {native.readOnly || native.changedRemotely ? (
-                <p role="status" className="text-sm text-text-secondary">
-                  {t(
-                    native.readOnly
-                      ? "calendarUi.meeting.unavailable"
-                      : "calendarUi.meeting.changedRemotely",
-                  )}
-                </p>
-              ) : null}
-              {confirmDelete ? <p>{t("calendarUi.meeting.confirmDelete")}</p> : null}
-              <CalendarEventWriteNotice {...native} />
-              {calendarUnavailable ? (
-                <p role="status">{t("calendarUi.meeting.calendarUnavailable")}</p>
-              ) : null}
-              {native.retryOriginal && !native.pending ? (
-                <div className="space-y-2">
-                  <p role="status">{t("calendarUi.operation.originalAbsent")}</p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="neutral"
-                    disabled={!hasCalendar}
-                    onClick={native.onRetryOriginal}
-                  >
-                    {t("calendarUi.operation.retryOriginal")}
-                  </Button>
-                </div>
-              ) : null}
-              {native.createConflict ? (
-                <div className="space-y-2">
-                  <p role="alert">{t("calendarUi.operation.createConflict")}</p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="neutral"
-                    onClick={native.onOpenFoundEvent}
-                  >
-                    {t("calendarUi.operation.openFoundEvent")}
-                  </Button>
-                </div>
-              ) : null}
-            </>
+          {props.createConflict ? (
+            <div className="space-y-2">
+              <p role="alert">{t("calendarUi.operation.createConflict")}</p>
+              <Button type="button" size="sm" variant="neutral" onClick={props.onOpenFoundEvent}>
+                {t("calendarUi.operation.openFoundEvent")}
+              </Button>
+            </div>
           ) : null}
           <div className="calendar-meeting-dialog__actions">
             {confirmDelete ? (
@@ -286,7 +226,7 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarMeetingDialogProps>) 
                   size="lg"
                   variant="danger"
                   disabled={fieldsDisabled}
-                  onClick={native?.onDelete}
+                  onClick={props.onDelete}
                 >
                   {t("calendarUi.meeting.deleteEvent")}
                 </Button>
@@ -294,7 +234,7 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarMeetingDialogProps>) 
                   type="button"
                   size="lg"
                   variant="neutral"
-                  disabled={native?.pending}
+                  disabled={props.pending}
                   onClick={() => setConfirmDelete(false)}
                 >
                   {t("common.cancel")}
@@ -326,10 +266,7 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarMeetingDialogProps>) 
                 className="calendar-meeting-dialog__delete"
                 leadingIcon={<Icon name="delete" size={20} />}
                 disabled={fieldsDisabled}
-                onClick={() => {
-                  if (native) setConfirmDelete(true);
-                  else preview?.onDelete?.(currentScope);
-                }}
+                onClick={() => setConfirmDelete(true)}
               >
                 {t("common.delete")}
               </Button>

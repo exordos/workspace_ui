@@ -5,9 +5,5 @@ export type {
   CalendarEventDialogProps,
   CalendarEventDraft,
   CalendarOperationIssue,
-  CalendarMeetingCategory,
   CalendarMeetingDetailsProps,
-  CalendarMeetingDialogProps,
-  CalendarMeetingDraft,
-  CalendarMeetingScope,
 } from "./calendar-meeting.types";

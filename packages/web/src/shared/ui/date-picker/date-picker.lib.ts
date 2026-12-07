@@ -2,17 +2,15 @@ import { startOfLocalDay } from "~/shared/lib/local-calendar-date.lib";
 
 export {
   localCalendarMonthDays as calendarDays,
+  localDayKey as dayKey,
   moveLocalDay as moveDay,
   moveLocalMonth as moveMonth,
   startOfLocalDay as startOfDay,
+  startOfLocalWeek as startOfWeek,
 } from "~/shared/lib/local-calendar-date.lib";
 
 export function validDate(value: Date | null | undefined): Date | null {
   return value != null && Number.isFinite(value.getTime()) ? value : null;
-}
-
-export function dayKey(value: Date): string {
-  return `${value.getFullYear()}-${value.getMonth()}-${value.getDate()}`;
 }
 
 export function monthKey(value: Date): string {

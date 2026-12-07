@@ -1,5 +1,6 @@
 import {
   DEFAULT_WORKSPACE_API_BASE,
+  MessengerApiError,
   messengerGetJson,
   messengerPostJson,
   messengerRequestFormDataResult,
@@ -31,6 +32,14 @@ import type {
 export type WorkspaceClientOptions = WorkspaceApiClientOptions;
 export type WorkspacePaginationQuery = MessengerPaginationQuery;
 export type WorkspaceCollectionPage<T> = MessengerCollectionPage<T>;
+
+export function isWorkspaceRecordNotFound(error: unknown): boolean {
+  if (!(error instanceof MessengerApiError) || error.status !== 404) return false;
+  const { data } = error;
+  return (
+    data != null && typeof data === "object" && "type" in data && data.type === "RecordNotFound"
+  );
+}
 
 export interface WorkspaceServiceDto {
   uuid: string;

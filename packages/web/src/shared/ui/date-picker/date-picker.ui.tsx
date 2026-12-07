@@ -10,6 +10,7 @@ import {
   moveDay,
   moveMonth,
   startOfDay,
+  startOfWeek,
   validDate,
 } from "./date-picker.lib";
 import type { DatePickerProps } from "./date-picker.types";
@@ -43,9 +44,7 @@ export function DatePicker({
   const weekSelection = selectionMode === "week";
   const selectedDay = selection == null ? null : dayKey(selection);
   const selectedWeekStart =
-    weekSelection && selection != null
-      ? dayKey(moveDay(selection, -((selection.getDay() + 6) % 7)))
-      : null;
+    weekSelection && selection != null ? dayKey(startOfWeek(selection)) : null;
   const lower = validDate(min);
   const upper = validDate(max);
   const valueTime = selection?.getTime();
@@ -93,7 +92,6 @@ export function DatePicker({
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, day: Date) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
     let next: Date;
-    const weekOffset = (day.getDay() + 6) % 7;
     switch (event.key) {
       case "ArrowLeft":
         next = moveDay(day, -1);
@@ -108,10 +106,10 @@ export function DatePicker({
         next = moveDay(day, 7);
         break;
       case "Home":
-        next = moveDay(day, -weekOffset);
+        next = startOfWeek(day);
         break;
       case "End":
-        next = moveDay(day, 6 - weekOffset);
+        next = moveDay(startOfWeek(day), 6);
         break;
       case "PageUp":
         next = moveMonth(day, event.shiftKey ? -12 : -1);

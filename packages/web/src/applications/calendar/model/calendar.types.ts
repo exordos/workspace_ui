@@ -2,15 +2,6 @@ export type CalendarColor = "orange" | "yellow" | "purple" | "green" | "blue" | 
 
 export type CalendarView = "day" | "week" | "month";
 
-export interface CalendarPerson {
-  id: string;
-  name: string;
-  username?: string;
-  initials?: string;
-  avatarUrl?: string;
-  color?: CalendarColor;
-}
-
 export interface CalendarEvent {
   id: string;
   title: string;
@@ -18,12 +9,6 @@ export interface CalendarEvent {
   endsAt: Date;
   color: CalendarColor;
   calendarId: string;
-  allDay?: boolean;
-  repeat?: string;
   location?: string;
-  meetingUrl?: string;
   calendarName?: string;
-  categoryName?: string;
-  organizer?: CalendarPerson;
-  participants?: readonly CalendarPerson[];
 }

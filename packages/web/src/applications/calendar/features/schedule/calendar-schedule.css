@@ -107,7 +107,6 @@
 }
 
 .calendar-week__headings,
-.calendar-week__all-day,
 .calendar-week__body {
   position: relative;
   display: grid;
@@ -122,8 +121,7 @@
   background: var(--color-bg);
 }
 
-.calendar-week__headings > :first-child,
-.calendar-week__all-day-label {
+.calendar-week__headings > :first-child {
   position: sticky;
   z-index: 4;
   inset-inline-start: 0;
@@ -146,8 +144,7 @@
 }
 
 .calendar-week__day-heading[data-today],
-.calendar-week__column[data-today],
-.calendar-week__all-day-events[data-today] {
+.calendar-week__column[data-today] {
   border-inline-start: 1px solid var(--color-accent);
 }
 
@@ -191,26 +188,6 @@
   font-size: inherit;
   font-weight: inherit;
   line-height: inherit;
-}
-
-.calendar-week__all-day {
-  border-block-start: 1px solid var(--calendar-grid-line);
-}
-
-.calendar-week__all-day-events {
-  display: grid;
-  min-inline-size: 0;
-  align-content: center;
-  gap: 4px;
-  padding: 4px;
-  border-inline-end: 1px solid var(--calendar-grid-line);
-}
-
-.calendar-week__all-day-label {
-  align-content: center;
-  padding: 4px 4px 4px 12px;
-  color: var(--color-text-muted);
-  font-size: 12px;
 }
 
 .calendar-week__body {

@@ -4,7 +4,6 @@ import { Button } from "~/shared/ui/button";
 import { Icon } from "~/shared/ui/icon";
 import { ScrollArea } from "~/shared/ui/scroll-area";
 import { calendarDayKey } from "../../model/calendar-dates.lib";
-import { CalendarMeetingPerson } from "./calendar-meeting-person.ui";
 import type { CalendarMeetingDetailsProps } from "./calendar-meeting.types";
 import "../../model/calendar-colors.css";
 import "./calendar-meeting.css";
@@ -14,7 +13,6 @@ export function CalendarMeetingDetails({
   description,
   headingRef,
   onClose,
-  onJoin,
   onEdit,
   onMove,
 }: Readonly<CalendarMeetingDetailsProps>) {
@@ -35,9 +33,7 @@ export function CalendarMeetingDetails({
         hourCycle: "h23",
       })
     : timeFormatter;
-  const time = event.allDay
-    ? t("calendarUi.meeting.allDay")
-    : `${dateTimeFormatter.format(event.startsAt)} – ${dateTimeFormatter.format(event.endsAt)}`;
+  const time = `${dateTimeFormatter.format(event.startsAt)} – ${dateTimeFormatter.format(event.endsAt)}`;
 
   return (
     <aside className="calendar-meeting-details" aria-labelledby={headingId}>
@@ -88,63 +84,13 @@ export function CalendarMeetingDetails({
                 <dd className="whitespace-pre-wrap">{description}</dd>
               </div>
             ) : null}
-            {event.organizer ? (
-              <div>
-                <dt>{t("calendarUi.meeting.organizer")}</dt>
-                <dd>
-                  <CalendarMeetingPerson person={event.organizer} chip={false} />
-                </dd>
-              </div>
-            ) : null}
-            {event.participants?.length ? (
-              <div>
-                <dt>{t("calendarUi.meeting.participants")}</dt>
-                <dd>
-                  <ul className="calendar-meeting__people">
-                    {event.participants.map((person) => (
-                      <li key={person.id}>
-                        <CalendarMeetingPerson person={person} />
-                      </li>
-                    ))}
-                  </ul>
-                </dd>
-              </div>
-            ) : null}
-            {event.repeat ? (
-              <div>
-                <dt>{t("calendarUi.meeting.repeatDetails")}</dt>
-                <dd>{event.repeat}</dd>
-              </div>
-            ) : null}
             {event.calendarName ? (
               <div>
                 <dt>{t("nav.calendar")}</dt>
                 <dd>{event.calendarName}</dd>
               </div>
             ) : null}
-            {event.categoryName ? (
-              <div>
-                <dt>{t("calendarUi.meeting.category")}</dt>
-                <dd className="flex items-center gap-2">
-                  <span
-                    className="calendar-meeting__swatch"
-                    data-calendar-color={event.color}
-                    aria-hidden="true"
-                  />
-                  {event.categoryName}
-                </dd>
-              </div>
-            ) : null}
-            {event.meetingUrl ? (
-              <div>
-                <dt>{t("calendarUi.meeting.link")}</dt>
-                <dd className="flex items-center justify-between gap-2">
-                  {t("calendarUi.meeting.videoCall")}
-                  <Icon name="videocam" size={20} className="text-indicator-blue" />
-                </dd>
-              </div>
-            ) : null}
-            {event.location && !event.meetingUrl ? (
+            {event.location ? (
               <div>
                 <dt>{t("calendarUi.meeting.room")}</dt>
                 <dd>{event.location}</dd>
@@ -155,11 +101,6 @@ export function CalendarMeetingDetails({
             {onMove ? (
               <Button type="button" size="lg" variant="neutral" onClick={() => onMove(event)}>
                 {t("calendarUi.meeting.move")}
-              </Button>
-            ) : null}
-            {onJoin && event.meetingUrl ? (
-              <Button type="button" size="lg" onClick={() => onJoin(event)} className="flex-1">
-                {t("calendarUi.meeting.join")}
               </Button>
             ) : null}
             <Button

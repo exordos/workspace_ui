@@ -1,4 +1,5 @@
 import { isCalendarUtcInterval } from "~/shared/api/calendar-resource.types";
+import { MessengerApiError } from "~/shared/api/messenger-client";
 import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
 import {
   readCalendarDetails,
@@ -31,6 +32,7 @@ export interface CalendarEventRangeState {
 export interface CalendarEventDetailsState {
   status: CalendarEventDetailsStatus;
   event: CalendarEventRecord | null;
+  accessDenied: boolean;
   error?: unknown;
 }
 
@@ -71,6 +73,7 @@ interface RangeEntry extends Entry {
 
 interface DetailsEntry extends Entry {
   id: string;
+  accessDenied: boolean;
 }
 
 interface VersionedEvent {
@@ -132,7 +135,8 @@ export function createCalendarEventsModel({
       const record = records.get(id);
       detailStates.set(id, {
         status: detailsStatus(entry, record),
-        event: record?.event ?? null,
+        event: entry.accessDenied ? null : (record?.event ?? null),
+        accessDenied: entry.accessDenied,
         error: entry.error,
       });
     }
@@ -238,6 +242,7 @@ export function createCalendarEventsModel({
     entry: Entry,
     load: (request: CalendarRequestContext) => Promise<T>,
     accept: (value: T, flight: Flight) => void,
+    deny: (error: MessengerApiError) => void,
   ): Promise<void> {
     if (signal?.aborted) return Promise.resolve();
     if (entry.flight?.request.isSelectionCurrent()) return entry.flight.done;
@@ -269,7 +274,12 @@ export function createCalendarEventsModel({
         accept(result.value, flight);
       } else {
         entry.dirty = true;
-        if (result.status === "error") entry.error = result.error;
+        if (result.status === "error" && result.request?.isInvalidated() !== true) {
+          const { error } = result;
+          entry.error = error;
+          if (error instanceof MessengerApiError && (error.status === 401 || error.status === 403))
+            deny(error);
+        }
       }
       pruneRecords();
       publish();
@@ -288,6 +298,7 @@ export function createCalendarEventsModel({
       entry,
       (request) => readCalendarRange(request, entry.range, pageLimit),
       (items, flight) => acceptRange(entry, items, flight),
+      denyCollection,
     );
   }
 
@@ -295,7 +306,15 @@ export function createCalendarEventsModel({
     return startRead(
       entry,
       (request) => readCalendarDetails(request, entry.id),
-      (event, flight) => storeReadRecord(entry.id, event, flight.order),
+      (event, flight) => {
+        entry.accessDenied = false;
+        storeReadRecord(entry.id, event, flight.order);
+      },
+      () => {
+        revision++;
+        entry.accessDenied = true;
+        applyEvent(entry.id, null);
+      },
     );
   }
 
@@ -347,7 +366,7 @@ export function createCalendarEventsModel({
     if (!isWorkspaceUuid(uuid) || signal?.aborted) return () => undefined;
     const id = uuid.toLowerCase();
     const existing = details.get(id);
-    const entry = existing ?? { id, refs: 0, dirty: !records.has(id) };
+    const entry = existing ?? { id, refs: 0, dirty: !records.has(id), accessDenied: false };
     if (existing == null) details.set(id, entry);
     entry.refs++;
     if (entry.dirty || entry.flight?.request.isSelectionCurrent() === false)
@@ -370,6 +389,21 @@ export function createCalendarEventsModel({
       cancelRead(entry);
       entry.dirty = true;
       entry.error = undefined;
+    }
+  }
+
+  function denyCollection(error: MessengerApiError): void {
+    // Every range reads the same collection in this owner and project.
+    resetReads();
+    records.clear();
+    for (const range of ranges.values()) {
+      range.members.clear();
+      range.loaded = false;
+      range.error = error;
+    }
+    for (const detail of details.values()) {
+      detail.accessDenied = true;
+      detail.error = error;
     }
   }
 
@@ -399,8 +433,12 @@ export function createCalendarEventsModel({
     return entry != null ? loadDetails(entry) : Promise.resolve();
   }
 
-  async function refreshOpen(): Promise<boolean> {
-    const openRanges = [...ranges.values()].filter(({ refs }) => refs > 0);
+  async function refreshOpen({ invalidateClosed = false } = {}): Promise<boolean> {
+    const openRanges: RangeEntry[] = [];
+    for (const range of ranges.values()) {
+      if (range.refs > 0) openRanges.push(range);
+      else if (invalidateClosed) range.dirty = true;
+    }
     const openDetails = [...details.values()];
     await Promise.all([...openRanges.map(loadRange), ...openDetails.map(loadDetails)]);
     return (
@@ -476,7 +514,7 @@ function detailsStatus(
   record: VersionedEvent | undefined,
 ): CalendarEventDetailsStatus {
   if (entry.flight != null) return "loading";
-  if (entry.error !== undefined) return "error";
+  if (entry.error !== undefined || entry.accessDenied) return "error";
   if (record == null) return "idle";
   return record.event == null ? "missing" : "ready";
 }

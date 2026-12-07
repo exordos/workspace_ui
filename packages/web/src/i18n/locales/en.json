@@ -1980,7 +1980,6 @@
       "create": "Create meeting"
     },
     "schedule": {
-      "allDay": "All day",
       "closeEvents": "Close events",
       "currentTime": "Current time: {{time}}",
       "empty": {
@@ -2000,11 +1999,9 @@
       "moreEventsOnDate_one": "{{count}} more event on {{date}}",
       "moreEventsOnDate_other": "{{count}} more events on {{date}}",
       "past": "Past",
-      "recurring": "Recurring",
       "today": "Today",
       "tomorrow": "Tomorrow",
       "upcoming": "Upcoming",
-      "videoMeeting": "Video meeting",
       "week": "Calendar week"
     },
     "catalog": {
@@ -2073,27 +2070,13 @@
       "edit": "Edit meeting",
       "createAction": "Create meeting",
       "saveChanges": "Save changes",
-      "organizer": "Organizer",
-      "participants": "Participants",
-      "participantPlaceholder": "Participant name or username",
-      "removeParticipant": "Remove {{name}}",
-      "repeatDetails": "Repeat",
-      "category": "Category",
-      "link": "Link",
-      "videoCall": "Exordos video meeting",
-      "join": "Join",
       "time": "Time",
       "startsAt": "Starts",
       "endsAt": "Ends",
-      "allDay": "All day",
       "invalidRange": "The end must be after the start.",
       "minimize": "Minimize",
       "expand": "Expand",
       "collapse": "Restore size",
-      "seriesPrompt": "Edit only this meeting?",
-      "seriesOptions": "Meetings to edit",
-      "thisMeeting": "Only this",
-      "allMeetings": "All",
       "title": "Title",
       "titlePlaceholder": "For example, release discussion",
       "description": "Description",
@@ -2112,35 +2095,7 @@
         "error": "Could not load the event.",
         "missing": "This event is no longer available."
       },
-      "recurrence": "Recurrence",
-      "repeat": {
-        "none": "Does not repeat",
-        "daily": "Every day",
-        "weekly": "Every week",
-        "monthly": "Every month"
-      },
-      "notificationLabel": "Notifications",
-      "notification": {
-        "none": "None",
-        "email": "Email"
-      },
-      "reminderLabel": "Reminder",
-      "reminder": {
-        "none": "None",
-        "5": "5 minutes before",
-        "15": "15 minutes before",
-        "30": "30 minutes before",
-        "60": "1 hour before"
-      },
-      "location": "Location or link",
-      "room": "Location",
-      "locationPlaceholder": "Meeting room or https://...",
-      "createLink": "Create link",
-      "editLink": "Edit link",
-      "editLocation": "Edit location"
-    },
-    "workspace": {
-      "joined": "Join requested for {{title}} in this preview"
+      "room": "Location"
     }
   },
   "mail": {

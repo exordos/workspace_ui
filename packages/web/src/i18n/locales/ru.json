@@ -1995,7 +1995,6 @@
       "create": "Создать встречу"
     },
     "schedule": {
-      "allDay": "Весь день",
       "closeEvents": "Закрыть события",
       "currentTime": "Текущее время: {{time}}",
       "empty": {
@@ -2017,11 +2016,9 @@
       "moreEventsOnDate_many": "{{date}} — ещё {{count}} событий",
       "moreEventsOnDate_other": "{{date}} — ещё {{count}} событий",
       "past": "Прошедшие",
-      "recurring": "Повторяющееся событие",
       "today": "Сегодня",
       "tomorrow": "Завтра",
       "upcoming": "Предстоящие",
-      "videoMeeting": "Видеовстреча",
       "week": "Календарная неделя"
     },
     "catalog": {
@@ -2090,27 +2087,13 @@
       "edit": "Редактировать встречу",
       "createAction": "Создать встречу",
       "saveChanges": "Сохранить изменения",
-      "organizer": "Организатор",
-      "participants": "Участники",
-      "participantPlaceholder": "Имя или никнейм участника",
-      "removeParticipant": "Удалить участника {{name}}",
-      "repeatDetails": "Повтор",
-      "category": "Наименование",
-      "link": "Ссылка",
-      "videoCall": "Видеовстреча Exordos",
-      "join": "Подключиться",
       "time": "Время",
       "startsAt": "Начало",
       "endsAt": "Окончание",
-      "allDay": "Весь день",
       "invalidRange": "Встреча должна закончиться позже, чем началась.",
       "minimize": "Свернуть",
       "expand": "Развернуть",
       "collapse": "Восстановить размер",
-      "seriesPrompt": "Редактировать только эту встречу?",
-      "seriesOptions": "Встречи для редактирования",
-      "thisMeeting": "Только эту",
-      "allMeetings": "Все",
       "title": "Название",
       "titlePlaceholder": "Например, обсуждение релиза",
       "description": "Описание",
@@ -2129,35 +2112,7 @@
         "error": "Не удалось загрузить событие.",
         "missing": "Это событие больше недоступно."
       },
-      "recurrence": "Повторение",
-      "repeat": {
-        "none": "Не повторяется",
-        "daily": "Каждый день",
-        "weekly": "Каждую неделю",
-        "monthly": "Каждый месяц"
-      },
-      "notificationLabel": "Упоминания",
-      "notification": {
-        "none": "Нет",
-        "email": "На почту"
-      },
-      "reminderLabel": "Напоминание",
-      "reminder": {
-        "none": "Нет",
-        "5": "За 5 минут",
-        "15": "За 15 минут",
-        "30": "За 30 минут",
-        "60": "За час"
-      },
-      "location": "Место или ссылка",
-      "room": "Место",
-      "locationPlaceholder": "Переговорная или https://...",
-      "createLink": "Создать ссылку",
-      "editLink": "Изменить ссылку",
-      "editLocation": "Изменить место"
-    },
-    "workspace": {
-      "joined": "В демо запрошено подключение к встрече «{{title}}»"
+      "room": "Место"
     }
   },
   "mail": {

@@ -169,6 +169,85 @@ describe("calendar event reading", () => {
     });
   });
 
+  it.each([401, 403])(
+    "clears cached ranges and details after a collection HTTP %s",
+    async (status) => {
+      const { model, fetchImpl, rangeState, detailsState } = fixture();
+      const week = range(2, 5);
+      const agenda = range(3, 8);
+      const cachedEvent = event(firstId);
+      fetchImpl.mockImplementation(() => Promise.resolve(page([cachedEvent])));
+      model.openRange(week);
+      model.openRange(agenda);
+      await Promise.all([model.retryRange(week), model.retryRange(agenda)]);
+      model.openDetails(firstId);
+
+      const previous = Promise.withResolvers<Response>();
+      fetchImpl
+        .mockReturnValueOnce(previous.promise)
+        .mockResolvedValueOnce(page([event(secondId)], "next"))
+        .mockImplementation(() =>
+          Promise.resolve(Response.json({ detail: "Access denied" }, { status })),
+        );
+      const overlappingRetry = model.retryRange(agenda);
+      await model.retryRange(week);
+
+      previous.resolve(page([cachedEvent]));
+      await overlappingRetry;
+      for (const window of [week, agenda]) {
+        expect(rangeState(window)).toMatchObject({
+          status: "error",
+          complete: false,
+          events: [],
+          error: { status },
+        });
+      }
+      expect(detailsState(firstId)).toMatchObject({
+        status: "error",
+        event: null,
+        accessDenied: true,
+      });
+
+      fetchImpl.mockImplementation(() => Promise.resolve(page([cachedEvent])));
+      await model.retryRange(week);
+      expect(rangeState(week)).toMatchObject({ status: "ready", events: [{ id: firstId }] });
+    },
+  );
+
+  it("removes a detail denied by the server from the grid without hiding unrelated events", async () => {
+    const { model, fetchImpl, rangeState, detailsState } = fixture();
+    const week = range(2, 5);
+    fetchImpl.mockResolvedValueOnce(page([event(firstId), event(secondId)]));
+    model.openRange(week);
+    await model.retryRange(week);
+    model.openDetails(firstId);
+
+    fetchImpl.mockResolvedValueOnce(Response.json({ detail: "Access denied" }, { status: 403 }));
+    await model.retryDetails(firstId);
+    expect(detailsState(firstId)).toMatchObject({
+      status: "error",
+      event: null,
+      accessDenied: true,
+    });
+    expect(rangeState(week)?.events).toMatchObject([{ id: secondId }]);
+
+    fetchImpl.mockRejectedValueOnce(new TypeError("Offline"));
+    const retry = model.retryDetails(firstId);
+    expect(detailsState(firstId)).toMatchObject({ status: "loading", accessDenied: true });
+    await retry;
+    expect(detailsState(firstId)).toMatchObject({ status: "error", accessDenied: true });
+
+    fetchImpl
+      .mockResolvedValueOnce(Response.json(event(firstId)))
+      .mockResolvedValueOnce(page([event(firstId), event(secondId)]));
+    await model.retryDetails(firstId);
+    expect(detailsState(firstId)).toMatchObject({
+      status: "ready",
+      event: { id: firstId },
+      accessDenied: false,
+    });
+  });
+
   it("fences an earlier overlapping GET and rechecks the affected window without reverting the record", async () => {
     const { model, fetchImpl, rangeState, detailsState } = fixture();
     const earlier = range(2, 5);
@@ -327,6 +406,44 @@ describe("calendar event reading", () => {
     await Promise.resolve();
     expect(model.getSnapshot().ranges.size).toBe(1);
     expect(rangeState(later)).toBeUndefined();
+  });
+
+  it("revalidates a closed range on reopening after a WebView refresh", async () => {
+    const { model, fetchImpl, rangeState } = fixture();
+    const earlier = range(2, 5);
+    const later = range(8, 10);
+    const reopenedResponse = Promise.withResolvers<Response>();
+    fetchImpl
+      .mockResolvedValueOnce(page([event(firstId)]))
+      .mockResolvedValueOnce(page([]))
+      .mockResolvedValueOnce(page([]))
+      .mockReturnValueOnce(reopenedResponse.promise);
+
+    const closeEarlier = model.openRange(earlier);
+    await model.retryRange(earlier);
+    closeEarlier();
+    const closeLater = model.openRange(later);
+    await model.retryRange(later);
+
+    await model.refreshOpen({ invalidateClosed: true });
+    expect(fetchImpl.mock.calls.map(([url]) => requestQuery(url).get("ends_after"))).toEqual([
+      earlier.from,
+      later.from,
+      later.from,
+    ]);
+
+    closeLater();
+    model.openRange(earlier);
+    expect(rangeState(earlier)).toMatchObject({
+      status: "loading",
+      complete: false,
+      events: [{ id: firstId }],
+    });
+    reopenedResponse.resolve(page([]));
+    await vi.waitFor(() =>
+      expect(rangeState(earlier)).toMatchObject({ status: "ready", complete: true, events: [] }),
+    );
+    expect(requestQuery(fetchImpl.mock.calls[3]?.[0]).get("ends_after")).toBe(earlier.from);
   });
 
   it("discards a late response from A → B → A and accepts only a new request", async () => {

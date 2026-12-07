@@ -49,11 +49,9 @@ function newEventDraft(date: Date, calendarId: string): CalendarEventDraft {
 export function useCalendarSessionActions({
   runtime,
   selectEvent,
-  selectCreatedCalendar,
 }: Readonly<{
   runtime: CalendarRuntime;
   selectEvent: (id: string | null) => void;
-  selectCreatedCalendar: (id: string) => void;
 }>) {
   const [dialog, setDialog] = useState<CalendarSessionDialog | null>(null);
   const [dialogVisible, setDialogVisible] = useState(false);
@@ -209,7 +207,6 @@ export function useCalendarSessionActions({
     beginWrite({
       execute,
       reconcile: () => catalog.reconcileWrite(id),
-      onConfirmed: action.kind === "create" ? () => selectCreatedCalendar(id) : undefined,
     });
   }
 

@@ -7,6 +7,7 @@ import {
 } from "~/shared/api/calendar-resources.api";
 import type { WorkspaceCalendarDto } from "~/shared/api/calendar-resources.api";
 import { MessengerApiError } from "~/shared/api/messenger-client";
+import { visitWorkspacePages } from "~/shared/api/workspace-pagination.lib";
 import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
 import type { CalendarRequestContext, CaptureCalendarRequest } from "../calendar-request.types";
 import type { CalendarWriteResult } from "../calendar-write.types";
@@ -84,21 +85,17 @@ async function collectCalendars(
   request: CalendarRequestContext,
 ): Promise<ReadonlyMap<string, CalendarCatalogEntry> | null> {
   const calendars = new Map<string, CalendarCatalogEntry>();
-  const markers = new Set<string>();
-  let pageMarker: string | undefined;
-  while (!request.isInvalidated()) {
-    const page = await listCalendars(request.options, { pageLimit: PAGE_LIMIT, pageMarker });
-    if (request.isInvalidated()) return null;
-    for (const dto of page.items) {
-      const calendar = toCatalogEntry(dto);
-      calendars.set(calendar.id, calendar);
-    }
-    if (page.nextPageMarker === null) return calendars;
-    if (markers.has(page.nextPageMarker)) throw new Error("Calendar page marker did not advance");
-    markers.add(page.nextPageMarker);
-    pageMarker = page.nextPageMarker;
-  }
-  return null;
+  const completed = await visitWorkspacePages(
+    (pageMarker) => listCalendars(request.options, { pageLimit: PAGE_LIMIT, pageMarker }),
+    request.isInvalidated,
+    (page) => {
+      for (const dto of page) {
+        const calendar = toCatalogEntry(dto);
+        calendars.set(calendar.id, calendar);
+      }
+    },
+  );
+  return completed ? calendars : null;
 }
 
 function isAccessDenied(error: unknown): boolean {

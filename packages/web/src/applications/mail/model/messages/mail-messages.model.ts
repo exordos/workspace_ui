@@ -6,8 +6,8 @@ import {
 import type { WorkspaceRuntimeOwner } from "~/platform/sessions/workspace-runtime.types";
 import { getMessage as fetchMessage, listMessages } from "~/shared/api/mail-messages.api";
 import type { WorkspaceMailMessageDto } from "~/shared/api/mail-messages.api";
-import { isMailRecordNotFound } from "~/shared/api/mail-response.lib";
 import { MessengerApiError } from "~/shared/api/messenger-client";
+import { isWorkspaceRecordNotFound } from "~/shared/api/workspace-client";
 import type { WorkspaceCollectionPage } from "~/shared/api/workspace-client";
 import { captureMailRequestContext } from "../mail-request-context.lib";
 import {
@@ -978,7 +978,7 @@ export function createMailMessages(
         window.consumedPageMarkers.clear();
         return finish({ page: null, freshness: null, error: { operation, cause } });
       }
-      const missingMarker = pageMarker != null && isMailRecordNotFound(cause);
+      const missingMarker = pageMarker != null && isWorkspaceRecordNotFound(cause);
       if (missingMarker && window.markerRecovery == null) {
         window.markerRecovery = "attempted";
         return requestPage(window, "head", intent, true).finally(() => finish());

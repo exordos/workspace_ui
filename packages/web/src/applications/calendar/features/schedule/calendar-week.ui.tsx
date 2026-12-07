@@ -46,7 +46,6 @@ export function CalendarWeek({
   const nowPosition = percentInTimeline(nowMinutes);
   const hasNow = showsToday && nowPosition >= 0 && nowPosition < 100;
   const currentHour = hasNow ? today.getHours() : undefined;
-  const hasAllDay = columns.some(({ allDay }) => allDay.length > 0);
 
   return (
     <ScrollArea axis="both" className="calendar-week" aria-label={t("calendarUi.schedule.week")}>
@@ -89,28 +88,6 @@ export function CalendarWeek({
             );
           })}
         </div>
-        {hasAllDay ? (
-          <div className="calendar-week__all-day">
-            <span className="calendar-week__all-day-label">{t("calendarUi.schedule.allDay")}</span>
-            {columns.map(({ day, allDay }) => (
-              <div
-                key={calendarDayKey(day)}
-                className="calendar-week__all-day-events"
-                data-today={calendarDayKey(day) === todayKey || undefined}
-              >
-                {allDay.map((event) => (
-                  <CalendarEventTile
-                    key={event.id}
-                    event={event}
-                    variant="month"
-                    selected={event.id === selectedEventId}
-                    onSelect={onSelectEvent}
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
-        ) : null}
         <div
           className="calendar-week__body"
           style={{ "--calendar-hour-count": hourCount } as CSSProperties}

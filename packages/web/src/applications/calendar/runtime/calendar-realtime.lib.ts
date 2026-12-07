@@ -6,7 +6,7 @@ import type {
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceRuntimeOwner } from "~/platform/sessions/workspace-runtime.types";
 import type { WorkspaceCalendarRealtimeEvent } from "~/shared/api/calendar-realtime.lib";
-import { peekCalendarRuntime } from "./calendar-runtime.lib";
+import { peekCalendarRuntime } from "./calendar-runtime-registry.lib";
 import type { CalendarRuntime } from "./calendar-runtime.lib";
 import type { CalendarEventInvalidation } from "../model/events/calendar-events.model";
 
@@ -85,7 +85,7 @@ function scheduleRefresh(runtime: CalendarRuntime, target: Target, state: Refres
       events: runtime.events.refreshOpen,
     }[target];
     void Promise.resolve()
-      .then(refresh)
+      .then(() => refresh())
       .then(updateBackoff, () => updateBackoff(false));
   }, state.retryDelay || REFRESH_DELAY_MS);
 }

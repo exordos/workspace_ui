@@ -17,6 +17,7 @@ const createMeeting = /create meeting|создать встречу/i;
 const newMeeting = /new meeting|новая встреча/i;
 const calendarRoute = /\/calendar\/(?:calendars|events)(?:[/?]|$)/;
 const calendarPagePath = `/org/${E2E_ORGANIZATION_ID}/calendar`;
+const agendaPageDays = 30;
 
 async function mockCalendar(page: Page) {
   const calendars = new Map<string, WorkspaceCalendarDto>();
@@ -185,6 +186,15 @@ async function addPersonalCalendar(page: Page, name: string) {
   await dialog.getByRole("button", { name: createCalendar }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name })).toBeVisible();
+}
+
+async function localMidnight(page: Page, offsetDays: number) {
+  return page.evaluate((offset) => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() + offset);
+    return date.toISOString();
+  }, offsetDays);
 }
 
 test("calendar creates the first personal calendar, preserves a rejected event and supports edit, move and delete", async ({
@@ -474,6 +484,71 @@ test("calendar places event tooltips inside the viewport without overlapping tal
   });
 });
 
+test("agenda shows newly finished meetings and carries loaded windows into the next day", async ({
+  authenticatedPage: page,
+}) => {
+  const api = await mockCalendar(page);
+  const calendarId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const eventId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const title = "Finished after opening the agenda";
+  api.calendars.set(calendarId, {
+    uuid: calendarId,
+    name: "Agenda fixture",
+    primary: true,
+    read_only: false,
+  });
+  api.events.set(eventId, {
+    uuid: eventId,
+    calendar_uuid: calendarId,
+    payload: {
+      kind: "event",
+      title,
+      starts_at: "2026-12-04T06:05:00Z",
+      ends_at: "2026-12-04T06:10:00Z",
+    },
+  });
+  await page.clock.install({ time: fixedTime });
+  await page.goto(calendarPagePath);
+  const agenda = page.getByRole("region", { name: /^(Events|События)$/i });
+  await expect(agenda.getByRole("button", { name: new RegExp(title, "i") })).toBeVisible();
+  await agenda.getByRole("button", { name: /^(Past|Прошедшие)$/i }).click();
+  await expect(agenda.getByText(/no past events|нет прошедших событий/i)).toBeVisible();
+  const reads = api.calls.length;
+
+  await page.clock.fastForward(11 * 60_000);
+
+  await expect(agenda.getByRole("button", { name: new RegExp(title, "i") })).toBeVisible();
+  expect(api.calls).toHaveLength(reads);
+
+  await agenda.getByRole("button", { name: /^(Upcoming|Предстоящие)$/i }).click();
+  const loadMore = agenda.getByRole("button", { name: /load more events|загрузить ещё события/i });
+  await loadMore.click();
+  await expect(loadMore).toBeEnabled();
+  const rollingStart = await localMidnight(page, 1);
+  const rollingFirstEnd = await localMidnight(page, 1 + agendaPageDays);
+  const rollingSecondEnd = await localMidnight(page, 1 + 2 * agendaPageDays);
+  const untilMidnight = await page.evaluate(
+    (start) => Date.parse(start) - Date.now(),
+    rollingStart,
+  );
+  const beforeMidnight = api.calls.length;
+
+  await page.clock.fastForward(untilMidnight + 60_000);
+
+  await expect
+    .poll(() => api.calls.slice(beforeMidnight))
+    .toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ resource: "events", from: rollingStart, to: rollingFirstEnd }),
+        expect.objectContaining({
+          resource: "events",
+          from: rollingFirstEnd,
+          to: rollingSecondEnd,
+        }),
+      ]),
+    );
+});
+
 test("WebView reads both pages, refreshes the open surface, and preserves a foreign organization route without calendar requests", async ({
   authenticatedPage: page,
 }) => {
@@ -533,9 +608,8 @@ test("WebView reads both pages, refreshes the open surface, and preserves a fore
   ).toHaveCount(0);
   await imported.getByRole("button", { name: /^(Close|Закрыть)$/i }).click();
   await page.getByRole("button", { name: /load more events|загрузить ещё события/i }).click();
-  const thirtyDays = 30 * 24 * 60 * 60 * 1000;
-  const nextFrom = new Date(fixedTime.getTime() + thirtyDays).toISOString();
-  const nextTo = new Date(fixedTime.getTime() + thirtyDays * 2).toISOString();
+  const nextFrom = await localMidnight(page, agendaPageDays);
+  const nextTo = await localMidnight(page, 2 * agendaPageDays);
   await expect
     .poll(() =>
       api.calls.some(

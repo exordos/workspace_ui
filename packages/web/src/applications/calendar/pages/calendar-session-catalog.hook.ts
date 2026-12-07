@@ -67,7 +67,6 @@ export function useCalendarSessionCatalog({
   const connections = useSyncExternalStore(accounts.subscribe, accounts.getSnapshot);
   const catalog = useSyncExternalStore(calendars.subscribe, calendars.getSnapshot);
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [lastCreatedCalendar, selectCreatedCalendar] = useState<string | null>(null);
   const entries = [...catalog.calendars.values()];
   const creatable = entries.filter(({ id }) => canCreateEvent(id));
   const creatableIds = new Set(creatable.map(({ id }) => id));
@@ -115,9 +114,8 @@ export function useCalendarSessionCatalog({
     loading: !catalog.isComplete && !unavailable,
     unavailable,
     canWrite: calendars.canWrite,
-    preferred: preferredCalendarId(creatable, lastCreatedCalendar),
+    preferred: preferredCalendarId(creatable, catalog.preferredCalendarId),
     calendarName: (id: string) => catalog.calendars.get(id)?.name,
-    selectCreatedCalendar,
     projectRecord,
     projectRecords,
     toggleCalendar,

@@ -1,13 +1,16 @@
 import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
 import { isCalendar, isCalendarEvent, isCalendarUtcInterval } from "./calendar-resource.types";
 import {
-  MessengerApiError,
   paginationParams,
   parseDto,
   parsePaginationHeaders,
   parseStrictDtoList,
 } from "./messenger-transport.internal";
-import { workspaceGetJsonResult, workspaceWriteJsonResult } from "./workspace-client";
+import {
+  isWorkspaceRecordNotFound,
+  workspaceGetJsonResult,
+  workspaceWriteJsonResult,
+} from "./workspace-client";
 import type {
   WorkspaceCalendarDto,
   WorkspaceCalendarEventDto,
@@ -181,17 +184,7 @@ export async function getEvent(
       eventUuid,
     );
   } catch (error) {
-    if (error instanceof MessengerApiError && error.status === 404) {
-      const { data } = error;
-      if (
-        data != null &&
-        typeof data === "object" &&
-        "type" in data &&
-        data.type === "RecordNotFound"
-      ) {
-        return null;
-      }
-    }
+    if (isWorkspaceRecordNotFound(error)) return null;
     throw error;
   }
 }

@@ -15,8 +15,8 @@ import type { CalendarEvent } from "../../model/calendar.types";
 
 const at = (day: number, hours = 0, minutes = 0) => new Date(2026, 9, day, hours, minutes);
 
-function event(id: string, startsAt: Date, endsAt: Date, allDay = false): CalendarEvent {
-  return { id, title: id, startsAt, endsAt, calendarId: "work", color: "blue", allDay };
+function event(id: string, startsAt: Date, endsAt: Date): CalendarEvent {
+  return { id, title: id, startsAt, endsAt, calendarId: "work", color: "blue" };
 }
 
 describe("calendar period layout", () => {
@@ -31,28 +31,21 @@ describe("calendar period layout", () => {
   it("clips overnight meetings to both days and keeps midnight ends exclusive", () => {
     const halfNight = event("Evening", at(13, 23), at(14));
     const fullNight = event("Overnight", at(14, 23), at(15, 1));
-    const allDay = event("Offsite", at(14), at(16), true);
     const empty = event("Empty", at(14), at(14));
     const days = calendarWeekDays(at(14));
-    const byDay = calendarEventsByDay(days, [halfNight, fullNight, allDay, empty]);
+    const byDay = calendarEventsByDay(days, [halfNight, fullNight, empty]);
 
     expect(byDay.get(calendarDayKey(at(13)))).toEqual([halfNight]);
-    expect(byDay.get(calendarDayKey(at(14)))).toEqual([allDay, fullNight]);
-    expect(byDay.get(calendarDayKey(at(15)))).toEqual([allDay, fullNight]);
+    expect(byDay.get(calendarDayKey(at(14)))).toEqual([fullNight]);
+    expect(byDay.get(calendarDayKey(at(15)))).toEqual([fullNight]);
     expect(byDay.get(calendarDayKey(at(16)))).toEqual([]);
 
-    const { columns, firstHour, lastHour } = calendarWeekLayout(days, [
-      halfNight,
-      fullNight,
-      allDay,
-    ]);
+    const { columns, firstHour, lastHour } = calendarWeekLayout(days, [halfNight, fullNight]);
     expect([firstHour, lastHour]).toEqual([0, 24]);
     expect(columns[2]).toMatchObject({
-      allDay: [allDay],
       tiles: [{ event: fullNight, start: 1380, end: 1440 }],
     });
     expect(columns[3]).toMatchObject({
-      allDay: [allDay],
       tiles: [{ event: fullNight, start: 0, end: 60 }],
     });
   });

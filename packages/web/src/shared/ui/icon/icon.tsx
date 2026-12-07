@@ -15,7 +15,6 @@ import BusinessCenterIcon from "~/shared/assets/icons/business_center.svg?react"
 import CalendarNextIcon from "~/shared/assets/icons/calendar-next.svg?react";
 import CalendarIcon from "~/shared/assets/icons/calendar.svg?react";
 import CalendarMonthIcon from "~/shared/assets/icons/calendar_month.svg?react";
-import CallIncomingVideoToggleIcon from "~/shared/assets/icons/call_incoming_video_toggle.svg?react";
 import CelebrationIcon from "~/shared/assets/icons/celebration.svg?react";
 import ChannelsIcon from "~/shared/assets/icons/channels.svg?react";
 import ChatBubbleIcon from "~/shared/assets/icons/chat_bubble.svg?react";
@@ -232,7 +231,6 @@ const ICONS: Record<string, IconSvgComponent> = {
   // Right-panel toggle (square with side strip)
   sidePanel: SidePanelIcon,
   images: ImagesIcon,
-  videocam: CallIncomingVideoToggleIcon,
   videos: VideosIcon,
   visibility: VisibilityIcon,
   files: FilesIcon,

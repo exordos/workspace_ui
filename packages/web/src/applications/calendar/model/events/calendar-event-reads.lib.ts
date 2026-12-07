@@ -1,4 +1,5 @@
 import { getEvent, listEvents } from "~/shared/api/calendar-resources.api";
+import { visitWorkspacePages } from "~/shared/api/workspace-pagination.lib";
 import { calendarEventFromDto } from "./calendar-event.types";
 import type { CalendarEventRecord } from "./calendar-event.types";
 import type { CalendarRange } from "../calendar-ranges.lib";
@@ -6,7 +7,7 @@ import type { CalendarRequestContext } from "../calendar-request.types";
 
 type CalendarEventReadResult<T> =
   | { status: "ready"; value: T; request: CalendarRequestContext }
-  | { status: "error"; error: unknown }
+  | { status: "error"; error: unknown; request?: CalendarRequestContext }
   | { status: "stale" };
 
 export async function readInCalendarSelection<T>(
@@ -21,7 +22,7 @@ export async function readInCalendarSelection<T>(
       const value = await load(request);
       if (!request.isInvalidated()) return { status: "ready", value, request };
     } catch (error) {
-      if (!request.isInvalidated()) return { status: "error", error };
+      if (!request.isInvalidated()) return { status: "error", error, request };
     }
     if (!initialRequest.isSelectionCurrent()) return { status: "stale" };
     const refreshed = recapture();
@@ -37,21 +38,17 @@ export async function readCalendarRange(
   pageLimit: number,
 ): Promise<Map<string, CalendarEventRecord>> {
   const items = new Map<string, CalendarEventRecord>();
-  const markers = new Set<string>();
-  let pageMarker: string | undefined;
-  do {
-    const page = await listEvents(request.options, { ...range, pageLimit, pageMarker });
-    if (request.isInvalidated()) throw new DOMException("Calendar request expired", "AbortError");
-    for (const dto of page.items) {
-      const event = calendarEventFromDto(dto);
-      items.set(event.id, event);
-    }
-    pageMarker = page.nextPageMarker ?? undefined;
-    if (pageMarker !== undefined) {
-      if (markers.has(pageMarker)) throw new Error("Calendar event pagination marker repeated");
-      markers.add(pageMarker);
-    }
-  } while (pageMarker !== undefined);
+  const completed = await visitWorkspacePages(
+    (pageMarker) => listEvents(request.options, { ...range, pageLimit, pageMarker }),
+    request.isInvalidated,
+    (page) => {
+      for (const dto of page) {
+        const event = calendarEventFromDto(dto);
+        items.set(event.id, event);
+      }
+    },
+  );
+  if (!completed) throw new DOMException("Calendar request expired", "AbortError");
 
   return items;
 }

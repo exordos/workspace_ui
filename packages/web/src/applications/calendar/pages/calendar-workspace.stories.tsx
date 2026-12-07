@@ -5,15 +5,10 @@ import { brand } from "~/shared/lib/brand";
 import { Avatar } from "~/shared/ui/avatar";
 import { Badge } from "~/shared/ui/badge";
 import { Icon } from "~/shared/ui/icon";
-import {
-  moveCalendarDay,
-  moveCalendarMonth,
-  startOfCalendarDay,
-} from "../model/calendar-dates.lib";
+import { moveCalendarDay, moveCalendarMonth } from "../model/calendar-dates.lib";
 import {
   editPreviewMeeting,
   newPreviewMeeting,
-  previewContacts,
   previewDay,
   previewEvents,
   previewGroups,
@@ -21,21 +16,16 @@ import {
   previewMonth,
 } from "./calendar-workspace.fixtures";
 import { CalendarWorkspace } from "./calendar-workspace.ui";
-import type { CalendarMeetingDraft, CalendarMeetingScope } from "../features/meeting";
+import type { CalendarEventDraft } from "../features/meeting";
 import type { CalendarAgendaMode } from "../model/calendar-ranges.lib";
 import type { CalendarEvent, CalendarView } from "../model/calendar.types";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 type InitialScreen = CalendarView | "create" | "edit";
-interface PreviewEntry {
-  event: CalendarEvent;
-  draft?: CalendarMeetingDraft;
-  seriesId?: string;
-}
 interface PreviewEditor {
   key: string;
   mode: "create" | "edit";
-  draft: CalendarMeetingDraft;
+  draft: CalendarEventDraft;
   resumeRequest?: number;
 }
 
@@ -104,48 +94,13 @@ function CalendarPreviewHeader() {
   );
 }
 
-function previewTitle(draft: CalendarMeetingDraft) {
-  return draft.title.trim();
-}
-
-function applyDraft(
-  entry: PreviewEntry,
-  draft: CalendarMeetingDraft,
-  calendarName: string | undefined,
-  category: { name: string; color: CalendarEvent["color"] } | undefined,
-  repeat: string | undefined,
-): PreviewEntry {
-  const place = draft.location.trim();
-  const hasMeetingUrl = /^https?:\/\//i.test(place);
-  return {
-    ...entry,
-    draft,
-    event: {
-      ...entry.event,
-      title: previewTitle(draft),
-      startsAt: draft.allDay ? startOfCalendarDay(draft.startsAt) : draft.startsAt,
-      endsAt: draft.allDay ? moveCalendarDay(startOfCalendarDay(draft.endsAt), 1) : draft.endsAt,
-      allDay: draft.allDay,
-      participants: draft.participants,
-      calendarId: draft.calendarId,
-      calendarName,
-      color: category?.color ?? entry.event.color,
-      categoryName: category?.name,
-      repeat,
-      location: hasMeetingUrl || place === "" ? undefined : place,
-      meetingUrl: hasMeetingUrl ? place : undefined,
-    },
-  };
-}
-
 function CalendarPreview({ initialScreen = "week" }: Readonly<{ initialScreen?: InitialScreen }>) {
-  const { t, locale } = useTranslation();
+  const { locale } = useTranslation();
   const russian = locale === "ru";
   const monthOverview = initialScreen === "month";
   const today = monthOverview ? previewMonth : previewDay;
   const groups = useMemo(() => previewGroups(russian), [russian]);
-  const contacts = useMemo(() => previewContacts(russian), [russian]);
-  const categories = useMemo(() => groups.flatMap((group) => group.calendars), [groups]);
+  const availableCalendars = useMemo(() => groups.flatMap((group) => group.calendars), [groups]);
   const calendars = useMemo(
     () =>
       groups.flatMap((group) =>
@@ -158,12 +113,8 @@ function CalendarPreview({ initialScreen = "week" }: Readonly<{ initialScreen?: 
     [groups],
   );
   const seeds = useMemo(
-    () =>
-      previewEvents(russian, categories, contacts, today, monthOverview).map((event) => ({
-        event,
-        seriesId: event.repeat ? previewMeetingId : undefined,
-      })),
-    [russian, categories, contacts, today, monthOverview],
+    () => previewEvents(russian, availableCalendars, today, monthOverview),
+    [russian, availableCalendars, today, monthOverview],
   );
   const [date, setDate] = useState(today);
   const [view, setView] = useState<CalendarView>(() =>
@@ -175,34 +126,28 @@ function CalendarPreview({ initialScreen = "week" }: Readonly<{ initialScreen?: 
     initialScreen === "day" ? previewMeetingId : undefined,
   );
   const [enabledCalendars, setEnabledCalendars] = useState<ReadonlySet<string>>(
-    () => new Set(categories.filter(({ id }) => id !== "exploration").map(({ id }) => id)),
+    () => new Set(availableCalendars.filter(({ id }) => id !== "exploration").map(({ id }) => id)),
   );
-  const [entries, setEntries] = useState<readonly PreviewEntry[]>(seeds);
-  const [notice, setNotice] = useState("");
+  const [entries, setEntries] = useState<readonly CalendarEvent[]>(seeds);
+  const [descriptions, setDescriptions] = useState<Record<string, string>>({});
   const [editor, setEditor] = useState<PreviewEditor | undefined>(() => {
     if (initialScreen === "create") {
       return {
         key: "new",
         mode: "create",
         draft: {
-          ...newPreviewMeeting(today, contacts.slice(1)),
+          ...newPreviewMeeting(today),
           title: russian ? "Обсуждение релиза" : "Release discussion",
         },
       };
     }
-    const seed = seeds.find(({ event }) => event.id === previewMeetingId);
+    const seed = seeds.find(({ id }) => id === previewMeetingId);
     if (initialScreen === "edit" && seed)
-      return { key: seed.event.id, mode: "edit", draft: editPreviewMeeting(seed.event) };
+      return { key: seed.id, mode: "edit", draft: editPreviewMeeting(seed) };
     return undefined;
   });
   const sequence = useRef(100);
-  const events = useMemo(
-    () =>
-      entries
-        .filter(({ event }) => enabledCalendars.has(event.calendarId))
-        .map(({ event }) => event),
-    [enabledCalendars, entries],
-  );
+  const events = entries.filter(({ calendarId }) => enabledCalendars.has(calendarId));
   const event = events.find((item) => item.id === selectedId);
 
   const showDate = (next: Date) => {
@@ -221,71 +166,48 @@ function CalendarPreview({ initialScreen = "week" }: Readonly<{ initialScreen?: 
   const openNew = () =>
     openEditor(() => ({ key: "new", mode: "create", draft: newPreviewMeeting(date) }));
   const openEdit = (selected: CalendarEvent) =>
-    openEditor(() => {
-      const previous = entries.find(({ event }) => event.id === selected.id);
-      return {
-        key: selected.id,
-        mode: "edit",
-        draft: previous?.draft ?? editPreviewMeeting(selected),
-      };
-    });
+    openEditor(() => ({
+      key: selected.id,
+      mode: "edit",
+      draft: editPreviewMeeting(selected, descriptions[selected.id]),
+    }));
 
-  function saveMeeting(scope: CalendarMeetingScope) {
+  function saveMeeting() {
     if (!editor) return;
     const { draft, key, mode } = editor;
-    const category = categories.find(({ id }) => id === draft.categoryId);
-    const calendarName = calendars.find(({ value }) => value === draft.calendarId)?.group.label;
-    const repeat =
-      draft.repeat === "none" ? undefined : t(`calendarUi.meeting.repeat.${draft.repeat}`);
+    const calendar = availableCalendars.find(({ id }) => id === draft.calendarId);
+    if (!calendar) return;
+    const id =
+      mode === "create"
+        ? `00000000-0000-4000-8000-${String(sequence.current++).padStart(12, "0")}`
+        : key;
+    const saved: CalendarEvent = {
+      id,
+      calendarId: calendar.id,
+      calendarName: calendar.name,
+      color: calendar.color,
+      title: draft.title.trim(),
+      startsAt: draft.startsAt,
+      endsAt: draft.endsAt,
+      location: draft.location.trim() || undefined,
+    };
+    setEntries((previous) =>
+      mode === "create"
+        ? [...previous, saved]
+        : previous.map((entry) => (entry.id === key ? saved : entry)),
+    );
+    setDescriptions((previous) => ({ ...previous, [id]: draft.description }));
     if (mode === "create") {
-      const id = `00000000-0000-4000-8000-${String(sequence.current++).padStart(12, "0")}`;
-      const seed: CalendarEvent = {
-        id,
-        title: previewTitle(draft),
-        calendarId: draft.calendarId,
-        startsAt: draft.startsAt,
-        endsAt: draft.endsAt,
-        color: category?.color ?? "blue",
-        organizer: contacts[0],
-      };
-      setEntries((previous) => [
-        ...previous,
-        applyDraft({ event: seed }, draft, calendarName, category, repeat),
-      ]);
-      setEnabledCalendars((previous) => new Set([...previous, draft.calendarId]));
+      setEnabledCalendars((previous) => new Set([...previous, calendar.id]));
       showDate(draft.startsAt);
       setSelectedId(id);
-    } else {
-      setEntries((previous) => {
-        const source = previous.find(({ event }) => event.id === key);
-        return previous.map((entry) => {
-          if (entry.event.id === key)
-            return applyDraft(entry, draft, calendarName, category, repeat);
-          if (scope !== "series" || !source?.seriesId || entry.seriesId !== source.seriesId)
-            return entry;
-          const offset = entry.event.startsAt.getTime() - source.event.startsAt.getTime();
-          const occurrence = {
-            ...draft,
-            startsAt: new Date(draft.startsAt.getTime() + offset),
-            endsAt: new Date(draft.endsAt.getTime() + offset),
-          };
-          return applyDraft(entry, occurrence, calendarName, category, repeat);
-        });
-      });
     }
     setEditor(undefined);
   }
 
-  function deleteMeeting(scope: CalendarMeetingScope) {
+  function deleteMeeting() {
     if (!editor) return;
-    setEntries((previous) => {
-      const source = previous.find(({ event }) => event.id === editor.key);
-      return previous.filter(
-        (entry) =>
-          entry.event.id !== editor.key &&
-          !(scope === "series" && source?.seriesId && entry.seriesId === source.seriesId),
-      );
-    });
+    setEntries((previous) => previous.filter(({ id }) => id !== editor.key));
     setSelectedId(undefined);
     setEditor(undefined);
   }
@@ -334,8 +256,7 @@ function CalendarPreview({ initialScreen = "week" }: Readonly<{ initialScreen?: 
                 event,
                 onClose: () => setSelectedId(undefined),
                 onEdit: openEdit,
-                onJoin: (meeting) =>
-                  setNotice(t("calendarUi.workspace.joined", { title: meeting.title })),
+                description: descriptions[event.id],
               }
             : undefined
         }
@@ -349,8 +270,8 @@ function CalendarPreview({ initialScreen = "week" }: Readonly<{ initialScreen?: 
                   draft: editor.draft,
                   resumeRequest: editor.resumeRequest,
                   calendarOptions: calendars,
-                  categories,
-                  contacts,
+                  calendarName: availableCalendars.find(({ id }) => id === editor.draft.calendarId)
+                    ?.name,
                   onDraftChange: (draft) =>
                     setEditor((current) =>
                       current?.key === editor.key ? { ...current, draft } : current,
@@ -360,26 +281,11 @@ function CalendarPreview({ initialScreen = "week" }: Readonly<{ initialScreen?: 
                   },
                   onSubmit: saveMeeting,
                   onDelete: editor.mode === "edit" ? deleteMeeting : undefined,
-                  onRequestLink: () =>
-                    setEditor((current) =>
-                      current?.key === editor.key && !current.draft.location.trim()
-                        ? {
-                            ...current,
-                            draft: {
-                              ...current.draft,
-                              location: "https://example.com/meet/workspace-preview",
-                            },
-                          }
-                        : current,
-                    ),
                 },
               }
             : undefined
         }
       />
-      <div role="status" className="sr-only">
-        {notice}
-      </div>
     </div>
   );
 }
@@ -467,10 +373,7 @@ export const ManageMeeting: Story = {
     await expect(submit).toBeDisabled();
     await userEvent.type(titleField, title);
     const room = "Room 12";
-    await userEvent.type(
-      dialog.getByRole("textbox", { name: t("calendarUi.meeting.location") }),
-      room,
-    );
+    await userEvent.type(dialog.getByRole("textbox", { name: t("calendarUi.meeting.room") }), room);
     await userEvent.click(dialog.getByRole("button", { name: t("calendarUi.meeting.minimize") }));
     await userEvent.click(create);
     const restored = within(await findEditor());
@@ -478,16 +381,9 @@ export const ManageMeeting: Story = {
       restored.getByRole("textbox", { name: t("calendarUi.meeting.title") }),
     ).toHaveValue(title);
     await userEvent.click(
-      restored.getByRole("combobox", { name: t("calendarUi.meeting.recurrence") }),
-    );
-    await userEvent.click(
-      await page.findByRole("option", { name: t("calendarUi.meeting.repeat.weekly") }),
-    );
-    await userEvent.click(
       restored.getByRole("button", { name: t("calendarUi.meeting.createAction") }),
     );
     const details = within(await canvas.findByRole("complementary", { name: title }));
-    await expect(details.getByText(t("calendarUi.meeting.repeat.weekly"))).toBeInTheDocument();
     await expect(details.getByText(room)).toBeInTheDocument();
     await userEvent.click(details.getByRole("button", { name: t("calendarUi.meeting.edit") }));
     const edit = within(await page.findByRole("dialog", { name: t("calendarUi.meeting.edit") }));
@@ -495,6 +391,7 @@ export const ManageMeeting: Story = {
       title,
     );
     await userEvent.click(edit.getByRole("button", { name: t("common.delete") }));
+    await userEvent.click(edit.getByRole("button", { name: t("calendarUi.meeting.deleteEvent") }));
     await waitFor(() =>
       expect(canvas.queryByRole("complementary", { name: title })).not.toBeInTheDocument(),
     );
