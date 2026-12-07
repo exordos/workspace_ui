@@ -51,7 +51,7 @@
     "react-router-dom": "7.18.7",
     "tinyexec": "1.2.4",
     "zulip-js": "2.1.0",
-    "zustand": "5.0.15"
+    "zustand": "5.1.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
