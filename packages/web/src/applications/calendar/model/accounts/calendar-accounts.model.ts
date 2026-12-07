@@ -2,6 +2,7 @@ import { createStore } from "zustand/vanilla";
 import {
   createCaldavAccount,
   disableCaldavAccount,
+  getCaldavAccount,
   listCaldavAccounts,
   reconnectCaldavAccount,
 } from "~/shared/api/calendar-caldav.api";
@@ -27,10 +28,28 @@ interface CalendarAccountsSnapshot {
   writing: ReadonlySet<string>;
 }
 
-type AccountWrite = (
-  request: CalendarRequestContext["options"],
-) => Promise<WorkspaceCaldavAccountDto>;
+type AccountWrite = (request: CalendarRequestContext) => Promise<WorkspaceCaldavAccountDto>;
 const NEW_ACCOUNT = "new";
+
+function wasRejected(error: unknown): boolean {
+  return (
+    error instanceof MessengerApiError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 408
+  );
+}
+
+async function connectionFingerprint({ url, username }: CaldavAccountConnection): Promise<string> {
+  // The endpoint may contain a private path or a signed query. Keep only its fingerprint.
+  const data = new TextEncoder().encode(JSON.stringify([url, username]));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function assertCurrent(request: CalendarRequestContext): void {
+  if (request.isInvalidated()) throw new DOMException("CalDAV request is stale", "AbortError");
+}
 
 function safeAccount({
   uuid,
@@ -75,6 +94,7 @@ export function createCalendarAccounts(
     request: CalendarRequestContext;
     promise: Promise<boolean>;
   } | null = null;
+  const pendingConnections = new Map<string, string>();
 
   function stopRead() {
     const controller = read?.controller;
@@ -136,30 +156,27 @@ export function createCalendarAccounts(
   async function write(
     key: string,
     execute: AccountWrite,
+    confirm?: () => void,
   ): Promise<CalendarWriteResult<CalendarCaldavAccount>> {
     const request = captureRequest(lifetime);
     if (request == null || request.isInvalidated()) return { status: "stale" };
     if (store.getState().writing.has(key)) return { status: "failed", error: null };
     store.setState(({ writing }) => ({ writing: new Set([...writing, key]) }));
     try {
-      const saved = safeAccount(await execute(request.options));
+      const saved = safeAccount(await execute(request));
       if (!request.isSelectionCurrent() || lifetime?.aborted) return { status: "stale" };
       if (request.isInvalidated()) {
         void load();
         return { status: "unknown", error: null };
       }
+      confirm?.();
       stopRead();
       store.setState(({ accounts }) => ({ accounts: new Map(accounts).set(saved.id, saved) }));
       void load();
       return { status: "confirmed", value: saved };
     } catch (error) {
       if (!request.isSelectionCurrent() || lifetime?.aborted) return { status: "stale" };
-      if (
-        error instanceof MessengerApiError &&
-        error.status >= 400 &&
-        error.status < 500 &&
-        error.status !== 408
-      ) {
+      if (wasRejected(error)) {
         return { status: "failed", error: null };
       }
       void load();
@@ -175,17 +192,59 @@ export function createCalendarAccounts(
     }
   }
 
-  lifetime?.addEventListener("abort", stopRead, { once: true });
+  function connect(connection: CaldavAccountConnection) {
+    let fingerprint: string | undefined;
+    return write(
+      NEW_ACCOUNT,
+      async (request) => {
+        fingerprint = await connectionFingerprint(connection);
+        assertCurrent(request);
+        const previous = pendingConnections.get(fingerprint);
+        const id = previous ?? crypto.randomUUID();
+        if (previous != null) {
+          const existing = await getCaldavAccount(request.options, id);
+          if (existing != null) return existing;
+          assertCurrent(request);
+        }
+
+        pendingConnections.set(fingerprint, id);
+        try {
+          return await createCaldavAccount(request.options, id, connection);
+        } catch (error) {
+          if (request.isInvalidated()) throw error;
+          if (previous == null && wasRejected(error)) {
+            pendingConnections.delete(fingerprint);
+            throw error;
+          }
+          // A lost response or a conflict with the original POST can conceal a saved account.
+          const existing = await getCaldavAccount(request.options, id);
+          if (existing != null) return existing;
+          throw error;
+        }
+      },
+      () => {
+        if (fingerprint !== undefined) pendingConnections.delete(fingerprint);
+      },
+    );
+  }
+
+  lifetime?.addEventListener(
+    "abort",
+    () => {
+      stopRead();
+      pendingConnections.clear();
+    },
+    { once: true },
+  );
 
   return {
     getSnapshot: store.getState,
     subscribe: store.subscribe,
     load,
     invalidate,
-    connect: (connection: CaldavAccountConnection) =>
-      write(NEW_ACCOUNT, (options) => createCaldavAccount(options, connection)),
-    disconnect: (id: string) => write(id, (options) => disableCaldavAccount(options, id)),
+    connect,
+    disconnect: (id: string) => write(id, ({ options }) => disableCaldavAccount(options, id)),
     reconnect: (id: string, password: string) =>
-      write(id, (options) => reconnectCaldavAccount(options, id, password)),
+      write(id, ({ options }) => reconnectCaldavAccount(options, id, password)),
   };
 }

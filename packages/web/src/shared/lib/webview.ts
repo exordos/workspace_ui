@@ -236,7 +236,6 @@ const webViewPages: WebViewPageDef[] = [
     path: "/org/:orgId/project/:projectId/stream/:streamUuid/topic/:topicUuid",
     label: "Topic",
   },
-  { path: "/calendar", label: "Calendar" },
   { path: "/mail", label: "Mail" },
   { path: "/call", label: "Call" },
   { path: "/calls", label: "Calls" },

@@ -6,7 +6,11 @@ import {
   parsePaginationHeaders,
   parseStrictDtoList,
 } from "./messenger-transport.internal";
-import { workspaceGetJsonResult, workspaceWriteJsonResult } from "./workspace-client";
+import {
+  isWorkspaceRecordNotFound,
+  workspaceGetJsonResult,
+  workspaceWriteJsonResult,
+} from "./workspace-client";
 import type { MessengerJsonResult } from "./messenger-transport.internal";
 import type { WorkspaceClientOptions, WorkspaceCollectionPage } from "./workspace-client";
 
@@ -104,9 +108,17 @@ function accountPath(uuid: string): string {
   return accountsPath + encodeURIComponent(uuid);
 }
 
-async function decode<T>(
-  request: Promise<MessengerJsonResult>,
-  read: (result: MessengerJsonResult) => T,
+function readAccount(data: unknown, uuid: string): WorkspaceCaldavAccountDto {
+  const account = parseDto(data, isCaldavAccount, "CalDAV account response");
+  if (account.uuid.toLowerCase() !== uuid.toLowerCase()) {
+    throw new WorkspaceCaldavResponseError();
+  }
+  return toCaldavAccount(account);
+}
+
+async function decode<T, Result extends MessengerJsonResult | null>(
+  request: Promise<Result>,
+  read: (result: Result) => T,
 ): Promise<T> {
   const response = await request.catch((error: unknown) => {
     // Error bodies and malformed JSON can echo write-only settings from the request.
@@ -144,15 +156,29 @@ export async function listCaldavAccounts(
 
 export async function createCaldavAccount(
   options: WorkspaceClientOptions,
+  uuid: string,
   { url, username, password }: CaldavAccountConnection,
 ): Promise<WorkspaceCaldavAccountDto> {
+  if (!isWorkspaceUuid(uuid)) throw new TypeError("Invalid CalDAV account UUID");
   return decode(
     workspaceWriteJsonResult("POST", accountsPath, options, {
+      uuid,
       provider: "caldav",
       settings: { url, username, password },
     }),
-    ({ data }) => toCaldavAccount(parseDto(data, isCaldavAccount, "CalDAV account response")),
+    ({ data }) => readAccount(data, uuid),
   );
+}
+
+export async function getCaldavAccount(
+  options: WorkspaceClientOptions,
+  uuid: string,
+): Promise<WorkspaceCaldavAccountDto | null> {
+  const response = workspaceGetJsonResult(accountPath(uuid), options).catch((error: unknown) => {
+    if (isWorkspaceRecordNotFound(error)) return null;
+    throw error;
+  });
+  return decode(response, (result) => (result == null ? null : readAccount(result.data, uuid)));
 }
 
 function setCaldavAccountState(
@@ -161,11 +187,9 @@ function setCaldavAccountState(
   body: { disabled: true } | { disabled: false; settings: { password: string } },
 ): Promise<WorkspaceCaldavAccountDto> {
   return decode(workspaceWriteJsonResult("PUT", accountPath(uuid), options, body), ({ data }) => {
-    const account = parseDto(data, isCaldavAccount, "CalDAV account response");
-    if (account.uuid.toLowerCase() !== uuid.toLowerCase() || account.disabled !== body.disabled) {
-      throw new WorkspaceCaldavResponseError();
-    }
-    return toCaldavAccount(account);
+    const account = readAccount(data, uuid);
+    if (account.disabled !== body.disabled) throw new WorkspaceCaldavResponseError();
+    return account;
   });
 }
 

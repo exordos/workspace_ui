@@ -364,6 +364,21 @@ describe("App default routing", () => {
   });
 
   it.each([
+    "/calendar",
+    "/org/zulip.example.com/calendar",
+    "/webview/calendar",
+    "/webview/org/zulip.example.com/calendar",
+  ])("redirects the legacy WebView Calendar route %s to project Inbox", async (path) => {
+    vi.mocked(isWebView).mockReturnValue(true);
+    setAuthorizedSession();
+
+    renderWithProviders(<App />, { route: `${path}?webview=1` });
+
+    expect(await screen.findByText("inbox-page")).toBeInTheDocument();
+    expect(screen.queryByText("calendar-page")).not.toBeInTheDocument();
+  });
+
+  it.each([
     "/org/unknown/project/project-a/message/message-uuid",
     "/org/zulip.example.com/project/unknown/message/message-uuid",
   ])(

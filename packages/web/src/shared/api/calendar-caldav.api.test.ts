@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createCaldavAccount,
   disableCaldavAccount,
+  getCaldavAccount,
   listCaldavAccounts,
   reconnectCaldavAccount,
   WorkspaceCaldavResponseError,
@@ -82,7 +83,7 @@ describe("Workspace CalDAV account API", () => {
     );
 
     const provided = { url, username, password, extra: "ignored" };
-    await expect(createCaldavAccount(options, provided)).resolves.toEqual({
+    await expect(createCaldavAccount(options, uuid, provided)).resolves.toEqual({
       ...account,
       status: "new",
     });
@@ -90,9 +91,32 @@ describe("Workspace CalDAV account API", () => {
     expect(path).toBe(collection);
     expect(init?.method).toBe("POST");
     expect(requestBody(init)).toEqual({
+      uuid,
       provider: "caldav",
       settings: { url, username, password },
     });
+  });
+
+  it("reads only the requested account and distinguishes a missing account from a route error", async () => {
+    const { fetchImpl, options } = client();
+    fetchImpl
+      .mockResolvedValueOnce(Response.json(account))
+      .mockResolvedValueOnce(Response.json({ ...account, uuid: otherUuid }))
+      .mockResolvedValueOnce(Response.json({ type: "RecordNotFound" }, { status: 404 }))
+      .mockResolvedValueOnce(Response.json({ detail: "Not Found" }, { status: 404 }));
+
+    await expect(getCaldavAccount(options, uuid)).resolves.toEqual(account);
+    await expect(getCaldavAccount(options, uuid)).rejects.toBeInstanceOf(
+      WorkspaceCaldavResponseError,
+    );
+    await expect(getCaldavAccount(options, uuid)).resolves.toBeNull();
+    await expect(getCaldavAccount(options, uuid)).rejects.toMatchObject({
+      status: 404,
+      data: null,
+    });
+    expect(fetchImpl.mock.calls.map(([path, init]) => [path, init?.method])).toEqual(
+      Array.from({ length: 4 }, () => [`${collection}${uuid}`, "GET"]),
+    );
   });
 
   it("updates disabled state and sends a new password only when reconnecting", async () => {
@@ -151,7 +175,7 @@ describe("Workspace CalDAV account API", () => {
   it("does not reveal malformed JSON that could include a password", async () => {
     const { fetchImpl, options } = client();
     fetchImpl.mockResolvedValueOnce(new Response(password));
-    const result = createCaldavAccount(options, { url, username, password });
+    const result = createCaldavAccount(options, uuid, { url, username, password });
     await expect(result).rejects.toBeInstanceOf(WorkspaceCaldavResponseError);
     await expect(result).rejects.toMatchObject({ message: "Invalid Workspace CalDAV response" });
     await expect(result).rejects.not.toHaveProperty("cause");

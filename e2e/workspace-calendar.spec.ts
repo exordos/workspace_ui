@@ -632,8 +632,7 @@ test("CalDAV connections remain independent and imported calendars stay readable
   const connectionTitle = /calendar connections|подключения календаря/i;
   const connectLabel = /connect caldav|подключить caldav/i;
   const passwordInput = /app password|пароль приложения/i;
-  const first = "11111111-1111-4111-8111-111111111101";
-  const second = "11111111-1111-4111-8111-111111111102";
+  const unavailableAccount = "11111111-1111-4111-8111-111111111101";
   const local = "11111111-1111-4111-8111-111111111103";
   const imported = "11111111-1111-4111-8111-111111111104";
   const orphan = "11111111-1111-4111-8111-111111111105";
@@ -649,37 +648,50 @@ test("CalDAV connections remain independent and imported calendars stay readable
     }
   >();
   let denied = false;
+  const verifiedIds: string[] = [];
   const methods: string[] = [];
   await page.route(/\/external_accounts(?:\/|\?)/, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
+    const id = url.pathname.split("/").at(-1);
     if (method === "GET" && url.searchParams.get("provider") === "caldav") {
       return denied
         ? route.fulfill({ status: 403 })
         : route.fulfill({ json: [...accounts.values()] });
     }
+    if (method === "GET" && id && accounts.has(id)) {
+      verifiedIds.push(id);
+      return verifiedIds.length === 1
+        ? route.fulfill({ status: 503 })
+        : route.fulfill({ json: accounts.get(id) });
+    }
     if (method === "POST") {
       const body = request.postDataJSON() as {
+        uuid: string;
         provider: string;
         settings: { url: string; username: string; password: string };
       };
       if (body.provider !== "caldav") return route.fallback();
       methods.push(method);
-      const uuid = accounts.size === 0 ? first : second;
+      const { uuid, settings } = body;
+      const firstConnection = accounts.size === 0;
       const record = {
         uuid,
         provider: "caldav" as const,
-        settings: body.settings,
+        settings,
         disabled: false,
-        status: accounts.size === 0 ? ("new" as const) : ("error" as const),
+        status: firstConnection ? ("new" as const) : ("error" as const),
         capabilities: ["calendar"],
       };
+      const importedCalendarId = settings.username === "first-user" ? imported : orphan;
+      const calendar = api.calendars.get(importedCalendarId);
+      if (!calendar) throw new Error("Missing CalDAV calendar fixture");
+      api.calendars.set(importedCalendarId, { ...calendar, external_account_uuid: uuid });
       accounts.set(uuid, record);
-      return route.fulfill({ status: 201, json: record });
+      return firstConnection ? route.abort("failed") : route.fulfill({ status: 201, json: record });
     }
     if (method === "PUT") {
-      const id = url.pathname.split("/").at(-1);
       const record = id == null ? undefined : accounts.get(id);
       if (record == null) return route.fallback();
       methods.push(method);
@@ -704,24 +716,21 @@ test("CalDAV connections remain independent and imported calendars stay readable
     name: "Team import",
     primary: false,
     read_only: false,
-    external_account_uuid: first,
+    external_account_uuid: unavailableAccount,
   });
   api.calendars.set(orphan, {
     uuid: orphan,
     name: "Unlisted import",
     primary: false,
     read_only: true,
-    external_account_uuid: second,
+    external_account_uuid: unavailableAccount,
   });
 
   await page.goto(calendarPagePath);
   await expect(page.getByRole("checkbox", { name: /unlisted import/i })).toBeVisible();
   await page.getByRole("button", { name: connectionTitle }).click();
   const manager = page.getByRole("dialog", { name: connectionTitle });
-  for (const [server, login] of [
-    ["one.example.test", "first-user"],
-    ["two.example.test", "second-user"],
-  ] as const) {
+  async function submitConnection(server: string, login: string) {
     await manager.getByRole("button", { name: connectLabel }).click();
     await manager
       .getByRole("textbox", { name: /caldav server url|адрес сервера caldav/i })
@@ -729,6 +738,18 @@ test("CalDAV connections remain independent and imported calendars stay readable
     await manager.getByRole("textbox", { name: /^(Username|Логин)$/i }).fill(login);
     await manager.getByLabel(passwordInput).fill("fixture-app-password");
     await manager.getByRole("button", { name: connectLabel }).click();
+  }
+  await submitConnection("one.example.test", "first-user");
+  await expect(manager.getByRole("alert")).toContainText(
+    /could not confirm|не удалось подтвердить/i,
+  );
+  await submitConnection("one.example.test", "first-user");
+  await expect(manager.getByLabel(passwordInput)).toHaveCount(0);
+  await submitConnection("two.example.test", "second-user");
+  for (const [server, login] of [
+    ["one.example.test", "first-user"],
+    ["two.example.test", "second-user"],
+  ] as const) {
     await expect(manager.getByText(`${server} · ${login}`, { exact: true })).toBeVisible();
     await expect(manager.getByLabel(passwordInput)).toHaveCount(0);
     await expect(manager.getByText(/query-secret|fixture-app-password/i)).toHaveCount(0);
@@ -750,7 +771,14 @@ test("CalDAV connections remain independent and imported calendars stay readable
   await expect(firstRow.getByRole("status")).toHaveText(/^(Syncing|Синхронизация)$/i);
   await expect(secondRow.getByRole("status")).toHaveText(/connection error|ошибка подключения/i);
   expect(methods).toEqual(["POST", "POST", "PUT", "PUT"]);
+  const first = [...accounts.values()].find(
+    ({ settings }) => settings.username === "first-user",
+  )?.uuid;
+  if (!first) throw new Error("Missing connected CalDAV account");
+  expect(verifiedIds).toEqual([first, first]);
   await manager.getByRole("button", { name: /^(Close|Закрыть)$/i }).click();
+  // Reload the catalog after the fixture provider links its calendars to the new account IDs.
+  await page.reload();
   await expect(page.getByRole("button", { name: /one\.example\.test.*first-user/i })).toBeVisible();
   await expect(
     page.getByRole("button", { name: /two\.example\.test.*second-user/i }),
