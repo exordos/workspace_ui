@@ -85,7 +85,7 @@ function scheduleRefresh(runtime: CalendarRuntime, target: Target, state: Refres
       events: runtime.events.refreshOpen,
     }[target];
     void Promise.resolve()
-      .then(() => refresh())
+      .then(refresh)
       .then(updateBackoff, () => updateBackoff(false));
   }, state.retryDelay || REFRESH_DELAY_MS);
 }

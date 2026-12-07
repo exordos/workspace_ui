@@ -425,7 +425,8 @@ describe("calendar event reading", () => {
     const closeLater = model.openRange(later);
     await model.retryRange(later);
 
-    await model.refreshOpen({ invalidateClosed: true });
+    model.invalidate();
+    await model.refreshOpen();
     expect(fetchImpl.mock.calls.map(([url]) => requestQuery(url).get("ends_after"))).toEqual([
       earlier.from,
       later.from,

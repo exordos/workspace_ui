@@ -433,12 +433,8 @@ export function createCalendarEventsModel({
     return entry != null ? loadDetails(entry) : Promise.resolve();
   }
 
-  async function refreshOpen({ invalidateClosed = false } = {}): Promise<boolean> {
-    const openRanges: RangeEntry[] = [];
-    for (const range of ranges.values()) {
-      if (range.refs > 0) openRanges.push(range);
-      else if (invalidateClosed) range.dirty = true;
-    }
+  async function refreshOpen(): Promise<boolean> {
+    const openRanges = [...ranges.values()].filter(({ refs }) => refs > 0);
     const openDetails = [...details.values()];
     await Promise.all([...openRanges.map(loadRange), ...openDetails.map(loadDetails)]);
     return (

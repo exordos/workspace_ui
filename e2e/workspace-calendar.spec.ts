@@ -636,6 +636,84 @@ test("WebView reads both pages, refreshes the open surface, and preserves a fore
   expect(api.calls).toHaveLength(requestCount);
 });
 
+test("a later WebView return supersedes pending calendar reads", async ({
+  authenticatedPage: page,
+}) => {
+  const api = await mockCalendar(page);
+  await page.clock.setFixedTime(fixedTime);
+  const calendarId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const eventId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const calendar = {
+    uuid: calendarId,
+    name: "Calendar before return",
+    primary: true,
+    read_only: false,
+  };
+  const event: WorkspaceCalendarEventDto = {
+    uuid: eventId,
+    calendar_uuid: calendarId,
+    payload: {
+      kind: "event",
+      title: "Meeting before return",
+      starts_at: "2026-12-04T09:00:00Z",
+      ends_at: "2026-12-04T10:00:00Z",
+    },
+  };
+  api.calendars.set(calendarId, calendar);
+  api.events.set(eventId, event);
+
+  let trackRefresh = false;
+  const readCounts = new Map<string, number>();
+  const releaseOlder = Promise.withResolvers<void>();
+  await page.route(
+    /\/(?:calendar\/(?:calendars|events)|external_accounts)\/(?:\?|$)/,
+    async (route) => {
+      const url = new URL(route.request().url());
+      const accounts = url.searchParams.get("provider") === "caldav";
+      if (trackRefresh) {
+        const key = url.pathname + url.search;
+        const count = (readCounts.get(key) ?? 0) + 1;
+        readCounts.set(key, count);
+        if (count === 1) {
+          await releaseOlder.promise;
+          return route.abort().catch(() => undefined);
+        }
+      }
+      return accounts ? route.fulfill({ json: [] }) : route.fallback();
+    },
+  );
+
+  try {
+    await page.goto(`/webview${calendarPagePath}?webview=1`);
+    const meeting = page.getByRole("button", { name: /meeting before return/i }).first();
+    await expect(meeting).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /load more events|загрузить ещё события/i }),
+    ).toBeVisible();
+
+    trackRefresh = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect.poll(() => [...readCounts.values()]).toEqual([1, 1, 1, 1]);
+    await expect(meeting).toBeVisible();
+    api.calendars.set(calendarId, { ...calendar, name: "Calendar after return" });
+    api.events.set(eventId, {
+      ...event,
+      payload: { ...event.payload, title: "Meeting after return" },
+    });
+
+    await page.evaluate(() => {
+      for (const event of ["online", "pageshow", "focus"]) window.dispatchEvent(new Event(event));
+    });
+
+    await expect.poll(() => [...readCounts.values()]).toEqual([2, 2, 2, 2]);
+    await expect(page.getByRole("checkbox", { name: "Calendar after return" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /meeting after return/i }).first()).toBeVisible();
+    await expect(meeting).toHaveCount(0);
+  } finally {
+    releaseOlder.resolve();
+  }
+});
+
 test("CalDAV connections remain independent and imported calendars stay readable when their catalog is denied", async ({
   authenticatedPage: page,
 }) => {

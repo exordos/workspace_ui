@@ -6,32 +6,24 @@ function watchWebViewCalendar(runtime: CalendarRuntime) {
   const controller = new AbortController();
   const options = { signal: controller.signal };
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let refreshing = false;
-  let queued = false;
-
-  function finishRefresh() {
-    refreshing = false;
-    if (queued) {
-      queued = false;
-      scheduleRefresh();
-    }
-  }
 
   function refreshOpen() {
     timer = undefined;
     if (!runtime.hasOpenSurface() || document.visibilityState === "hidden") return;
-    refreshing = true;
+    // A request already in flight can reflect state from before this return.
+    runtime.accounts.invalidate();
+    runtime.calendars.invalidate();
+    runtime.events.invalidate();
     void Promise.allSettled([
       runtime.accounts.load(),
       runtime.calendars.load(),
-      runtime.events.refreshOpen({ invalidateClosed: true }),
-    ]).then(finishRefresh);
+      runtime.events.refreshOpen(),
+    ]);
   }
 
   function scheduleRefresh() {
     if (document.visibilityState === "hidden" || timer != null || controller.signal.aborted) return;
-    if (refreshing) queued = true;
-    else timer = setTimeout(refreshOpen, 100);
+    timer = setTimeout(refreshOpen, 100);
   }
 
   window.addEventListener("focus", scheduleRefresh, options);
