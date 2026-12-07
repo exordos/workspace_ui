@@ -11,11 +11,11 @@ import {
 import { useTranslation } from "~/i18n/i18n";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
-import { parseWorkspaceAccountRoute } from "~/shared/lib/workspace-account-route.lib";
 import {
   calendarLinkDismissPathname,
   hasWorkspaceCalendarLinkQuery,
   parseWorkspaceCalendarLink,
+  parseWorkspaceCalendarRoute,
   withoutWorkspaceCalendarLinkQuery,
 } from "~/shared/lib/workspace-calendar-link.lib";
 import { Button } from "~/shared/ui/button";
@@ -63,14 +63,14 @@ export function CalendarPage() {
   useLayoutEffect(() => {
     latestLocation.current = location;
   }, [location]);
-  const route = parseWorkspaceAccountRoute(pathname);
+  const route = parseWorkspaceCalendarRoute(pathname);
   const owner = useWorkspaceAuthStore(selectCurrentWorkspaceRuntimeContext);
   const loginId = useWorkspaceAuthStore((state) => {
     const session = state.getCurrentSession();
     return session == null ? null : workspaceAuthLoginId(session);
   });
 
-  if (route?.section !== "calendar" || owner == null || loginId == null) {
+  if (route == null || owner == null || loginId == null) {
     return <PageLoader />;
   }
   const routeOwnerMatches = route.orgId == null || route.orgId === owner.organizationId;

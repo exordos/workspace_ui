@@ -558,7 +558,10 @@ describe("LoginPage", () => {
     ["calendar", false],
     ["calendar", true],
   ])("returns to the original %s link after sign-in (explicit: %s)", async (section, explicit) => {
-    const target = `/webview/org/chat.example.com/${section}?webview=1&item=entry-1#open`;
+    const target =
+      section === "mail"
+        ? "/webview/org/chat.example.com/mail?webview=1&message=mail-1#reading"
+        : "/org/chat.example.com/calendar?project=1b4660ff-d505-414b-ab52-f185ed3acc96&event=b96d21c0-6a1a-4bfc-a2ed-0c8b3275fefa#today";
     renderWithProviders(<LoginPage />, {
       route: explicit ? `/login?redirectTo=${encodeURIComponent(target)}` : target,
     });

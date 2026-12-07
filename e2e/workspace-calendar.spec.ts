@@ -549,7 +549,7 @@ test("agenda shows newly finished meetings and carries loaded windows into the n
     );
 });
 
-test("WebView reads both pages, refreshes the open surface, and preserves a foreign organization route without calendar requests", async ({
+test("calendar reads both pages and preserves a foreign organization route without calendar requests", async ({
   authenticatedPage: page,
 }) => {
   const api = await mockCalendar(page);
@@ -585,7 +585,7 @@ test("WebView reads both pages, refreshes the open surface, and preserves a fore
     });
   }
   api.requirePaging();
-  await page.goto(`/webview${calendarPagePath}?webview=1`);
+  await page.goto(calendarPagePath);
   await expect(page.getByRole("checkbox", { name: "Imported fixture" })).toBeVisible();
   await expect(page.getByRole("button", { name: /second fixture meeting/i }).first()).toBeVisible();
   expect(
@@ -617,101 +617,12 @@ test("WebView reads both pages, refreshes the open surface, and preserves a fore
       ),
     )
     .toBe(true);
-  const initialReads = api.calls.length;
-  const refreshed = api.calendars.get(ownerId);
-  if (!refreshed) throw new Error("Missing initial calendar");
-  api.calendars.set(ownerId, { ...refreshed, name: "Refreshed fixture" });
-  await page.evaluate(() => {
-    window.dispatchEvent(new Event("online"));
-    window.dispatchEvent(new Event("focus"));
-  });
-  await expect(page.getByRole("checkbox", { name: "Refreshed fixture" })).toBeVisible();
-  expect(api.calls.length).toBeGreaterThan(initialReads);
-
   const requestCount = api.calls.length;
-  const foreign = "/webview/org/unknown.example.test/calendar?webview=1#today";
+  const foreign = "/org/unknown.example.test/calendar";
   await page.goto(foreign);
   await expect(page.getByLabel(/server url|адрес сервера/i)).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe("/webview/org/unknown.example.test/calendar");
+  expect(new URL(page.url()).pathname).toBe(foreign);
   expect(api.calls).toHaveLength(requestCount);
-});
-
-test("a later WebView return supersedes pending calendar reads", async ({
-  authenticatedPage: page,
-}) => {
-  const api = await mockCalendar(page);
-  await page.clock.setFixedTime(fixedTime);
-  const calendarId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-  const eventId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
-  const calendar = {
-    uuid: calendarId,
-    name: "Calendar before return",
-    primary: true,
-    read_only: false,
-  };
-  const event: WorkspaceCalendarEventDto = {
-    uuid: eventId,
-    calendar_uuid: calendarId,
-    payload: {
-      kind: "event",
-      title: "Meeting before return",
-      starts_at: "2026-12-04T09:00:00Z",
-      ends_at: "2026-12-04T10:00:00Z",
-    },
-  };
-  api.calendars.set(calendarId, calendar);
-  api.events.set(eventId, event);
-
-  let trackRefresh = false;
-  const readCounts = new Map<string, number>();
-  const releaseOlder = Promise.withResolvers<void>();
-  await page.route(
-    /\/(?:calendar\/(?:calendars|events)|external_accounts)\/(?:\?|$)/,
-    async (route) => {
-      const url = new URL(route.request().url());
-      const accounts = url.searchParams.get("provider") === "caldav";
-      if (trackRefresh) {
-        const key = url.pathname + url.search;
-        const count = (readCounts.get(key) ?? 0) + 1;
-        readCounts.set(key, count);
-        if (count === 1) {
-          await releaseOlder.promise;
-          return route.abort().catch(() => undefined);
-        }
-      }
-      return accounts ? route.fulfill({ json: [] }) : route.fallback();
-    },
-  );
-
-  try {
-    await page.goto(`/webview${calendarPagePath}?webview=1`);
-    const meeting = page.getByRole("button", { name: /meeting before return/i }).first();
-    await expect(meeting).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: /load more events|загрузить ещё события/i }),
-    ).toBeVisible();
-
-    trackRefresh = true;
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect.poll(() => [...readCounts.values()]).toEqual([1, 1, 1, 1]);
-    await expect(meeting).toBeVisible();
-    api.calendars.set(calendarId, { ...calendar, name: "Calendar after return" });
-    api.events.set(eventId, {
-      ...event,
-      payload: { ...event.payload, title: "Meeting after return" },
-    });
-
-    await page.evaluate(() => {
-      for (const event of ["online", "pageshow", "focus"]) window.dispatchEvent(new Event(event));
-    });
-
-    await expect.poll(() => [...readCounts.values()]).toEqual([2, 2, 2, 2]);
-    await expect(page.getByRole("checkbox", { name: "Calendar after return" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /meeting after return/i }).first()).toBeVisible();
-    await expect(meeting).toHaveCount(0);
-  } finally {
-    releaseOlder.resolve();
-  }
 });
 
 test("CalDAV connections remain independent and imported calendars stay readable when their catalog is denied", async ({
@@ -803,7 +714,7 @@ test("CalDAV connections remain independent and imported calendars stay readable
     external_account_uuid: second,
   });
 
-  await page.goto(`/webview${calendarPagePath}?webview=1`);
+  await page.goto(calendarPagePath);
   await expect(page.getByRole("checkbox", { name: /unlisted import/i })).toBeVisible();
   await page.getByRole("button", { name: connectionTitle }).click();
   const manager = page.getByRole("dialog", { name: connectionTitle });
@@ -922,7 +833,7 @@ test("CalDAV connections remain independent and imported calendars stay readable
   await expect(page.getByRole("button", { name: createMeeting })).toBeEnabled();
 });
 
-test("calendar links verify the active IAM project and preserve unrelated WebView parameters on close", async ({
+test("calendar links verify the active IAM project and preserve unrelated URL parameters on close", async ({
   authenticatedPage: page,
 }) => {
   const api = await mockCalendar(page);
@@ -958,9 +869,8 @@ test("calendar links verify the active IAM project and preserve unrelated WebVie
     },
   });
   await page.clock.setFixedTime(fixedTime);
-  const webviewPath = `/webview${calendarPagePath}`;
-  const correctLink = `${webviewPath}?project=${E2E_PROJECT_ID}&event=${ownEvent}&webview=1&drawer=calendar#today`;
-  const cleanLink = `${webviewPath}?webview=1&drawer=calendar#today`;
+  const correctLink = `${calendarPagePath}?project=${E2E_PROJECT_ID}&event=${ownEvent}&drawer=calendar#today`;
+  const cleanLink = `${calendarPagePath}?drawer=calendar#today`;
   function detailsReadCount() {
     return api.calls.filter(
       ({ method, resource, id }) => method === "GET" && resource === "events" && id != null,
@@ -974,15 +884,11 @@ test("calendar links verify the active IAM project and preserve unrelated WebVie
   await expect(page).toHaveURL(new URL(cleanLink, page.url()).toString());
   await expect(details).toHaveCount(0);
 
-  await page.goto(correctLink);
-  await expect(details).toBeVisible();
-  await page.evaluate(() => window.postMessage({ type: "back" }, window.location.origin));
-  await expect(page).toHaveURL(new URL(cleanLink, page.url()).toString());
   const beforeRejected = detailsReadCount();
   for (const link of [
     `${calendarPagePath}?project=${otherProject}&event=${ownEvent}`,
-    `${webviewPath}?project=${E2E_PROJECT_ID}&event=${ownEvent}&event=${foreignEvent}&webview=1`,
-    `/webview/org/unrelated.example.test/calendar?project=${E2E_PROJECT_ID}&event=${ownEvent}&webview=1`,
+    `${calendarPagePath}?project=${E2E_PROJECT_ID}&event=${ownEvent}&event=${foreignEvent}`,
+    `/org/unrelated.example.test/calendar?project=${E2E_PROJECT_ID}&event=${ownEvent}`,
   ]) {
     await page.goto(link);
     await expect(page.getByText(unavailable)).toBeVisible();

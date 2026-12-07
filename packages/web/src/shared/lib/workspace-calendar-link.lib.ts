@@ -1,11 +1,15 @@
-import { withOrgRoutePrefix } from "./org-route";
-import { parseWorkspaceAccountRoute } from "./workspace-account-route.lib";
+import { extractOrgRouteFromPathname, withOrgRoutePrefix, type OrgRouteMatch } from "./org-route";
 import { isWorkspaceUuid } from "./workspace-reference-urn.lib";
 
 export interface WorkspaceCalendarLinkTarget {
   organizationId: string;
   projectId: string;
   eventId: string;
+}
+
+export function parseWorkspaceCalendarRoute(pathname: string): OrgRouteMatch | null {
+  const route = extractOrgRouteFromPathname(pathname);
+  return /^\/calendar\/?$/i.test(route.scopedPathname) ? route : null;
 }
 
 function readUniqueUuid(query: URLSearchParams, name: string): string | null {
@@ -28,27 +32,20 @@ export function withoutWorkspaceCalendarLinkQuery(search: string): string {
 }
 
 export function calendarLinkDismissPathname(pathname: string, organizationId?: string): string {
-  const route = parseWorkspaceAccountRoute(pathname);
-  if (
-    organizationId == null ||
-    route?.section !== "calendar" ||
-    route.orgId == null ||
-    route.orgId === organizationId
-  ) {
+  const route = parseWorkspaceCalendarRoute(pathname);
+  if (organizationId == null || route?.orgId == null || route.orgId === organizationId) {
     return pathname;
   }
 
-  const webviewPrefix = /^\/webview(?=\/)/i.exec(pathname)?.[0] ?? "";
-  const scopedPath = pathname.slice(webviewPrefix.length);
-  return webviewPrefix + withOrgRoutePrefix(scopedPath, organizationId);
+  return withOrgRoutePrefix(pathname, organizationId);
 }
 
 export function parseWorkspaceCalendarLink(
   pathname: string,
   search: string,
 ): WorkspaceCalendarLinkTarget | null {
-  const route = parseWorkspaceAccountRoute(pathname);
-  if (route?.section !== "calendar" || route.orgId == null) return null;
+  const route = parseWorkspaceCalendarRoute(pathname);
+  if (route?.orgId == null) return null;
 
   const query = new URLSearchParams(search);
   const projectId = readUniqueUuid(query, "project");

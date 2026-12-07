@@ -408,7 +408,7 @@ describe("calendar event reading", () => {
     expect(rangeState(later)).toBeUndefined();
   });
 
-  it("revalidates a closed range on reopening after a WebView refresh", async () => {
+  it("revalidates a closed range on reopening after invalidating the event cache", async () => {
     const { model, fetchImpl, rangeState } = fixture();
     const earlier = range(2, 5);
     const later = range(8, 10);

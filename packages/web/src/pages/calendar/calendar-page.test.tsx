@@ -58,20 +58,18 @@ describe("CalendarPage", () => {
     vi.unstubAllGlobals();
   });
 
-  it.each([
-    "/calendar",
-    "/org/calendar.example.test/calendar",
-    "/webview/calendar",
-    "/webview/org/calendar.example.test/calendar",
-  ])("opens the native calendar under the selected account on %s", async (path) => {
-    const fetchImpl = installCalendarApi();
-    const { container } = renderWithProviders(<CalendarPage />, { route: path });
-    expect(await screen.findByRole("checkbox", { name: "My calendar" })).toBeVisible();
-    expect(screen.getByRole("region", { name: "Calendar" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Create meeting" })).toBeEnabled();
-    expect(container.querySelector("iframe")).toBeNull();
-    expect(fetchImpl).toHaveBeenCalled();
-  });
+  it.each(["/calendar", "/org/calendar.example.test/calendar"])(
+    "opens the native calendar under the selected account on %s",
+    async (path) => {
+      const fetchImpl = installCalendarApi();
+      const { container } = renderWithProviders(<CalendarPage />, { route: path });
+      expect(await screen.findByRole("checkbox", { name: "My calendar" })).toBeVisible();
+      expect(screen.getByRole("region", { name: "Calendar" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Create meeting" })).toBeEnabled();
+      expect(container.querySelector("iframe")).toBeNull();
+      expect(fetchImpl).toHaveBeenCalled();
+    },
+  );
 
   it("rejects an explicit route for a different organization before taking a request context", () => {
     const fetchImpl = installCalendarApi();

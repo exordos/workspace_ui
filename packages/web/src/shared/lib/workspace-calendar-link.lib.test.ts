@@ -13,17 +13,15 @@ const pathname = `/org/${organizationId}/calendar`;
 const search = `?project=${projectId}&event=${eventId}`;
 
 describe("Workspace Calendar links", () => {
-  it("parses a scoped event and preserves separate WebView query options", () => {
+  it("parses a scoped event and preserves unrelated query options on close", () => {
     expect(
       parseWorkspaceCalendarLink(
         pathname,
-        `?event=${eventId.toUpperCase()}&project=${projectId}&webview=1`,
+        `?event=${eventId.toUpperCase()}&project=${projectId}&mode=day`,
       ),
     ).toEqual({ organizationId, projectId, eventId });
     expect(hasWorkspaceCalendarLinkQuery(search)).toBe(true);
-    expect(withoutWorkspaceCalendarLinkQuery(`${search}&webview=1&mode=day`)).toBe(
-      "?webview=1&mode=day",
-    );
+    expect(withoutWorkspaceCalendarLinkQuery(`${search}&mode=day`)).toBe("?mode=day");
   });
 
   it.each([
@@ -43,17 +41,14 @@ describe("Workspace Calendar links", () => {
     expect(parseWorkspaceCalendarLink("/calendar", search)).toBeNull();
     expect(parseWorkspaceCalendarLink(`/org/${organizationId}/mail`, search)).toBeNull();
     expect(parseWorkspaceCalendarLink(`${pathname}/event`, search)).toBeNull();
-    expect(hasWorkspaceCalendarLinkQuery("?webview=1&mode=week")).toBe(false);
-    expect(withoutWorkspaceCalendarLinkQuery("?webview=1&mode=week")).toBe("?webview=1&mode=week");
+    expect(hasWorkspaceCalendarLinkQuery("?mode=week")).toBe(false);
+    expect(withoutWorkspaceCalendarLinkQuery("?mode=week")).toBe("?mode=week");
   });
 
-  it("returns dismissal to the selected organization and preserves the WebView route prefix", () => {
+  it("returns dismissal to the selected organization", () => {
     const activeOrganization = "active.example.test";
     expect(calendarLinkDismissPathname(pathname, activeOrganization)).toBe(
       `/org/${activeOrganization}/calendar`,
-    );
-    expect(calendarLinkDismissPathname(`/webview${pathname}`, activeOrganization)).toBe(
-      `/webview/org/${activeOrganization}/calendar`,
     );
     expect(calendarLinkDismissPathname(pathname, organizationId)).toBe(pathname);
     expect(calendarLinkDismissPathname(pathname)).toBe(pathname);

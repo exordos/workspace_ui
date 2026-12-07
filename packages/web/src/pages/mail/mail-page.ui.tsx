@@ -9,7 +9,7 @@ import {
 } from "~/entities/workspace-auth/workspace-auth.model";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
-import { parseWorkspaceAccountRoute } from "~/shared/lib/workspace-account-route.lib";
+import { parseWorkspaceMailRoute } from "~/shared/lib/workspace-mail-route.lib";
 import { PageLoader } from "~/shared/ui/error-boundary";
 
 function Session({
@@ -22,7 +22,7 @@ function Session({
 
 export function MailPage() {
   const { pathname } = useLocation();
-  const route = parseWorkspaceAccountRoute(pathname);
+  const route = parseWorkspaceMailRoute(pathname);
   const owner = useWorkspaceAuthStore(selectCurrentWorkspaceRuntimeContext);
   const loginId = useWorkspaceAuthStore((state) => {
     const session = state.getCurrentSession();
@@ -31,7 +31,7 @@ export function MailPage() {
   if (
     owner == null ||
     loginId == null ||
-    route?.section !== "mail" ||
+    route == null ||
     (route.orgId != null && route.orgId !== owner.organizationId)
   ) {
     return <PageLoader />;

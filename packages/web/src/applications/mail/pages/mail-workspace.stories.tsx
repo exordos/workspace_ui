@@ -49,7 +49,7 @@ function PreviewFrameHeader() {
   const { t, locale } = useTranslation();
   return (
     <header
-      className="relative mb-1 h-[121px] shrink-0 rounded-b-xl bg-bg-elevated pt-1 text-center"
+      className="relative h-[121px] shrink-0 rounded-b-xl bg-bg-elevated pt-1 text-center"
       aria-hidden="true"
     >
       <div className="absolute left-[15px] top-[12px] flex gap-2">

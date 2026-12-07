@@ -31,8 +31,11 @@ import {
 import { setPluginNavigate } from "~/shared/lib/plugins/api";
 import { useAppUpdate } from "~/shared/lib/updater";
 import { isWebView } from "~/shared/lib/webview";
-import { parseWorkspaceAccountRoute } from "~/shared/lib/workspace-account-route.lib";
-import { hasWorkspaceCalendarLinkQuery } from "~/shared/lib/workspace-calendar-link.lib";
+import {
+  hasWorkspaceCalendarLinkQuery,
+  parseWorkspaceCalendarRoute,
+} from "~/shared/lib/workspace-calendar-link.lib";
+import { parseWorkspaceMailRoute } from "~/shared/lib/workspace-mail-route.lib";
 import {
   isLegacyMessengerPathname,
   parseWorkspaceMessengerRoute,
@@ -76,12 +79,12 @@ const AppContent: React.FC = () => {
   const currentOrgRouteId = currentAccount?.organizationId ?? null;
   const currentSession = sessions.find((session) => session.accountId === currentAccountId) ?? null;
   const webView = isWebView();
-  const accountRoute = parseWorkspaceAccountRoute(location.pathname);
-  const isWebviewAccountRoute = accountRoute != null && webView;
-  const routeOrgId = accountRoute?.orgId;
+  const mailRoute = parseWorkspaceMailRoute(location.pathname);
+  const calendarRoute = parseWorkspaceCalendarRoute(location.pathname);
+  const isWebviewMailRoute = mailRoute != null && webView;
+  const routeOrgId = (mailRoute ?? calendarRoute)?.orgId;
   const accountOrgMismatch = routeOrgId != null && routeOrgId !== currentOrgRouteId;
-  const calendarLink =
-    accountRoute?.section === "calendar" && hasWorkspaceCalendarLinkQuery(location.search);
+  const calendarLink = calendarRoute != null && hasWorkspaceCalendarLinkQuery(location.search);
   const targetRouteAccount =
     accountOrgMismatch && !calendarLink
       ? savedAccounts.find((account) => account.organizationId === routeOrgId)
@@ -171,7 +174,7 @@ const AppContent: React.FC = () => {
       if (targetRouteAccount != null) setCurrentAccountId(targetRouteAccount.accountId);
       return;
     }
-    if (isWebviewAccountRoute) return;
+    if (isWebviewMailRoute) return;
     const messageEntry = parseWorkspaceMessengerRoute(location.pathname);
     if (messageEntry?.kind === "message") {
       const targetSession = resolveMessageEntrySession(
@@ -241,7 +244,7 @@ const AppContent: React.FC = () => {
     currentAccount,
     currentAccountId,
     setCurrentAccountId,
-    isWebviewAccountRoute,
+    isWebviewMailRoute,
     accountOrgMismatch,
     targetRouteAccount,
   ]);

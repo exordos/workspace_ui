@@ -10,7 +10,7 @@
 
 ## Исходное состояние и решения
 
-- До начала реализации `/calendar` и маршрут внутри организации открывали iframe либо заглушку. Согласован переход обоих маршрутов на нативный экран с удалением настройки iframe и заглушки. [Текущий экран](../../../packages/web/src/pages/calendar/calendar-page.ui.tsx) · [Маршруты](../../../packages/web/src/app/app-route-definitions.tsx) · [WebView](../../../packages/web/src/app/webview-shell.tsx)
+- До начала реализации `/calendar` и маршрут внутри организации открывали iframe либо заглушку. Согласован переход обоих маршрутов на нативный экран с удалением настройки iframe и заглушки. [Текущий экран](../../../packages/web/src/pages/calendar/calendar-page.ui.tsx) · [Маршруты](../../../packages/web/src/app/app-route-definitions.tsx)
 - Основная вёрстка лежит в локальном коммите `09f2e9087` на `feat/mail-ui-components`. Есть день со списком событий, сетки недели и месяца, навигация, фильтры, боковая повестка, карточка и диалог создания и редактирования. Взаимодействия демонстрируются на данных Storybook. Точка входа в том коммите — `packages/web/src/applications/calendar/pages/calendar-workspace.ui.tsx`.
 - В Figma проверены пять desktop-экранов — день, неделя, месяц, создание и редактирование. Поля формы помогают понять продуктовые сценарии. Порядок реализации определяется серверным контрактом. [Секция «Календарь» в Figma](https://www.figma.com/design/xBAYTi98vlpFB2JjCY7OwD/Exordos-Core--Copy-?node-id=2723-9947)
 
