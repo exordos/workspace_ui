@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { createMessengerPlacementUuid } from "../packages/web/src/applications/messenger/model/messages/messenger-message-identity.lib";
 import { test, expect } from "./fixtures";
 import { e2eOrgBasePath } from "./helpers/navigate-messenger";
-import { seedAuthStorage } from "./helpers/seed-auth";
+import { openWorkspaceFixtureDocument, seedAuthStorageInFixtureDocument } from "./helpers/seed-auth";
 import { WorkspaceApiMock } from "./helpers/workspace-api-mock";
 import {
   E2E_PROJECT_ID,
@@ -39,7 +39,7 @@ test("Sign in again can decrypt existing history when the bearer omits the proje
       },
     }),
   );
-  await page.goto("/embeds/calendar-placeholder.html");
+  await openWorkspaceFixtureDocument(page);
   const plaintext = "History from before session expiry";
   const seeded = await page.evaluate(
     async ({ projectId, streamUuid, plaintext }) => {
@@ -224,8 +224,7 @@ for (const role of ["owner", "member"] as const) {
       const target = await context.newPage();
       const api = new WorkspaceApiMock(target);
       await api.install();
-      await seedAuthStorage(target);
-      await target.goto("/embeds/calendar-placeholder.html");
+      await seedAuthStorageInFixtureDocument(target);
       const keyUuid = crypto.randomUUID();
       const stream = {
         ...streamsSuccess()[0],

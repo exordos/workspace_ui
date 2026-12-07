@@ -1962,6 +1962,142 @@
     "noChat": "Open a chat to apply a background only to that chat.",
     "addShort": "Add your own"
   },
+  "calendarUi": {
+    "navigation": {
+      "toolbar": "Calendar navigation",
+      "previous": "Previous period",
+      "next": "Next period",
+      "view": "Calendar view",
+      "views": {
+        "day": "Day",
+        "week": "Week",
+        "month": "Month"
+      },
+      "more": "More",
+      "goToDate": "Go to date",
+      "showEvents": "Show events",
+      "calendars": "Calendars",
+      "create": "Create meeting"
+    },
+    "schedule": {
+      "closeEvents": "Close events",
+      "currentTime": "Current time: {{time}}",
+      "empty": {
+        "past": "No past events",
+        "upcoming": "No upcoming events"
+      },
+      "eventLabel": "{{title}}, {{time}}",
+      "eventTimeFilter": "Filter events by time",
+      "events": "Events",
+      "loading": "Loading events…",
+      "loadError": "Could not load events.",
+      "loadMore": "Load more events",
+      "retry": "Try again",
+      "groupHeading": "{{date}} ({{count}})",
+      "month": "Calendar for {{month}}",
+      "moreEvents": "+{{count}} more",
+      "moreEventsOnDate_one": "{{count}} more event on {{date}}",
+      "moreEventsOnDate_other": "{{count}} more events on {{date}}",
+      "past": "Past",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "upcoming": "Upcoming",
+      "week": "Calendar week"
+    },
+    "catalog": {
+      "manage": "Manage calendars",
+      "loading": "Loading calendars…",
+      "loadError": "Could not load calendars.",
+      "firstCalendar": "Create a personal calendar to schedule events.",
+      "create": "Create calendar",
+      "name": "Calendar name",
+      "local": "Personal calendars",
+      "imported": "Imported calendars",
+      "readOnly": "Read-only",
+      "createOnly": "New events only",
+      "rename": "Rename",
+      "renameNamed": "Rename {{name}}",
+      "deleteNamed": "Delete {{name}}",
+      "deleteAction": "Delete calendar",
+      "confirmDelete": "Delete calendar “{{name}}”? Only empty calendars can be deleted.",
+      "deleteFailed": "Could not delete the calendar. Check that it has no events.",
+      "unavailable": "This calendar can no longer be changed."
+    },
+    "operation": {
+      "pending": "Saving changes…",
+      "failed": "Could not save your changes. Try again.",
+      "unknown": "The server response was lost. Check whether your changes were saved.",
+      "stale": "The Workspace session changed. Check the current data before trying again.",
+      "resume": "Resume pending calendar change",
+      "originalAbsent": "The event was not found. You can retry the original save.",
+      "retryOriginal": "Retry original save",
+      "createConflict": "An event with this ID already exists with different details. Opening it closes this draft.",
+      "openFoundEvent": "Open existing event",
+      "checkResult": "Check result"
+    },
+    "caldav": {
+      "title": "Calendar connections",
+      "connect": "Connect CalDAV",
+      "disconnect": "Disconnect",
+      "disconnectConfirm": "Disconnect account",
+      "reconnect": "Reconnect",
+      "url": "CalDAV server URL",
+      "invalidUrl": "Enter an HTTPS URL without credentials in the address.",
+      "username": "Username",
+      "password": "App password",
+      "loading": "Loading calendar connections…",
+      "loadError": "Could not load calendar connections.",
+      "empty": "No CalDAV connections",
+      "refresh": "Refresh connections",
+      "confirmDisconnect": "Disconnect {{account}}? Imported calendars and events remain available.",
+      "unavailable": "This connection is no longer available.",
+      "status": {
+        "new": "Waiting to sync",
+        "syncing": "Syncing",
+        "active": "Connected",
+        "error": "Connection error",
+        "disabled": "Disconnected"
+      },
+      "issue": {
+        "failed": "Could not change the connection. Check the settings and try again.",
+        "unknown": "Could not confirm the change. Refresh connections before trying again.",
+        "stale": "The Workspace session changed. Refresh connections and try again."
+      }
+    },
+    "meeting": {
+      "meeting": "Meeting",
+      "create": "New meeting",
+      "edit": "Edit meeting",
+      "createAction": "Create meeting",
+      "saveChanges": "Save changes",
+      "time": "Time",
+      "startsAt": "Starts",
+      "endsAt": "Ends",
+      "invalidRange": "The end must be after the start.",
+      "minimize": "Minimize",
+      "expand": "Expand",
+      "collapse": "Restore size",
+      "title": "Title",
+      "titlePlaceholder": "For example, release discussion",
+      "description": "Description",
+      "chooseCalendar": "Choose a calendar",
+      "destinationCalendar": "Destination calendar",
+      "move": "Move event",
+      "moveAction": "Move",
+      "confirmDelete": "Delete this event?",
+      "deleteEvent": "Delete event",
+      "unavailable": "This event can no longer be changed.",
+      "changedRemotely": "This event changed on the server while you were editing. Your draft is still open.",
+      "linkUnavailable": "This calendar link is unavailable in the current Workspace session.",
+      "calendarUnavailable": "The selected calendar cannot accept new events. Choose another calendar.",
+      "detailsStatus": {
+        "loading": "Loading event…",
+        "error": "Could not load the event.",
+        "missing": "This event is no longer available."
+      },
+      "room": "Location"
+    }
+  },
   "mail": {
     "connect": {
       "action": "Connect mailbox",

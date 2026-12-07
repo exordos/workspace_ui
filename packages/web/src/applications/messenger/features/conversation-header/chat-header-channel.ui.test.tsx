@@ -1,5 +1,5 @@
 import { fireEvent, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { t } from "~/i18n/i18n";
 import { renderWithProviders } from "~/test/render";
 import { ChatChannelHeader } from "./chat-header-channel.ui";
@@ -19,6 +19,11 @@ describe("ChatChannelHeader", () => {
   });
 
   it("shows encrypted chat information on the protected label without a separate header action", async () => {
+    const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    bounds.mockReturnValue(new DOMRect(100, 100, 160, 40));
+    onTestFinished(() => {
+      bounds.mockRestore();
+    });
     const togglePanel = vi.fn();
     renderWithProviders(
       <ChatChannelHeader channelName="engineering" encrypted onToggleRightPanel={togglePanel} />,

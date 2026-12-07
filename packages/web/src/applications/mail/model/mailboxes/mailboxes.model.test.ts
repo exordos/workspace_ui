@@ -107,7 +107,7 @@ describe("Mailboxes catalog loading", () => {
     expect(mailboxes.getSnapshot()).toMatchObject({
       tree: null,
       isLoading: false,
-      error: new Error("Mail page marker did not advance"),
+      error: new Error("Workspace page marker repeated"),
     });
   });
 

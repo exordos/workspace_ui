@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createRef } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { FormattingToolbar } from "./message-composer-toolbar.ui";
 
 describe("FormattingToolbar", () => {
@@ -167,6 +167,11 @@ describe("FormattingToolbar", () => {
   );
 
   it("explains the server draft risk when the encrypted spoiler button receives focus", () => {
+    const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    bounds.mockReturnValue(new DOMRect(100, 100, 160, 40));
+    onTestFinished(() => {
+      bounds.mockRestore();
+    });
     render(
       <FormattingToolbar
         textareaRef={createRef<HTMLTextAreaElement>()}

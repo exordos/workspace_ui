@@ -26,8 +26,31 @@ export function realtimeCursorStorageKey(): string {
 }
 
 export async function seedAuthStorage(page: Page, apiKey?: string): Promise<string> {
-  const key = apiKey ?? `fixture-key-${Date.now()}`;
   await page.goto("/");
+  return writeAuthStorage(page, apiKey);
+}
+
+export async function seedAuthStorageInFixtureDocument(page: Page): Promise<string> {
+  await openWorkspaceFixtureDocument(page);
+  return writeAuthStorage(page);
+}
+
+export async function openWorkspaceFixtureDocument(page: Page): Promise<void> {
+  const path = "/__workspace_fixture_document__";
+  await page.route(
+    `**${path}`,
+    (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: "<!doctype html><title>Workspace fixture</title>",
+      }),
+    { times: 1 },
+  );
+  await page.goto(path);
+}
+
+async function writeAuthStorage(page: Page, apiKey?: string): Promise<string> {
+  const key = apiKey ?? `fixture-key-${Date.now()}`;
   await page.evaluate(
     ({ accountId, instanceId, organizationId, organizationOrigin, projectId, userUuid, token }) => {
       const session = {

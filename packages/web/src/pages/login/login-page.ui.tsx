@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { WorkspaceLoginForm } from "~/features/workspace-login/workspace-login-form.ui";
+import { parseWorkspaceCalendarRoute } from "~/shared/lib/workspace-calendar-link.lib";
 import { parseWorkspaceMailRoute } from "~/shared/lib/workspace-mail-route.lib";
 import { parseWorkspaceMessengerRoute } from "~/shared/lib/workspace-messenger-route.lib";
 import { parseWorkspaceProfileShareHash } from "~/shared/lib/workspace-profile-link.lib";
@@ -16,7 +17,11 @@ export function LoginPage() {
   let redirectTarget = sanitizeInternalRedirectTarget(
     new URLSearchParams(search).get("redirectTo"),
   );
-  if (directRoute?.kind === "message" || parseWorkspaceMailRoute(pathname) != null) {
+  if (
+    directRoute?.kind === "message" ||
+    parseWorkspaceMailRoute(pathname) != null ||
+    parseWorkspaceCalendarRoute(pathname) != null
+  ) {
     redirectTarget = sanitizeInternalRedirectTarget(`${pathname}${search}${hash}`);
   } else if (directProfile) {
     redirectTarget = `/${hash}`;
@@ -26,8 +31,9 @@ export function LoginPage() {
       ? directRoute
       : parseWorkspaceMessengerRoute(redirectTarget?.split(/[?#]/, 1)[0] ?? "");
   const messageTarget = target?.kind === "message" ? target : null;
-  const mailOrganizationId = parseWorkspaceMailRoute(
-    redirectTarget?.split(/[?#]/, 1)[0] ?? "",
+  const targetPathname = redirectTarget?.split(/[?#]/, 1)[0] ?? "";
+  const targetOrganizationId = (
+    parseWorkspaceMailRoute(targetPathname) ?? parseWorkspaceCalendarRoute(targetPathname)
   )?.orgId;
   const profileShare =
     redirectTarget?.startsWith("/#") === true &&
@@ -35,7 +41,7 @@ export function LoginPage() {
   return (
     <WorkspaceLoginForm
       messageTarget={messageTarget}
-      targetOrganizationId={mailOrganizationId ?? undefined}
+      targetOrganizationId={targetOrganizationId ?? undefined}
       profileShare={profileShare}
       onBackToWorkspace={() => void navigate("/", { replace: true })}
       onSuccess={(session) => {

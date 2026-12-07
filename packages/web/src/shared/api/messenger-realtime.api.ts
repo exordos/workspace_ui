@@ -1,3 +1,4 @@
+import { normalizeWorkspaceCalendarEvent } from "./calendar-realtime.lib";
 import { normalizeWorkspaceMailEvent } from "./mail-realtime.lib";
 import { getMessengerWebSocketBearerProtocol } from "./messenger-auth";
 import {
@@ -90,7 +91,9 @@ export function normalizeWorkspaceRestEvent(
   model: WorkspaceMessengerRealtimeEventDto,
 ): WorkspaceRealtimeEvent | null {
   if (!isWorkspaceMessengerEventDto(model)) {
-    return isWorkspaceMessengerRawEventDto(model) ? normalizeWorkspaceMailEvent(model) : null;
+    return isWorkspaceMessengerRawEventDto(model)
+      ? (normalizeWorkspaceMailEvent(model) ?? normalizeWorkspaceCalendarEvent(model))
+      : null;
   }
 
   switch (model.payload.kind) {

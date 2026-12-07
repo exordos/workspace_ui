@@ -4,7 +4,7 @@
  * No sidebar, no top bar, no folder rail — just the page content.
  * Used when native iOS/Android app opens a web page in WKWebView/WebView.
  *
- * Route: /webview/* mirrors the main app routes but without the Layout wrapper.
+ * Route: /webview/* renders supported pages without the Layout wrapper.
  * Workspace pages use the persisted IAM session or the Workspace login form.
  */
 import React, { Suspense, useEffect } from "react";
@@ -36,9 +36,6 @@ import { ErrorBoundary, PageErrorFallback, PageLoader } from "~/shared/ui/error-
 
 const ActivityPage = React.lazy(() =>
   import("~/pages/activity/activity-page.ui").then((m) => ({ default: m.ActivityPage })),
-);
-const CalendarPage = React.lazy(() =>
-  import("~/pages/calendar/calendar-page.ui").then((m) => ({ default: m.CalendarPage })),
 );
 const MailPage = React.lazy(() =>
   import("~/pages/mail/mail-page.ui").then((m) => ({ default: m.MailPage })),
@@ -199,7 +196,6 @@ export const WebViewShell: React.FC = () => {
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/" element={<WebviewWorkspaceMessengerRootRedirect />} />
                 <Route path="/org/:orgId" element={<WebviewWorkspaceMessengerRootRedirect />} />
-                <Route path="/calendar" element={<CalendarPage />} />
                 <Route path="/mail" element={mailRouteElement} />
                 <Route path="/call" element={<CallsPage />} />
                 <Route path="/calls" element={<CallsPage />} />
@@ -231,7 +227,6 @@ export const WebViewShell: React.FC = () => {
                   path="/org/:orgId/project/:projectId/message/:messageUuid"
                   element={<ChatPage key={location.pathname} />}
                 />
-                <Route path="/org/:orgId/calendar" element={<CalendarPage />} />
                 <Route path="/org/:orgId/mail" element={mailRouteElement} />
                 <Route path="/org/:orgId/call" element={<CallsPage />} />
                 <Route path="/org/:orgId/calls" element={<CallsPage />} />

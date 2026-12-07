@@ -3,10 +3,10 @@ import type { WorkspaceRuntimeContextGetter } from "~/platform/sessions/workspac
 import { getDraft, sendDraft as invokeDraftSend } from "~/shared/api/mail-drafts.api";
 import { getMessage, listOutgoingMessages } from "~/shared/api/mail-messages.api";
 import type { WorkspaceMailMessageDto } from "~/shared/api/mail-resource.types";
-import { isMailRecordNotFound } from "~/shared/api/mail-response.lib";
 import { MessengerApiError } from "~/shared/api/messenger-client";
+import { isWorkspaceRecordNotFound } from "~/shared/api/workspace-client";
+import { visitWorkspacePages } from "~/shared/api/workspace-pagination.lib";
 import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
-import { visitMailPages } from "../mail-pagination.lib";
 import { captureMailRequestContext } from "../mail-request-context.lib";
 import { utcMailTimestamp } from "./mail-message-change.lib";
 import type { createMailMessages } from "./mail-messages.model";
@@ -210,8 +210,7 @@ export function createMailOutgoing({
       }
     | undefined;
   let previousOutboxInputs:
-    | { attempts: typeof attempts; server: typeof serverOutbox; hasSnapshot: boolean }
-    | undefined;
+    { attempts: typeof attempts; server: typeof serverOutbox; hasSnapshot: boolean } | undefined;
   let outbox: readonly MailOutboxItem[] = EMPTY_OUTBOX;
   const preparing = new Map<
     string,
@@ -325,7 +324,7 @@ export function createMailOutgoing({
 
     async function load(request: OutgoingRequest) {
       const items = new Map<string, ServerOutboxItem>();
-      const completed = await visitMailPages(
+      const completed = await visitWorkspacePages(
         (pageMarker) =>
           listOutgoingMessages(withDeadline(request), {
             pageLimit: OUTBOX_PAGE_LIMIT,
@@ -437,7 +436,8 @@ export function createMailOutgoing({
       if (message.uuid === serverUuid && observeMessage(message, isCurrent))
         await apply?.({ message, created: true });
     } catch (error) {
-      if (isAccepted(attempt.status) || !isMailRecordNotFound(error) || !isCurrent()) return false;
+      if (isAccepted(attempt.status) || !isWorkspaceRecordNotFound(error) || !isCurrent())
+        return false;
       try {
         const draft = await getDraft(withDeadline(request), serverUuid);
         return (

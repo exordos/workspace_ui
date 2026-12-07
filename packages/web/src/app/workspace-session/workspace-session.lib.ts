@@ -1,3 +1,4 @@
+import { createCalendarRealtimeApplier } from "~/applications/calendar/runtime/calendar-realtime.lib";
 import { getMailRuntime } from "~/applications/mail/runtime/mail-runtime.lib";
 import { repairDeletedMessagePointers } from "~/applications/messenger/model/chats/messenger-deleted-message-pointer-repair.lib";
 import { createMessengerReactionAggregateRevalidateHandler } from "~/applications/messenger/model/messages/messenger-message-reactions-actions.lib";
@@ -183,6 +184,18 @@ function bindExternalProjectionRemoval(
 export function createWorkspaceSessionRuntimeManager(
   cursorStorage: WorkspaceRealtimeDurableCursorStorage,
 ) {
+  const createCalendarApplier = (
+    isOwnerCurrent: (owner: WorkspaceRealtimeRuntimeOwner) => boolean,
+  ) =>
+    createCalendarRealtimeApplier({
+      readCurrentLogin: (owner) => {
+        const session = isOwnerCurrent(owner) ? readWorkspaceSession(owner) : null;
+        return session == null ? null : workspaceAuthLoginId(session);
+      },
+      isEpochCurrent: (owner, generation) =>
+        !cursorStorage.isSnapshotResetRequired(owner) &&
+        cursorStorage.read(owner)?.epochGeneration === generation,
+    });
   return createWorkspaceRealtimeRuntimeManager<WorkspaceSessionContext>({
     runtimeFactory: ({
       runtimeContext: { runtimeContext },
@@ -229,6 +242,7 @@ export function createWorkspaceSessionRuntimeManager(
         }),
         createOwnerApplier(isOwnerCurrent),
         createMailApplier(isOwnerCurrent),
+        createCalendarApplier(isOwnerCurrent),
         createUserRealtimeApplier({ isOwnerCurrent, requireActiveProjection: true }),
       ]);
     },
@@ -247,6 +261,7 @@ export function createWorkspaceSessionRuntimeManager(
         }),
         createOwnerApplier(isOwnerCurrent),
         createMailApplier(isOwnerCurrent),
+        createCalendarApplier(isOwnerCurrent),
         createUserRealtimeApplier({ isOwnerCurrent, requireActiveProjection: true }),
       ]);
     },

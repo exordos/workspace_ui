@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "~/i18n/i18n";
 import ClockSvg from "~/shared/assets/icons/composer-schedule.svg?react";
+import { observeFloatingPickerLayout } from "~/shared/lib/floating-panel-position.lib";
 import { formatWorkspaceMessageTime } from "~/shared/lib/workspace-message-time.lib";
 import { AnchoredPopover } from "~/shared/ui/anchored-popover";
 import { Button } from "~/shared/ui/button";
@@ -38,8 +39,8 @@ function TimeInsertPopover({
   const [style, setStyle] = useState(() => getFloatingPickerStyle(anchor, 371, 490));
   useLayoutEffect(() => {
     const panel = panelRef.current;
+    if (panel == null) return;
     const trapTab = (event: KeyboardEvent) => {
-      if (panel == null) return;
       if (event.key !== "Tab") return;
       const controls = Array.from(
         panel.querySelectorAll<HTMLElement>(
@@ -57,21 +58,16 @@ function TimeInsertPopover({
         first?.focus();
       }
     };
-    panel?.addEventListener("keydown", trapTab);
-    const update = () => setStyle(getFloatingPickerStyle(anchor, 371, panel?.offsetHeight ?? 490));
-    update();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    if (panel != null) observer?.observe(panel);
-    window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
+    panel.addEventListener("keydown", trapTab);
+    const stop = observeFloatingPickerLayout(anchor, panel, () => {
+      setStyle(getFloatingPickerStyle(anchor, 371, panel.offsetHeight));
+    });
     panel
-      ?.querySelector<HTMLButtonElement>('[aria-selected="true"] button')
+      .querySelector<HTMLButtonElement>('[aria-selected="true"] button')
       ?.focus({ preventScroll: true });
     return () => {
-      panel?.removeEventListener("keydown", trapTab);
-      observer?.disconnect();
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
+      panel.removeEventListener("keydown", trapTab);
+      stop();
     };
   }, [anchor]);
 

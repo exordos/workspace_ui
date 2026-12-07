@@ -12,7 +12,7 @@
 import { test as base, expect as baseExpect, type Page } from "@playwright/test";
 import { clearAppStorage } from "./helpers/clear-app-storage";
 import { WorkspaceApiMock } from "./helpers/workspace-api-mock";
-import { seedAuthStorage } from "./helpers/seed-auth";
+import { seedAuthStorage, seedAuthStorageInFixtureDocument } from "./helpers/seed-auth";
 import { e2eOrgBasePath } from "./helpers/navigate-messenger";
 
 interface TestFixtures {
@@ -93,9 +93,7 @@ export const test = base.extend<TestFixtures>({
 
   // Prepare a session without opening Messenger so tests can install their routes first.
   authenticatedPage: async ({ page }, use) => {
-    await seedAuthStorage(page);
-    // Reload modules with the seeded session without mounting the application shell.
-    await page.goto("/embeds/calendar-placeholder.html");
+    await seedAuthStorageInFixtureDocument(page);
     await use(page);
   },
 

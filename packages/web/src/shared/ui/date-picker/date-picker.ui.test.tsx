@@ -122,4 +122,24 @@ describe("DatePicker", () => {
     expect(screen.getByRole("grid")).toHaveAccessibleName("November 2025");
     expect(document.querySelectorAll("[tabindex]")).toHaveLength(0);
   });
+  it("highlights the Monday-to-Sunday selection across a month boundary and emits the chosen day", async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <DatePicker
+        density="compact"
+        selectionMode="week"
+        value={new Date(2026, 3, 1)}
+        onValueChange={onValueChange}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: t("datePicker.today") })).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("gridcell", { selected: true }).map((cell) => cell.textContent),
+    ).toEqual(["30", "31", "1", "2", "3", "4", "5"]);
+    const target = screen.getByRole("button", { name: "Saturday, April 4, 2026" });
+    target.focus();
+    await user.keyboard("{Enter}");
+    expect(onValueChange).toHaveBeenCalledWith(new Date(2026, 3, 4));
+  });
 });

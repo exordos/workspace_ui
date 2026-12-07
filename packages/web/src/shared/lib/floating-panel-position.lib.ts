@@ -50,3 +50,31 @@ export function computeFloatingPickerPosition({
     height,
   };
 }
+
+export function observeFloatingPickerLayout(
+  anchor: HTMLElement,
+  panel: HTMLElement,
+  updatePosition: () => void,
+  layoutContainer?: Element | null,
+): () => void {
+  const view = anchor.ownerDocument.defaultView;
+  updatePosition();
+  const observer =
+    typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updatePosition);
+  observer?.observe(anchor);
+  observer?.observe(panel);
+  if (layoutContainer) observer?.observe(layoutContainer);
+  view?.addEventListener("resize", updatePosition);
+  // Capture allows scroll in any ancestor of the trigger, including a dialog body.
+  const onScroll = (event: Event) => {
+    if (event.target instanceof Node && panel.contains(event.target)) return;
+    updatePosition();
+  };
+  view?.addEventListener("scroll", onScroll, { capture: true, passive: true });
+
+  return () => {
+    observer?.disconnect();
+    view?.removeEventListener("resize", updatePosition);
+    view?.removeEventListener("scroll", onScroll, true);
+  };
+}

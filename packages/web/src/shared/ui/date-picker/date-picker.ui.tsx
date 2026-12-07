@@ -10,10 +10,18 @@ import {
   moveDay,
   moveMonth,
   startOfDay,
+  startOfWeek,
   validDate,
 } from "./date-picker.lib";
 import type { DatePickerProps } from "./date-picker.types";
 import type { KeyboardEvent } from "react";
+
+function dayShapeClass(column: number, wholeWeek: boolean): string {
+  if (!wholeWeek) return "size-[25px] rounded-full";
+  if (column === 0) return "h-[25px] w-full rounded-s-full";
+  if (column === 6) return "h-[25px] w-full rounded-e-full";
+  return "h-[25px] w-full";
+}
 
 export function DatePicker({
   value,
@@ -23,6 +31,8 @@ export function DatePicker({
   max,
   disabled = false,
   readOnly = false,
+  density = "default",
+  selectionMode = "day",
   className = "",
   ...ariaProps
 }: Readonly<DatePickerProps>) {
@@ -30,6 +40,11 @@ export function DatePicker({
   const headingId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const selection = validDate(value);
+  const compact = density === "compact";
+  const weekSelection = selectionMode === "week";
+  const selectedDay = selection == null ? null : dayKey(selection);
+  const selectedWeekStart =
+    weekSelection && selection != null ? dayKey(startOfWeek(selection)) : null;
   const lower = validDate(min);
   const upper = validDate(max);
   const valueTime = selection?.getTime();
@@ -47,10 +62,16 @@ export function DatePicker({
   const focusDay =
     days.find((day) => dayKey(day) === dayKey(cursor) && available(day) != null) ??
     days.find((day) => monthKey(day) === monthKey(cursor) && available(day) != null);
+  const focusDayKey = focusDay == null ? null : dayKey(focusDay);
   const dateFormatter = new Intl.DateTimeFormat(locale, { dateStyle: "full" });
-  const monthTitle = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(
-    cursor,
-  );
+  const monthFormatter = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" });
+  const monthTitle = compact
+    ? monthFormatter
+        .formatToParts(cursor)
+        .filter(({ type }) => type === "month" || type === "year")
+        .map(({ value }) => value)
+        .join(" ")
+    : monthFormatter.format(cursor);
   const weekdayFormatter = new Intl.DateTimeFormat(locale, { weekday: "short" });
   const todayDate = new Date();
   const todayKey = dayKey(todayDate);
@@ -71,7 +92,6 @@ export function DatePicker({
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, day: Date) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
     let next: Date;
-    const weekOffset = (day.getDay() + 6) % 7;
     switch (event.key) {
       case "ArrowLeft":
         next = moveDay(day, -1);
@@ -86,10 +106,10 @@ export function DatePicker({
         next = moveDay(day, 7);
         break;
       case "Home":
-        next = moveDay(day, -weekOffset);
+        next = startOfWeek(day);
         break;
       case "End":
-        next = moveDay(day, 6 - weekOffset);
+        next = moveDay(startOfWeek(day), 6);
         break;
       case "PageUp":
         next = moveMonth(day, event.shiftKey ? -12 : -1);
@@ -120,7 +140,7 @@ export function DatePicker({
       disabled={disabled || !canVisit(moveMonth(cursor, direction))}
       aria-label={t(direction === -1 ? "datePicker.previousMonth" : "datePicker.nextMonth")}
       data-icon-hover="custom"
-      className={`row-start-1 flex size-7 shrink-0 items-center justify-center rounded-md text-text-primary hover:bg-card-bg-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-30 ${direction === -1 ? "col-start-1 justify-self-start" : "col-start-3 justify-self-end"}`}
+      className={`row-start-1 flex shrink-0 items-center justify-center rounded-md hover:bg-card-bg-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-30 ${compact ? "size-5 text-icon-base" : "size-7 text-text-primary"} ${direction === -1 ? "col-start-1 justify-self-start" : "col-start-3 justify-self-end"}`}
       onClick={() => visitMonth(direction)}
     >
       <Icon name="calendar-next" size={20} className={direction === -1 ? "rotate-180" : ""} />
@@ -137,18 +157,20 @@ export function DatePicker({
         (ariaProps["aria-labelledby"] == null ? t("datePicker.label") : undefined)
       }
       aria-disabled={readOnly ? undefined : disabled || undefined}
-      className={`@container w-[371px] max-w-full rounded-xl border border-border-subtle bg-bg-elevated p-5 text-text-primary ${className}`.trim()}
+      className={`@container max-w-full border border-border-subtle bg-bg-elevated text-text-primary ${compact ? "w-[301px] rounded-lg px-2 py-3" : "w-[371px] rounded-xl p-5"} ${className}`.trim()}
     >
-      <div className="mb-3 grid grid-cols-[minmax(28px,1fr)_auto_minmax(28px,1fr)] items-center gap-x-1 gap-y-1">
+      <div
+        className={`mb-3 grid items-center ${compact ? "grid-cols-[20px_minmax(0,1fr)_20px] gap-x-1 px-[8%]" : "grid-cols-[minmax(28px,1fr)_auto_minmax(28px,1fr)] gap-x-1 gap-y-1"}`}
+      >
         {renderMonthButton(-1, !readOnly)}
         <div
           id={headingId}
           aria-live={readOnly ? undefined : "polite"}
-          className="col-start-2 row-start-1 min-w-0 truncate text-center text-base font-medium leading-9 first-letter:uppercase"
+          className={`col-start-2 row-start-1 min-w-0 truncate text-center font-medium first-letter:uppercase ${compact ? "text-sm leading-5" : "text-base leading-9"}`}
         >
           {monthTitle}
         </div>
-        {readOnly ? null : (
+        {readOnly || compact ? null : (
           <Button
             type="button"
             size="sm"
@@ -172,7 +194,8 @@ export function DatePicker({
         role="grid"
         aria-labelledby={headingId}
         aria-readonly={readOnly || undefined}
-        className="w-full table-fixed border-collapse text-center text-sm"
+        aria-multiselectable={weekSelection || undefined}
+        className={`w-full table-fixed border-collapse text-center ${compact ? "text-xs" : "text-sm"}`}
       >
         <thead>
           <tr className="border-b border-border-subtle">
@@ -180,7 +203,7 @@ export function DatePicker({
               <th
                 key={index}
                 scope="col"
-                className={`h-[26px] p-0 font-normal ${index > 4 ? "text-text-muted" : "text-text-primary"}`}
+                className={`${compact ? "h-7" : "h-[26px]"} p-0 font-normal ${index > 4 ? "text-text-muted" : "text-text-primary"}`}
               >
                 <abbr
                   className="no-underline"
@@ -195,60 +218,67 @@ export function DatePicker({
           </tr>
         </thead>
         <tbody>
-          {Array.from({ length: days.length / 7 }, (_, week) => (
-            <tr key={week}>
-              {days.slice(week * 7, week * 7 + 7).map((day) => {
-                const selected = selection != null && dayKey(day) === dayKey(selection);
-                const today = dayKey(day) === todayKey;
-                const outsideMonth = monthKey(day) !== monthKey(cursor);
-                const unavailable = disabled || available(day) == null;
-                const weekend = day.getDay() === 0 || day.getDay() === 6;
-                const muted = !selected && !today && (outsideMonth || weekend || unavailable);
-                let fillClassName = "";
-                if (selected) fillClassName = "bg-accent text-on-accent";
-                else if (!readOnly) fillClassName = "hover:bg-card-bg-active";
-                const dayClassName = `inline-flex size-[25px] items-center justify-center rounded-full text-sm tabular-nums ${fillClassName} ${today ? "ring-1 ring-inset ring-accent" : ""} ${today && !selected ? "font-semibold text-accent" : ""} ${muted ? "text-text-muted" : ""}`;
-                return (
-                  <td
-                    key={dayKey(day)}
-                    role="gridcell"
-                    aria-selected={selected}
-                    className="h-[26px] p-0"
-                  >
-                    {readOnly ? (
-                      <span
-                        aria-label={dateFormatter.format(day)}
-                        aria-current={today ? "date" : undefined}
-                        className={dayClassName}
-                      >
-                        {day.getDate()}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        data-day={dayKey(day)}
-                        aria-label={dateFormatter.format(day)}
-                        aria-current={today ? "date" : undefined}
-                        disabled={unavailable}
-                        tabIndex={focusDay != null && dayKey(day) === dayKey(focusDay) ? 0 : -1}
-                        className={`${dayClassName} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg-elevated disabled:cursor-not-allowed ${unavailable ? "opacity-40" : ""}`}
-                        onKeyDown={(event) => handleKeyDown(event, day)}
-                        onClick={() => {
-                          const next = available(day);
-                          if (next != null) {
-                            setCursor(startOfDay(next));
-                            onValueChange(next);
-                          }
-                        }}
-                      >
-                        {day.getDate()}
-                      </button>
-                    )}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
+          {Array.from({ length: days.length / 7 }, (_, week) => {
+            const weekDays = days.slice(week * 7, week * 7 + 7);
+            const weekStart = weekDays[0];
+            const wholeWeek = weekStart != null && dayKey(weekStart) === selectedWeekStart;
+            return (
+              <tr key={week}>
+                {weekDays.map((day, column) => {
+                  const key = dayKey(day);
+                  const selected = weekSelection ? wholeWeek : key === selectedDay;
+                  const today = key === todayKey;
+                  const outsideMonth = monthKey(day) !== monthKey(cursor);
+                  const unavailable = disabled || available(day) == null;
+                  const weekend = day.getDay() === 0 || day.getDay() === 6;
+                  const muted = !selected && !today && (outsideMonth || weekend || unavailable);
+                  let fillClassName = "";
+                  if (selected) fillClassName = "bg-accent text-on-accent";
+                  else if (!readOnly) fillClassName = "hover:bg-card-bg-active";
+                  const shapeClass = dayShapeClass(column, wholeWeek);
+                  const dayClassName = `inline-flex items-center justify-center tabular-nums ${shapeClass} ${fillClassName} ${today && !wholeWeek ? "ring-1 ring-inset ring-accent" : ""} ${today && !selected ? "font-semibold text-accent" : ""} ${muted ? "text-text-muted" : ""}`;
+                  return (
+                    <td
+                      key={key}
+                      role="gridcell"
+                      aria-selected={selected}
+                      className={`h-[26px] p-0 ${compact || wholeWeek ? "align-middle leading-none" : ""}`}
+                    >
+                      {readOnly ? (
+                        <span
+                          aria-label={dateFormatter.format(day)}
+                          aria-current={today ? "date" : undefined}
+                          className={dayClassName}
+                        >
+                          {day.getDate()}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          data-day={key}
+                          aria-label={dateFormatter.format(day)}
+                          aria-current={today ? "date" : undefined}
+                          disabled={unavailable}
+                          tabIndex={key === focusDayKey ? 0 : -1}
+                          className={`${dayClassName} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg-elevated disabled:cursor-not-allowed ${unavailable ? "opacity-40" : ""}`}
+                          onKeyDown={(event) => handleKeyDown(event, day)}
+                          onClick={() => {
+                            const next = available(day);
+                            if (next != null) {
+                              setCursor(startOfDay(next));
+                              onValueChange(next);
+                            }
+                          }}
+                        >
+                          {day.getDate()}
+                        </button>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

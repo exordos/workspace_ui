@@ -1,17 +1,14 @@
 import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type {
-  CSSProperties,
-  KeyboardEvent as ReactKeyboardEvent,
-  ReactElement,
-  ReactNode,
-} from "react";
+import { positionTooltip } from "./app-tooltip-placement.lib";
+import type { TooltipAlign, TooltipSide } from "./app-tooltip-placement.lib";
+import type { KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode } from "react";
 
 interface AppTooltipProps {
   children: ReactElement<{ "aria-describedby"?: string }>;
   content: ReactNode;
-  side?: "top" | "bottom";
-  align?: "start" | "center" | "end";
+  side?: TooltipSide;
+  align?: TooltipAlign;
   size?: "default" | "compact";
   textTone?: "default" | "primary";
   closeDelay?: number;
@@ -19,8 +16,6 @@ interface AppTooltipProps {
   wrapperClassName?: string;
 }
 
-const VIEWPORT_MARGIN = 12;
-const TRIGGER_GAP = 8;
 const DEFAULT_CLOSE_DELAY = 120;
 
 /** Wrap a single focusable trigger; tooltip content should not contain controls. */
@@ -38,11 +33,11 @@ export function AppTooltip({
   const id = useId();
   const triggerRef = useRef<HTMLSpanElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoveredRef = useRef(false);
   const focusedRef = useRef(false);
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState<CSSProperties | null>(null);
 
   const cancelClose = () => {
     if (closeTimerRef.current !== null) {
@@ -59,7 +54,6 @@ export function AppTooltip({
   const closeIfInactive = () => {
     if (!hoveredRef.current && !focusedRef.current) {
       setOpen(false);
-      setPosition(null);
     }
   };
 
@@ -80,7 +74,7 @@ export function AppTooltip({
     if (
       !open ||
       !focusedRef.current ||
-      !panel ||
+      panel?.style.visibility !== "visible" ||
       panel.scrollHeight <= panel.clientHeight ||
       event.defaultPrevented ||
       event.altKey ||
@@ -123,52 +117,45 @@ export function AppTooltip({
   useEffect(() => () => cancelClose(), []);
 
   useLayoutEffect(() => {
-    if (!open) return;
+    const trigger = triggerRef.current;
+    const panel = panelRef.current;
+    if (!open || !trigger || !panel) return;
 
-    const updatePosition = () => {
-      const trigger = triggerRef.current?.getBoundingClientRect();
-      const panel = panelRef.current?.getBoundingClientRect();
-      if (!trigger || !panel) return;
-
-      const bottomSpace = window.innerHeight - trigger.bottom - TRIGGER_GAP - VIEWPORT_MARGIN;
-      const topSpace = trigger.top - TRIGGER_GAP - VIEWPORT_MARGIN;
-      const desiredHeight = Math.max(panel.height, panelRef.current?.scrollHeight ?? 0);
-      const useBottom =
-        side === "bottom"
-          ? bottomSpace >= desiredHeight || bottomSpace >= topSpace
-          : !(topSpace >= desiredHeight || topSpace >= bottomSpace);
-      const maxHeight = Math.max(0, useBottom ? bottomSpace : topSpace);
-      const height = Math.min(desiredHeight, maxHeight);
-      let alignedLeft = trigger.left;
-      if (align === "end") alignedLeft = trigger.right - panel.width;
-      if (align === "center") alignedLeft = trigger.left + (trigger.width - panel.width) / 2;
-      const left = Math.max(
-        VIEWPORT_MARGIN,
-        Math.min(alignedLeft, window.innerWidth - panel.width - VIEWPORT_MARGIN),
-      );
-      const top = useBottom ? trigger.bottom + TRIGGER_GAP : trigger.top - TRIGGER_GAP - height;
-      setPosition({ left, top: Math.max(VIEWPORT_MARGIN, top), maxHeight });
+    let frame: number | null = null;
+    const schedulePosition = () => {
+      if (frame !== null) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = null;
+        positionTooltip(trigger, panel, side, align);
+      });
     };
-
-    updatePosition();
+    const onScroll = (event: Event) => {
+      if (!(event.target instanceof Node && panel.contains(event.target))) schedulePosition();
+    };
+    positionTooltip(trigger, panel, side, align);
     const observer =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updatePosition);
-    if (triggerRef.current) observer?.observe(triggerRef.current);
-    if (panelRef.current) observer?.observe(panelRef.current);
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedulePosition);
+    observer?.observe(trigger);
+    if (contentRef.current) observer?.observe(contentRef.current);
+    window.addEventListener("resize", schedulePosition);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", schedulePosition);
+    viewport?.addEventListener("scroll", schedulePosition);
     const dismissOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.isComposing) return;
       cancelClose();
       setOpen(false);
-      setPosition(null);
     };
     document.addEventListener("keydown", dismissOnEscape);
 
     return () => {
+      if (frame !== null) window.cancelAnimationFrame(frame);
       observer?.disconnect();
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", schedulePosition);
+      window.removeEventListener("scroll", onScroll, true);
+      viewport?.removeEventListener("resize", schedulePosition);
+      viewport?.removeEventListener("scroll", schedulePosition);
       document.removeEventListener("keydown", dismissOnEscape);
     };
   }, [open, side, align, size]);
@@ -210,14 +197,10 @@ export function AppTooltip({
               id={id}
               role="tooltip"
               tabIndex={-1}
-              className={`fixed z-toast overflow-y-auto rounded-xl border border-border-subtle bg-bg-elevated text-sm leading-relaxed shadow-xl ${
-                size === "compact" ? "w-max break-words px-2 py-1" : "w-80 px-4 py-3"
+              className={`fixed z-toast overflow-y-auto rounded-xl border border-border-subtle bg-bg-elevated text-sm leading-relaxed shadow-xl [overflow-wrap:anywhere] ${
+                size === "compact" ? "w-max px-2 py-1" : "w-80 px-4 py-3"
               } ${textTone === "primary" ? "text-text-primary" : "text-text-secondary"} ${className}`.trim()}
-              style={{
-                maxWidth: "calc(100vw - 24px)",
-                visibility: position ? "visible" : "hidden",
-                ...position,
-              }}
+              style={{ visibility: "hidden" }}
               onPointerEnter={() => {
                 hoveredRef.current = true;
                 cancelClose();
@@ -227,7 +210,7 @@ export function AppTooltip({
                 scheduleClose();
               }}
             >
-              {content}
+              <div ref={contentRef}>{content}</div>
             </div>,
             document.body,
           )

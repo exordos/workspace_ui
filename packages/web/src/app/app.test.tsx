@@ -15,6 +15,9 @@ vi.mock("~/pages/inbox/inbox-page.ui", () => ({
   InboxPage: () => <div>inbox-page</div>,
 }));
 vi.mock("~/pages/mail/mail-page.ui", () => ({ MailPage: () => <div>mail-page</div> }));
+vi.mock("~/pages/calendar/calendar-page.ui", () => ({
+  CalendarPage: () => <div>calendar-page</div>,
+}));
 
 vi.mock("~/pages/licenses/licenses-page.ui", () => ({
   LicensesPage: () => <div>licenses-page</div>,
@@ -361,6 +364,21 @@ describe("App default routing", () => {
   });
 
   it.each([
+    "/calendar",
+    "/org/zulip.example.com/calendar",
+    "/webview/calendar",
+    "/webview/org/zulip.example.com/calendar",
+  ])("redirects the legacy WebView Calendar route %s to project Inbox", async (path) => {
+    vi.mocked(isWebView).mockReturnValue(true);
+    setAuthorizedSession();
+
+    renderWithProviders(<App />, { route: `${path}?webview=1` });
+
+    expect(await screen.findByText("inbox-page")).toBeInTheDocument();
+    expect(screen.queryByText("calendar-page")).not.toBeInTheDocument();
+  });
+
+  it.each([
     "/org/unknown/project/project-a/message/message-uuid",
     "/org/zulip.example.com/project/unknown/message/message-uuid",
   ])(
@@ -439,20 +457,54 @@ describe("App default routing", () => {
     expect(await screen.findByTestId("chat-page")).toBeInTheDocument();
   });
 
-  it("keeps an explicit mail link for the organization that needs sign-in", async () => {
-    setAuthorizedSession();
-    const path = "/org/other.example.com/mail";
+  it.each(["mail", "calendar"])(
+    "keeps an explicit %s link for an organization that needs sign-in",
+    async (section) => {
+      setAuthorizedSession();
+      const path = `/org/other.example.com/${section}`;
+      renderWithProviders(
+        <>
+          <App />
+          <LocationProbe />
+        </>,
+        { route: `${path}?message=mail-1` },
+      );
+
+      expect(await screen.findByText("login-page")).toBeInTheDocument();
+      expect(screen.queryByText(`${section}-page`)).not.toBeInTheDocument();
+      expect(screen.getByTestId("location-path")).toHaveTextContent(path);
+    },
+  );
+
+  it.each([
+    "?project=1b4660ff-d505-414b-ab52-f185ed3acc96&event=b96d21c0-6a1a-4bfc-a2ed-0c8b3275fefa",
+    "?project=invalid&event=invalid&event=duplicate",
+  ])("routes a personal Calendar link through the selected account for %s", async (search) => {
+    const active = createSession();
+    const saved = createSessionWithOverrides({
+      accountId: "saved-account",
+      organizationId: "saved.example.com",
+      organizationOrigin: "https://saved.example.com",
+    });
+    useWorkspaceAuthStore.setState({
+      sessions: [active, saved],
+      currentAccountId: active.accountId,
+      runtimeGeneration: 1,
+    });
+    const pathname = "/org/saved.example.com/calendar";
     renderWithProviders(
       <>
         <App />
         <LocationProbe />
       </>,
-      { route: `${path}?message=mail-1` },
+      { route: pathname + search },
     );
 
-    expect(await screen.findByText("login-page")).toBeInTheDocument();
-    expect(screen.queryByText("mail-page")).not.toBeInTheDocument();
-    expect(screen.getByTestId("location-path")).toHaveTextContent(path);
+    expect(await screen.findByText("calendar-page")).toBeInTheDocument();
+    expect(screen.queryByText("login-page")).not.toBeInTheDocument();
+    expect(useWorkspaceAuthStore.getState().currentAccountId).toBe(active.accountId);
+    expect(new Set(layoutOwners)).toEqual(new Set([active.accountId]));
+    expect(screen.getByTestId("location-path")).toHaveTextContent(pathname);
   });
 
   it("opens WebView mail under its saved account and revokes that account on native logout", async () => {

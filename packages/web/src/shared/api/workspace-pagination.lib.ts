@@ -1,6 +1,6 @@
-import type { WorkspaceCollectionPage } from "~/shared/api/workspace-client";
+import type { WorkspaceCollectionPage } from "./workspace-client";
 
-export async function visitMailPages<T>(
+export async function visitWorkspacePages<T>(
   load: (marker?: string) => Promise<WorkspaceCollectionPage<T>>,
   isInvalidated: () => boolean,
   visit: (items: readonly T[]) => void,
@@ -13,7 +13,7 @@ export async function visitMailPages<T>(
     visit(page.items);
     marker = page.nextPageMarker ?? undefined;
     if (marker == null) return true;
-    if (seen.has(marker)) throw new Error("Mail page marker did not advance");
+    if (seen.has(marker)) throw new Error("Workspace page marker repeated");
     seen.add(marker);
   }
   return false;

@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vitest";
+import { getCalendarRuntime } from "~/applications/calendar/runtime/calendar-runtime.lib";
 import { getMailRuntime } from "~/applications/mail/runtime/mail-runtime.lib";
 import { adaptMessengerStream } from "~/applications/messenger/model/chats/messenger-catalog-adapters.lib";
 import { getMessengerStoreForOwner } from "~/applications/messenger/model/chats/messenger.model";
@@ -15,6 +16,7 @@ import {
 } from "~/entities/workspace-auth/workspace-auth.model";
 import { createWorkspaceRealtimeBrowserCursorStorage } from "~/platform/realtime/workspace-realtime-cursor.lib";
 import { createWorkspaceRealtimeTransportCore } from "~/platform/realtime/workspace-realtime-runtime.lib";
+import type * as WorkspaceRealtimeRuntime from "~/platform/realtime/workspace-realtime-runtime.lib";
 import { MessengerApiError } from "~/shared/api/messenger-client";
 import type {
   WorkspaceMessengerMessageDto,
@@ -131,6 +133,106 @@ it("delegates Mail in both surfaces and awaits the current owner's application",
     await first;
   } finally {
     await manager.stopAll();
+  }
+});
+
+it("advances Workspace catch-up through Calendar and CalDAV while REST refreshes remain pending", async () => {
+  const session = createSession("account-a");
+  const context = toWorkspaceSessionContext(session);
+  useWorkspaceAuthStore.setState({ sessions: [session], currentAccountId: session.accountId });
+  const runtime = getCalendarRuntime(session, workspaceAuthLoginId(session));
+  const closeCalendar = runtime.retainSurface();
+  const pending = Promise.withResolvers<boolean>();
+  const invalidate = vi.spyOn(runtime.events, "invalidate");
+  const refresh = vi.spyOn(runtime.events, "refreshOpen").mockReturnValue(pending.promise);
+  const accountInvalidation = vi.spyOn(runtime.accounts, "invalidate");
+  const accountRefresh = vi.spyOn(runtime.accounts, "load").mockReturnValue(pending.promise);
+  const actual = await vi.importActual<typeof WorkspaceRealtimeRuntime>(
+    "~/platform/realtime/workspace-realtime-runtime.lib",
+  );
+  const cursors = createWorkspaceRealtimeBrowserCursorStorage();
+  const before = { epochGeneration: "calendar-journal", epochVersion: 120 };
+  cursors.writeSnapshotBoundary(session, before);
+  const mockedCore = vi.mocked(createWorkspaceRealtimeTransportCore);
+  const previousFactory = mockedCore.getMockImplementation();
+  mockedCore.mockImplementation((options) =>
+    actual.createWorkspaceRealtimeTransportCore({
+      ...options,
+      prepareSnapshots: () => Promise.resolve(before),
+      getEventsPage(_client, query) {
+        return Promise.resolve({
+          items:
+            query.afterEpochVersion === before.epochVersion
+              ? [
+                  {
+                    schema_version: 1,
+                    uuid: MESSAGE_UUID,
+                    project_id: session.projectId,
+                    user_uuid: session.userUuid,
+                    epoch_version: 121,
+                    created_at: DATE,
+                    updated_at: DATE,
+                    object_type: "calendar_event",
+                    action: "deleted",
+                    payload: {
+                      kind: "calendar.event.deleted",
+                      uuid: MESSAGE_UUID,
+                      snapshot: { uuid: MESSAGE_UUID },
+                    },
+                  },
+                  {
+                    schema_version: 1,
+                    uuid: TOPIC_UUID,
+                    project_id: session.projectId,
+                    user_uuid: session.userUuid,
+                    epoch_version: 122,
+                    created_at: DATE,
+                    updated_at: DATE,
+                    object_type: "external_account",
+                    action: "updated",
+                    payload: {
+                      kind: "external_account.updated",
+                      uuid: STREAM_UUID,
+                      snapshot: { uuid: STREAM_UUID, provider: "caldav" },
+                    },
+                  },
+                ]
+              : [],
+          nextPageMarker: null,
+          pageLimit: 50,
+        });
+      },
+      webSocketFactory: () => ({
+        onopen: null,
+        onmessage: null,
+        onclose: null,
+        onerror: null,
+        send() {},
+        close() {},
+      }),
+    }),
+  );
+
+  const manager = createWorkspaceSessionRuntimeManager(cursors);
+  try {
+    await manager.update([context], context.ownerKey);
+    expect(invalidate).toHaveBeenCalledExactlyOnceWith({ kind: "deleted", id: MESSAGE_UUID });
+    expect(accountInvalidation).toHaveBeenCalledOnce();
+    expect(cursors.read(session)).toEqual({ ...before, epochVersion: 122 });
+    await vi.waitFor(() => {
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(accountRefresh).toHaveBeenCalledOnce();
+    });
+    expect(cursors.read(session)).toEqual({ ...before, epochVersion: 122 });
+  } finally {
+    pending.resolve(true);
+    closeCalendar();
+    await manager.stopAll();
+    if (previousFactory != null) mockedCore.mockImplementation(previousFactory);
+    invalidate.mockRestore();
+    refresh.mockRestore();
+    accountInvalidation.mockRestore();
+    accountRefresh.mockRestore();
   }
 });
 
