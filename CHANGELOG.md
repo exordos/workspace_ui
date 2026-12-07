@@ -6,6 +6,22 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-07
+
+### Added
+
+- Open Workspace Calendar in Web and Electron with day, week, month, and agenda views.
+- Create personal calendars and timed events, and edit, move, or delete events.
+- Connect CalDAV accounts, view imported calendars, and create events on writable calendars.
+- Receive calendar updates in real time and open event links in the matching Workspace project.
+
+### Requirements and compatibility
+
+- Calendar requires the Workspace Calendar API. CalDAV requires server-side sync support,
+  and write options depend on the connected calendar.
+- This UI release adds no database migration. Shared calendars, invitations, reminders,
+  recurring events, and all-day events remain outside this release.
+
 ## [0.10.2] — 2026-12-05
 
 ### Changed
