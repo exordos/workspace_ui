@@ -29,8 +29,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@jitsi/electron-sdk": "10.0.4",
-    "electron-updater": "6.8.9"
+    "@jitsi/electron-sdk": "10.0.8",
+    "electron-updater": "6.8.11"
   },
   "devDependencies": {
     "@electron/notarize": "3.1.1",
