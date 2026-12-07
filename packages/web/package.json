@@ -34,7 +34,7 @@
     "@jitsi/electron-sdk": "10.0.4",
     "@jitsi/react-sdk": "1.4.4",
     "@noble/ciphers": "2.4.0",
-    "@noble/hashes": "2.2.0",
+    "@noble/hashes": "2.4.0",
     "@radix-ui/react-dialog": "1.1.23",
     "@radix-ui/react-dropdown-menu": "2.1.24",
     "@sentry/react": "10.58.0",
