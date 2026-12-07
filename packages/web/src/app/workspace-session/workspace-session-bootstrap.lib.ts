@@ -1,3 +1,4 @@
+import { markCalendarRealtimeReset } from "~/applications/calendar/runtime/calendar-realtime.lib";
 import { getMailRuntime } from "~/applications/mail/runtime/mail-runtime.lib";
 import {
   invalidateMessengerSessionProtectedResources,
@@ -91,9 +92,13 @@ export async function prepareWorkspaceSessionSnapshots(
     throw new DOMException("Workspace session unavailable", "AbortError");
   }
   requireCurrent();
+  const loginId = workspaceAuthLoginId(runtimeContext);
   const scope = { runtimeContext, getRuntimeContext, signal, surface };
   const useCachedSnapshots = !resetRequired;
-  if (resetRequired) invalidateMessengerSessionProtectedResources(scope);
+  if (resetRequired) {
+    invalidateMessengerSessionProtectedResources(scope);
+    markCalendarRealtimeReset(owner, loginId, isCurrent);
+  }
   const usersRestore = useCachedSnapshots
     ? restoreWorkspaceSessionUsers(scope).catch(() => undefined)
     : Promise.resolve(undefined);
@@ -103,7 +108,7 @@ export async function prepareWorkspaceSessionSnapshots(
 
   await ensureFreshWorkspaceSession(owner.accountId, { signal });
   requireCurrent();
-  const mail = getMailRuntime(owner, workspaceAuthLoginId(runtimeContext));
+  const mail = getMailRuntime(owner, loginId);
   if (savedCursor != null && useCachedSnapshots) {
     const canResume = await waitForRestoredBaseline([
       usersRestore.then((result) => result?.status === "applied"),
@@ -122,6 +127,8 @@ export async function prepareWorkspaceSessionSnapshots(
     throw error;
   }
   requireCurrent();
+  // A Calendar read started before this boundary can miss an event the new cursor skips.
+  markCalendarRealtimeReset(owner, loginId, isCurrent);
   if (resetRequired && readWorkspaceSession(owner, "active") != null) {
     invalidateExternalChatsForOwner(ownerKey);
     useActivityStore.getState().invalidateUnreadMentions(ownerKey);

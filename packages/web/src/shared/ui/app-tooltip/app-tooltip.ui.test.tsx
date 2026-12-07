@@ -15,6 +15,11 @@ function renderTooltip(closeDelay?: number) {
 describe("AppTooltip", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.role === "tooltip" ? new DOMRect(0, 0, 320, 180) : new DOMRect(120, 80, 32, 32);
+    });
   });
 
   afterEach(() => {
@@ -196,8 +201,78 @@ describe("AppTooltip", () => {
       left: `${window.innerWidth - 320 - 12}px`,
       top: `${window.innerHeight - 36 - 8 - 180}px`,
       visibility: "visible",
-      maxWidth: "calc(100vw - 24px)",
+      maxWidth: `${window.innerWidth - 24}px`,
     });
+  });
+
+  it.each([
+    [350, 478],
+    [900, 572],
+  ])("uses the side with room beside a clipped tall trigger at x=%s", (left, expectedLeft) => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.role === "tooltip"
+        ? new DOMRect(0, 0, 320, 180)
+        : new DOMRect(left, -200, 120, window.innerHeight + 400);
+    });
+    renderTooltip();
+    fireEvent.pointerEnter(screen.getByRole("button", { name: "Chat information" }));
+
+    expect(screen.getByRole("tooltip")).toHaveStyle({
+      left: `${expectedLeft}px`,
+      visibility: "visible",
+    });
+  });
+
+  it("anchors to the visible portion inside a scroll container and follows scrolling", async () => {
+    let top = -200;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.role === "tooltip") return new DOMRect(0, 0, 320, 180);
+      if (this.dataset.testid === "scrollport") return new DOMRect(0, 100, 800, 400);
+      return new DOMRect(5, top, window.innerWidth - 10, 800);
+    });
+    render(
+      <div data-testid="scrollport" style={{ overflowY: "auto" }}>
+        <AppTooltip content="Scrollable trigger" align="start">
+          <button type="button">Details</button>
+        </AppTooltip>
+      </div>,
+    );
+    const scrollport = screen.getByTestId("scrollport");
+    Object.defineProperty(scrollport, "clientHeight", { value: 400 });
+    const trigger = screen.getByRole("button", { name: "Details" });
+    act(() => trigger.focus());
+    expect(screen.getByRole("tooltip")).toHaveStyle({ top: "508px" });
+
+    top = -1_000;
+    fireEvent.scroll(scrollport);
+    await act(() => vi.advanceTimersToNextFrame());
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+
+    top = -450;
+    fireEvent.scroll(scrollport);
+    await act(() => vi.advanceTimersToNextFrame());
+    expect(screen.getByRole("tooltip")).toHaveStyle({ top: "358px" });
+  });
+
+  it("hides when the trigger occupies the viewport and preserves the trigger's accessible name", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.role === "tooltip"
+        ? new DOMRect(0, 0, 320, 180)
+        : new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+    });
+    renderTooltip();
+    const button = screen.getByRole("button", { name: "Chat information" });
+    act(() => button.focus());
+
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(button).toHaveAccessibleName("Chat information");
   });
 
   it("cleans up its portal, dismissal timer and positioning listeners on unmount", () => {

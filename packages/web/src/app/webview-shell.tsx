@@ -26,7 +26,12 @@ import {
   onAuthFromNative,
   type NativeMessage,
 } from "~/shared/lib/webview";
-import { parseWorkspaceMailRoute } from "~/shared/lib/workspace-mail-route.lib";
+import { parseWorkspaceAccountRoute } from "~/shared/lib/workspace-account-route.lib";
+import {
+  calendarLinkDismissPathname,
+  hasWorkspaceCalendarLinkQuery,
+  withoutWorkspaceCalendarLinkQuery,
+} from "~/shared/lib/workspace-calendar-link.lib";
 import {
   isLegacyMessengerPathname,
   workspaceInboxRoute,
@@ -107,22 +112,28 @@ const WebviewWorkspaceMessengerDefaultRedirect: React.FC = () => {
 export const WebViewShell: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const mailRoute = parseWorkspaceMailRoute(location.pathname);
-  const isMailRoute = mailRoute != null;
-  const mailOrgId = mailRoute?.orgId;
+  const accountRoute = parseWorkspaceAccountRoute(location.pathname);
+  const isAccountRoute = accountRoute != null;
+  const isCalendarLink =
+    accountRoute?.section === "calendar" && hasWorkspaceCalendarLinkQuery(location.search);
+  const routeOrgId = accountRoute?.orgId;
   const reauthAccount = useWorkspaceAuthStore((state) =>
     state.reauthRequiredAccounts.find((account) => account.accountId === state.currentAccountId),
   );
-  const canOpenMail = useWorkspaceAuthStore((state) => {
-    if (!isMailRoute) return false;
+  const canOpenAccountRoute = useWorkspaceAuthStore((state) => {
+    if (!isAccountRoute) return false;
     const runtime = state.getCurrentRuntimeContext();
-    return runtime != null && (mailOrgId == null || runtime.organizationId === mailOrgId);
+    return (
+      runtime != null &&
+      (isCalendarLink || routeOrgId == null || runtime.organizationId === routeOrgId)
+    );
   });
   const showReauth =
     reauthAccount != null &&
     location.pathname !== "/login" &&
-    (!isMailRoute || mailOrgId == null || reauthAccount.organizationId === mailOrgId);
-  const mailRouteElement = canOpenMail ? <MailPage /> : <LoginPage />;
+    (!isAccountRoute || routeOrgId == null || reauthAccount.organizationId === routeOrgId);
+  const mailRouteElement = canOpenAccountRoute ? <MailPage /> : <LoginPage />;
+  const calendarRouteElement = canOpenAccountRoute ? <CalendarPage /> : <LoginPage />;
   const diagnosticsRouteElement = IS_CONNECTION_DIAGNOSTICS_ENABLED ? (
     <LogsPage />
   ) : (
@@ -154,7 +165,19 @@ export const WebViewShell: React.FC = () => {
         }
       }
       if (msg.type === "back") {
-        void navigate(-1);
+        if (isCalendarLink) {
+          const owner = useWorkspaceAuthStore.getState().getCurrentRuntimeContext();
+          void navigate(
+            {
+              pathname: calendarLinkDismissPathname(location.pathname, owner?.organizationId),
+              search: withoutWorkspaceCalendarLinkQuery(location.search),
+              hash: location.hash,
+            },
+            { replace: true },
+          );
+        } else {
+          void navigate(-1);
+        }
       }
       if (msg.type === "theme") {
         const mode = msg.mode ?? msg.theme;
@@ -178,20 +201,22 @@ export const WebViewShell: React.FC = () => {
         }
         const query = new URLSearchParams();
         if (new URLSearchParams(location.search).get("webview") === "1") query.set("webview", "1");
-        if (isMailRoute) {
+        if (isAccountRoute) {
           query.set("redirectTo", `${location.pathname}${location.search}${location.hash}`);
         }
         const loginSearch = query.toString();
         void navigate(loginSearch === "" ? "/login" : `/login?${loginSearch}`, { replace: true });
       }
     });
-  }, [isMailRoute, location, navigate]);
+  }, [isAccountRoute, isCalendarLink, location, navigate]);
 
   return (
     <div className="safe-area-all flex h-screen flex-col bg-bg text-text-primary">
       <ErrorBoundary fallback={(api) => <PageErrorFallback onRetry={api.resetErrorBoundary} />}>
         <Suspense fallback={<PageLoader />}>
-          <main className="touch-scroll flex min-h-0 flex-1 flex-col overflow-auto">
+          <main
+            className={`touch-scroll flex min-h-0 flex-1 flex-col overflow-auto ${canOpenAccountRoute && !showReauth ? "pt-1" : ""}`}
+          >
             {showReauth ? (
               <WorkspaceLoginForm key={reauthAccount.accountId} reauthAccount={reauthAccount} />
             ) : (
@@ -199,7 +224,7 @@ export const WebViewShell: React.FC = () => {
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/" element={<WebviewWorkspaceMessengerRootRedirect />} />
                 <Route path="/org/:orgId" element={<WebviewWorkspaceMessengerRootRedirect />} />
-                <Route path="/calendar" element={<CalendarPage />} />
+                <Route path="/calendar" element={calendarRouteElement} />
                 <Route path="/mail" element={mailRouteElement} />
                 <Route path="/call" element={<CallsPage />} />
                 <Route path="/calls" element={<CallsPage />} />
@@ -231,7 +256,7 @@ export const WebViewShell: React.FC = () => {
                   path="/org/:orgId/project/:projectId/message/:messageUuid"
                   element={<ChatPage key={location.pathname} />}
                 />
-                <Route path="/org/:orgId/calendar" element={<CalendarPage />} />
+                <Route path="/org/:orgId/calendar" element={calendarRouteElement} />
                 <Route path="/org/:orgId/mail" element={mailRouteElement} />
                 <Route path="/org/:orgId/call" element={<CallsPage />} />
                 <Route path="/org/:orgId/calls" element={<CallsPage />} />

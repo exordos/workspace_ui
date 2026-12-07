@@ -54,6 +54,20 @@ export const ImmediateClose: Story = {
   args: { size: "compact", closeDelay: 0 },
 };
 export const AboveTrigger: Story = { args: { side: "top" } };
+export const TallScrollableTrigger: Story = {
+  args: { align: "start" },
+  parameters: { layout: "fullscreen" },
+  render: (args) => (
+    <div className="mx-auto mt-4 h-[calc(100vh-2rem)] w-32 overflow-y-auto rounded-lg bg-card-bg">
+      <div className="h-24" />
+      <AppTooltip {...args} content={t("settings.statusDialogHint")} wrapperClassName="w-full">
+        <Button className="h-[max(40rem,120vh)]! w-full" variant="neutral">
+          {t("settings.help")}
+        </Button>
+      </AppTooltip>
+    </div>
+  ),
+};
 export const LongContent: Story = {
   render: (args) => (
     <AppTooltip

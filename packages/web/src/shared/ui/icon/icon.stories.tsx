@@ -16,6 +16,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const CalendarNavigation: Story = { args: { name: "calendar-next", size: 20 } };
 export const Repeat: Story = { args: { name: "repeat", size: 20 } };
+export const CalendarVideoMeeting: Story = { args: { name: "videocam", size: 20 } };
 export const Poll: Story = { args: { name: "poll", size: 24 } };
 export const EncryptedSpoiler: Story = {
   args: { name: "encrypted_spoiler", size: 32 },

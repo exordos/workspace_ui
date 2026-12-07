@@ -552,19 +552,21 @@ describe("LoginPage", () => {
     },
   );
 
-  it.each([false, true])(
-    "returns to the original mail link after sign-in (explicit: %s)",
-    async (explicit) => {
-      const target = "/webview/org/chat.example.com/mail?webview=1&message=mail-1#reading";
-      renderWithProviders(<LoginPage />, {
-        route: explicit ? `/login?redirectTo=${encodeURIComponent(target)}` : target,
-      });
+  it.each([
+    ["mail", false],
+    ["mail", true],
+    ["calendar", false],
+    ["calendar", true],
+  ])("returns to the original %s link after sign-in (explicit: %s)", async (section, explicit) => {
+    const target = `/webview/org/chat.example.com/${section}?webview=1&item=entry-1#open`;
+    renderWithProviders(<LoginPage />, {
+      route: explicit ? `/login?redirectTo=${encodeURIComponent(target)}` : target,
+    });
 
-      await moveToProjectStep();
-      fireEvent.click(await screen.findByRole("button", { name: /login/i }));
-      await waitFor(() => expect(navigateSpy).toHaveBeenCalledWith(target, { replace: true }));
-    },
-  );
+    await moveToProjectStep();
+    fireEvent.click(await screen.findByRole("button", { name: /login/i }));
+    await waitFor(() => expect(navigateSpy).toHaveBeenCalledWith(target, { replace: true }));
+  });
 
   it("selects the only available project by default", async () => {
     prepareWorkspaceProjectLogin.mockResolvedValue({

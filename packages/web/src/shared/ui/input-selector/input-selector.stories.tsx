@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useArgs } from "storybook/preview-api";
 import { expect, userEvent, within } from "storybook/test";
 import { t } from "~/i18n/i18n";
@@ -34,6 +35,7 @@ const meta = {
   },
   argTypes: {
     onValueChange: { control: false },
+    onOptionSelect: { control: false },
     "aria-label": { control: false },
     placeholder: { control: false },
   },
@@ -65,5 +67,51 @@ export const KeyboardSelection: Story = {
     await userEvent.type(input, "Berlin");
     await userEvent.keyboard("{ArrowDown}{Enter}");
     await expect(input).toHaveValue("Europe/Berlin");
+  },
+};
+
+function DistinctSelectionExample(args: Readonly<InputSelectorProps>) {
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState("");
+
+  return (
+    <div className="space-y-2">
+      <InputSelector
+        {...args}
+        value={query}
+        onValueChange={setQuery}
+        onOptionSelect={(value) => {
+          setSelected(value);
+          setQuery("");
+        }}
+        aria-label={t("settings.timezone")}
+        placeholder={t("settings.timezonePlaceholder")}
+        emptyText={t("search.noResults")}
+        showToggle={false}
+        submitOnEnter={false}
+      />
+      <output>{selected}</output>
+    </div>
+  );
+}
+
+export const DistinctSelection: Story = {
+  render: DistinctSelectionExample,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    const input = canvas.getByRole("combobox", { name: t("settings.timezone") });
+    const result = canvas.getByRole("status");
+    await userEvent.type(input, "Atlantis");
+    await expect(body.getByText(t("search.noResults"))).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect(input).toHaveAttribute("aria-expanded", "false");
+    await userEvent.clear(input);
+    await userEvent.type(input, "Berlin");
+    await expect(input).toHaveValue("Berlin");
+    await expect(result).toBeEmptyDOMElement();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(input).toHaveValue("");
+    await expect(result).toHaveTextContent("Europe/Berlin");
   },
 };

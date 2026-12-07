@@ -146,12 +146,6 @@ export const env = {
   BASE_URL: import.meta.env.BASE_URL,
 
   /**
-   * Calendar iframe URL override.
-   * Defaults to same-origin `/embeds/calendar-placeholder.html` when empty.
-   */
-  CALENDAR_EMBED_URL: optional("VITE_CALENDAR_EMBED_URL"),
-
-  /**
    * Optional default organization URL for the login page quick-fill CTA.
    * When set, the login page shows a button that inserts this realm into the organization field.
    * Read lazily so tests and runtime env injection can override it without reloading the module.

@@ -1,3 +1,4 @@
+import { isWorkspaceCalendarRealtimeEvent } from "./calendar-realtime.lib";
 import { decodeMailRealtimeChange, type WorkspaceMailRealtimeEvent } from "./mail-realtime.lib";
 import {
   isWorkspaceExternalAccountDto,
@@ -7,6 +8,7 @@ import {
   isWorkspaceExternalChatDto,
   type WorkspaceExternalChatDto,
 } from "./messenger-external-chats.types";
+import type { WorkspaceCalendarRealtimeEvent } from "./calendar-realtime.lib";
 
 export type WorkspaceMessengerUuid = string;
 export type WorkspaceMessengerDateTime = string;
@@ -19,11 +21,7 @@ export type WorkspaceMessengerSourceName = "native" | "zulip";
 export type WorkspaceMessengerStreamNotificationMode = "mentions_only" | "muted" | "all_messages";
 export type WorkspaceMessengerTopicNotificationMode = "mute" | "default" | "unmute" | "follow";
 export type WorkspaceMessengerTopicSummaryReasoningEffort =
-  | "off"
-  | "minimal"
-  | "low"
-  | "medium"
-  | "high";
+  "off" | "minimal" | "low" | "medium" | "high";
 export type WorkspaceMessengerFolderSystemType = "all" | "created" | "personal" | "channels" | null;
 export type WorkspaceMessengerFolderItemChatType = "stream" | "group" | "private";
 export type WorkspaceMessengerUserStatus = "active" | "idle" | "offline" | "do_not_disturb";
@@ -193,11 +191,7 @@ export interface WorkspaceMessengerProviderDto {
 }
 
 export type WorkspaceMessengerDeliveryStatus =
-  | "pending"
-  | "delivered"
-  | "failed"
-  | "manual_reconciliation_required"
-  | "discarded";
+  "pending" | "delivered" | "failed" | "manual_reconciliation_required" | "discarded";
 
 export interface WorkspaceMessengerDeliveryDto {
   external_operation_uuid?: WorkspaceMessengerUuid | null;
@@ -621,8 +615,7 @@ export interface WorkspaceMessengerRawEventDto {
 }
 
 export type WorkspaceMessengerRealtimeEventDto =
-  | WorkspaceMessengerEventDto
-  | WorkspaceMessengerRawEventDto;
+  WorkspaceMessengerEventDto | WorkspaceMessengerRawEventDto;
 
 export interface WorkspaceMessengerAuthenticationMethodsDto {
   password: boolean;
@@ -662,6 +655,7 @@ export interface WorkspaceMessengerServerSettingsDto {
 // Его получают и из REST-догонки, и из WebSocket, чтобы дальше использовать один applier.
 export type WorkspaceRealtimeEvent =
   | WorkspaceMailRealtimeEvent
+  | WorkspaceCalendarRealtimeEvent
   | {
       epoch_version: WorkspaceMessengerEpochVersion;
       type: "message";
@@ -779,9 +773,7 @@ export type WorkspaceRealtimeEvent =
       epoch_version: WorkspaceMessengerEpochVersion;
       type: "external_operation";
       kind:
-        | "external_operation.created"
-        | "external_operation.updated"
-        | "external_operation.deleted";
+        "external_operation.created" | "external_operation.updated" | "external_operation.deleted";
       external_operation: WorkspaceExternalOperationSnapshotDto;
     };
 
@@ -1788,6 +1780,8 @@ export function isWorkspaceRealtimeEvent(value: unknown): value is WorkspaceReal
   }
 
   switch (value.type) {
+    case "calendar":
+      return isWorkspaceCalendarRealtimeEvent(value);
     case "mail":
       return (
         isUuid(value.project_id) &&

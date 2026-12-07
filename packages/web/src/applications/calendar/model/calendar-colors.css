@@ -1,0 +1,38 @@
+[data-calendar-color] {
+  --calendar-color-light-surface: color-mix(in srgb, var(--calendar-color) 20%, var(--color-bg));
+  --calendar-color-surface: var(--calendar-color-light-surface);
+  --calendar-color-ink: color-mix(in srgb, var(--calendar-color) 30%, var(--color-text-primary));
+}
+
+[data-theme="dark"] [data-calendar-color] {
+  --calendar-color-surface: var(--calendar-color-dark-surface, var(--calendar-color-light-surface));
+}
+
+[data-calendar-color="orange"] {
+  --calendar-color: var(--color-indicator-orange);
+}
+
+[data-calendar-color="yellow"] {
+  --calendar-color: var(--color-indicator-yellow);
+  --calendar-color-dark-surface: #4d3f14;
+}
+
+[data-calendar-color="purple"] {
+  --calendar-color: var(--color-indicator-purple);
+  --calendar-color-dark-surface: #3b3466;
+}
+
+[data-calendar-color="green"] {
+  --calendar-color: var(--color-indicator-green);
+  --calendar-color-dark-surface: #1d4a36;
+}
+
+[data-calendar-color="blue"] {
+  --calendar-color: var(--color-indicator-blue);
+  --calendar-color-dark-surface: #1f3a63;
+}
+
+[data-calendar-color="red"] {
+  --calendar-color: var(--color-indicator-red);
+  --calendar-color-dark-surface: #55252a;
+}

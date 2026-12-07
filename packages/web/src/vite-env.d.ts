@@ -36,8 +36,6 @@ interface ImportMetaEnv {
   readonly VITE_APP_VERSION?: string;
   /** Comma-separated origins allowed for iframe embedding. */
   readonly VITE_EMBED_ALLOWED_ORIGINS?: string;
-  /** Calendar page embed URL override. Optional. */
-  readonly VITE_CALENDAR_EMBED_URL?: string;
   /** Default organization URL for the login page quick-fill button. Optional. */
   readonly VITE_DEFAULT_LOGIN_ORGANIZATION_URL?: string;
   /** Default organization display name for the login page quick-fill button. Optional. */
@@ -113,11 +111,7 @@ interface ElectronRendererMemorySnapshot {
 
 type ElectronDownloadStatus = "starting" | "downloading" | "downloaded" | "error";
 type ElectronDownloadErrorCode =
-  | "start-timeout"
-  | "start-failed"
-  | "interrupted"
-  | "cancelled"
-  | "file-missing";
+  "start-timeout" | "start-failed" | "interrupted" | "cancelled" | "file-missing";
 
 interface ElectronDownloadEntry {
   id: string;
@@ -154,8 +148,7 @@ type ElectronDownloadCommandResult =
     };
 
 type ElectronDownloadChangedEvent =
-  | { type: "upsert"; entry: ElectronDownloadEntry }
-  | { type: "dismiss"; ids: string[] };
+  { type: "upsert"; entry: ElectronDownloadEntry } | { type: "dismiss"; ids: string[] };
 
 declare module "zulip-js" {
   const init: (config: { realm: string; username: string; apiKey: string }) => Promise<unknown>;

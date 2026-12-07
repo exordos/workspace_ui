@@ -13,5 +13,9 @@ export interface DatePickerProps extends AriaAttributes {
   disabled?: boolean;
   /** Shows the stored date without navigation, selection or focusable days. */
   readOnly?: boolean;
+  /** Compact inline calendar with the same keyboard navigation. */
+  density?: "default" | "compact";
+  /** Highlights the selected date or its Monday–Sunday week. Both emit the activated date. */
+  selectionMode?: "day" | "week";
   className?: string;
 }

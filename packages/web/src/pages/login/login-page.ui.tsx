@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { WorkspaceLoginForm } from "~/features/workspace-login/workspace-login-form.ui";
-import { parseWorkspaceMailRoute } from "~/shared/lib/workspace-mail-route.lib";
+import { parseWorkspaceAccountRoute } from "~/shared/lib/workspace-account-route.lib";
 import { parseWorkspaceMessengerRoute } from "~/shared/lib/workspace-messenger-route.lib";
 import { parseWorkspaceProfileShareHash } from "~/shared/lib/workspace-profile-link.lib";
 import {
@@ -16,7 +16,7 @@ export function LoginPage() {
   let redirectTarget = sanitizeInternalRedirectTarget(
     new URLSearchParams(search).get("redirectTo"),
   );
-  if (directRoute?.kind === "message" || parseWorkspaceMailRoute(pathname) != null) {
+  if (directRoute?.kind === "message" || parseWorkspaceAccountRoute(pathname) != null) {
     redirectTarget = sanitizeInternalRedirectTarget(`${pathname}${search}${hash}`);
   } else if (directProfile) {
     redirectTarget = `/${hash}`;
@@ -26,7 +26,7 @@ export function LoginPage() {
       ? directRoute
       : parseWorkspaceMessengerRoute(redirectTarget?.split(/[?#]/, 1)[0] ?? "");
   const messageTarget = target?.kind === "message" ? target : null;
-  const mailOrganizationId = parseWorkspaceMailRoute(
+  const targetOrganizationId = parseWorkspaceAccountRoute(
     redirectTarget?.split(/[?#]/, 1)[0] ?? "",
   )?.orgId;
   const profileShare =
@@ -35,7 +35,7 @@ export function LoginPage() {
   return (
     <WorkspaceLoginForm
       messageTarget={messageTarget}
-      targetOrganizationId={mailOrganizationId ?? undefined}
+      targetOrganizationId={targetOrganizationId ?? undefined}
       profileShare={profileShare}
       onBackToWorkspace={() => void navigate("/", { replace: true })}
       onSuccess={(session) => {

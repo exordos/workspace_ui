@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getCalendarRuntime } from "~/applications/calendar/runtime/calendar-runtime.lib";
 import {
   invalidateMessengerSessionProtectedResources,
   markMessengerSessionBootstrapError,
@@ -10,6 +11,7 @@ import type * as WorkspaceAuthModule from "~/entities/workspace-auth/workspace-a
 import { ensureFreshWorkspaceSession } from "~/entities/workspace-auth/workspace-auth.lib";
 import {
   useWorkspaceAuthStore,
+  workspaceAuthLoginId,
   type WorkspaceAuthSession,
 } from "~/entities/workspace-auth/workspace-auth.model";
 import {
@@ -259,6 +261,61 @@ describe("Workspace session snapshot coordination", () => {
     );
     expect(prepareMessengerSessionSnapshot).not.toHaveBeenCalled();
     expect(refreshWorkspaceSessionUsers).not.toHaveBeenCalled();
+  });
+
+  it("marks Calendar before 410 recovery and finishes the shared boundary while Calendar REST is blocked", async () => {
+    const calendar = getCalendarRuntime(A, workspaceAuthLoginId(A));
+    const closeCalendar = calendar.retainSurface();
+    const catalogInvalidation = vi.spyOn(calendar.calendars, "invalidate");
+    const eventInvalidation = vi.spyOn(calendar.events, "invalidate");
+    const accountRefresh = vi.spyOn(calendar.accounts, "load").mockResolvedValue(true);
+    const catalogRefresh = vi.spyOn(calendar.calendars, "load");
+    const eventRefresh = vi.spyOn(calendar.events, "refreshOpen");
+    const waitingCalendar = Promise.withResolvers<boolean>();
+    const waitingEpoch = deferred<WorkspaceMessengerEpochDto>();
+    let calendarRevision = 1;
+    const observedRevisions: number[] = [];
+    vi.mocked(getEpoch).mockReturnValueOnce(waitingEpoch.promise);
+    catalogRefresh.mockRejectedValueOnce(new Error("Calendar is offline"));
+    eventRefresh
+      .mockImplementationOnce(() => {
+        observedRevisions.push(calendarRevision);
+        return Promise.resolve(true);
+      })
+      .mockImplementationOnce(() => {
+        observedRevisions.push(calendarRevision);
+        return waitingCalendar.promise;
+      });
+    try {
+      const prepared = prepareWorkspaceSessionSnapshots(context, {
+        savedCursor: null,
+        expiry,
+        resetRequired: true,
+      });
+      expect(catalogInvalidation).toHaveBeenCalledBefore(vi.mocked(ensureFreshWorkspaceSession));
+      expect(eventInvalidation).toHaveBeenCalledBefore(vi.mocked(ensureFreshWorkspaceSession));
+      await vi.waitFor(() => {
+        expect(catalogRefresh).toHaveBeenCalledOnce();
+        expect(observedRevisions).toEqual([1]);
+      });
+
+      calendarRevision = 2;
+      waitingEpoch.resolve(epoch);
+      await expect(prepared).resolves.toEqual(newCursor);
+      expect(mail.prepareRealtimeSnapshot).toHaveBeenCalledWith(newCursor, expect.any(Function));
+      expect(eventInvalidation).toHaveBeenCalledTimes(2);
+      await vi.waitFor(() => expect(observedRevisions).toEqual([1, 2]));
+    } finally {
+      waitingCalendar.resolve(true);
+      waitingEpoch.resolve(epoch);
+      closeCalendar();
+      useWorkspaceAuthStore.getState().removeSession(A.accountId);
+      catalogInvalidation.mockRestore();
+      eventInvalidation.mockRestore();
+      accountRefresh.mockRestore();
+      catalogRefresh.mockRestore();
+      eventRefresh.mockRestore();
+    }
   });
 
   it("can finish an owner snapshot after switching the selected account", async () => {

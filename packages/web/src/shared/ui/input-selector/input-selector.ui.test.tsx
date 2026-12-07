@@ -105,6 +105,32 @@ describe("InputSelector", () => {
     expect(input).toHaveValue("https://beta.example/new");
   });
 
+  it("can report the chosen option separately from typed text without a toggle button", async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const onOptionSelect = vi.fn();
+    render(
+      <InputSelector
+        value="beta"
+        options={options}
+        searchable
+        onValueChange={onValueChange}
+        onOptionSelect={onOptionSelect}
+        showToggle={false}
+      />,
+    );
+
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    const input = screen.getByRole("combobox");
+    await user.type(input, "x");
+    expect(onValueChange).toHaveBeenLastCalledWith("betax");
+    expect(onOptionSelect).not.toHaveBeenCalled();
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(onOptionSelect).toHaveBeenCalledWith("https://beta.example");
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(input).toHaveFocus();
+  });
+
   it("closes on readOnly or disabled transitions and rejects stale dynamic options", async () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();

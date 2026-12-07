@@ -446,6 +446,14 @@ export const docsContent: Readonly<Record<string, ComponentDocsContent>> = {
         "Inclusive last selectable local date; time is ignored.",
         "Последняя доступная локальная дата включительно; время не учитывается.",
       ),
+      density: text(
+        "Compact layout for a sidebar or a small dialog. The default layout has a Today button.",
+        "Компактная раскладка для боковой панели или небольшого окна. В обычной раскладке есть кнопка «Сегодня».",
+      ),
+      selectionMode: text(
+        "Highlights the chosen day or its Monday-to-Sunday week. Both modes emit the activated day.",
+        "Выделяет выбранный день или его неделю с понедельника по воскресенье. Оба режима возвращают выбранный день.",
+      ),
       disabled: common.disabled,
       className: common.className,
       "aria-label": common["aria-label"],
@@ -470,6 +478,14 @@ export const docsContent: Readonly<Record<string, ComponentDocsContent>> = {
       SixWeekMonth: text(
         "A month requiring six calendar rows.",
         "Месяц, для которого нужны шесть строк календаря.",
+      ),
+      CompactDay: text(
+        "Compact calendar with one selected day.",
+        "Компактный календарь с одним выбранным днём.",
+      ),
+      CompactWeek: text(
+        "Compact calendar with the selected week highlighted.",
+        "Компактный календарь с выделением выбранной недели.",
       ),
     },
   },
@@ -612,12 +628,20 @@ export const docsContent: Readonly<Record<string, ComponentDocsContent>> = {
   },
   "Shared/Forms/InputSelector": {
     description: text(
-      "Editable text field with local suggestions. Typing changes the caller-owned value and can filter suggestions; unmatched text remains allowed and the popup hides when no options match. Use Select when a listed value is required.",
-      "Редактируемое текстовое поле с локальными подсказками. Ввод меняет значение у вызывающего кода и может фильтровать варианты; произвольный текст разрешён, а при отсутствии совпадений список скрывается. Если нужно значение из списка, используйте Select.",
+      "Editable text field with local suggestions. Typing changes the caller-owned value and can filter suggestions. An optional empty state shows when a search has no matches. Use Select when a listed value is required.",
+      "Редактируемое текстовое поле с локальными подсказками. Ввод меняет значение у вызывающего кода и может фильтровать варианты. Если совпадений нет, можно показать сообщение в списке. Если нужно значение из списка, используйте Select.",
     ),
     props: {
       options: common.options,
       onValueChange: common.onValueChange,
+      onOptionSelect: text(
+        "Reports a chosen option separately from typed text. By default, both call onValueChange.",
+        "Сообщает о выборе отдельно от ввода текста. По умолчанию оба действия вызывают onValueChange.",
+      ),
+      showToggle: text(
+        "Controls visibility of the suggestions button. Typing and keyboard navigation remain available.",
+        "Управляет видимостью кнопки подсказок. Ввод текста и навигация с клавиатуры остаются доступны.",
+      ),
       id: common.id,
       disabled: common.disabled,
       placeholder: common.placeholder,
@@ -637,8 +661,12 @@ export const docsContent: Readonly<Record<string, ComponentDocsContent>> = {
         "Отмечает поле как невалидное и применяет рамку ошибки.",
       ),
       emptyText: text(
-        "Passed to Listbox; the current InputSelector hides the popup when no options match.",
-        "Передаётся в Listbox; текущий InputSelector скрывает список, если совпадений нет.",
+        "Shows this message in the open suggestions panel when no options match.",
+        "Показывает это сообщение в открытом списке, если совпадений нет.",
+      ),
+      submitOnEnter: text(
+        "Allows Enter to submit the enclosing form when no suggestion is active. Defaults to true.",
+        "Разрешает отправить форму клавишей Enter, если ни одна подсказка не активна. По умолчанию true.",
       ),
       readOnly: text(
         "Keeps the text read-only and prevents opening suggestions.",

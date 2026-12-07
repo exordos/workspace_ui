@@ -31,7 +31,8 @@ import {
 import { setPluginNavigate } from "~/shared/lib/plugins/api";
 import { useAppUpdate } from "~/shared/lib/updater";
 import { isWebView } from "~/shared/lib/webview";
-import { parseWorkspaceMailRoute } from "~/shared/lib/workspace-mail-route.lib";
+import { parseWorkspaceAccountRoute } from "~/shared/lib/workspace-account-route.lib";
+import { hasWorkspaceCalendarLinkQuery } from "~/shared/lib/workspace-calendar-link.lib";
 import {
   isLegacyMessengerPathname,
   parseWorkspaceMessengerRoute,
@@ -75,13 +76,16 @@ const AppContent: React.FC = () => {
   const currentOrgRouteId = currentAccount?.organizationId ?? null;
   const currentSession = sessions.find((session) => session.accountId === currentAccountId) ?? null;
   const webView = isWebView();
-  const mailRoute = parseWorkspaceMailRoute(location.pathname);
-  const isWebviewMailRoute = mailRoute != null && webView;
-  const mailOrgId = mailRoute?.orgId;
-  const mailOrgMismatch = mailOrgId != null && mailOrgId !== currentOrgRouteId;
-  const targetMailAccount = mailOrgMismatch
-    ? savedAccounts.find((account) => account.organizationId === mailOrgId)
-    : undefined;
+  const accountRoute = parseWorkspaceAccountRoute(location.pathname);
+  const isWebviewAccountRoute = accountRoute != null && webView;
+  const routeOrgId = accountRoute?.orgId;
+  const accountOrgMismatch = routeOrgId != null && routeOrgId !== currentOrgRouteId;
+  const calendarLink =
+    accountRoute?.section === "calendar" && hasWorkspaceCalendarLinkQuery(location.search);
+  const targetRouteAccount =
+    accountOrgMismatch && !calendarLink
+      ? savedAccounts.find((account) => account.organizationId === routeOrgId)
+      : undefined;
   const retryWorkspaceBootstrap = useWorkspaceSessionRuntime(sessions, currentSession, !webView);
   const defaultMessengerRoute = useMemo(
     () =>
@@ -163,11 +167,11 @@ const AppContent: React.FC = () => {
   }, [hasSessions, updateStatus, checkUpdates]);
 
   useEffect(() => {
-    if (mailOrgMismatch) {
-      if (targetMailAccount != null) setCurrentAccountId(targetMailAccount.accountId);
+    if (accountOrgMismatch) {
+      if (targetRouteAccount != null) setCurrentAccountId(targetRouteAccount.accountId);
       return;
     }
-    if (isWebviewMailRoute) return;
+    if (isWebviewAccountRoute) return;
     const messageEntry = parseWorkspaceMessengerRoute(location.pathname);
     if (messageEntry?.kind === "message") {
       const targetSession = resolveMessageEntrySession(
@@ -237,9 +241,9 @@ const AppContent: React.FC = () => {
     currentAccount,
     currentAccountId,
     setCurrentAccountId,
-    isWebviewMailRoute,
-    mailOrgMismatch,
-    targetMailAccount,
+    isWebviewAccountRoute,
+    accountOrgMismatch,
+    targetRouteAccount,
   ]);
 
   useEffect(() => {
@@ -266,7 +270,7 @@ const AppContent: React.FC = () => {
     { edgeOnly: true, edgeWidth: 24, threshold: 60 },
   );
 
-  if (targetMailAccount != null) return <PageLoader />;
+  if (targetRouteAccount != null) return <PageLoader />;
 
   if (webView) {
     return <WebViewAppRoutes />;
@@ -283,7 +287,7 @@ const AppContent: React.FC = () => {
   }
   if (
     savedAccounts.length === 0 ||
-    mailOrgMismatch ||
+    (accountOrgMismatch && (!calendarLink || currentSession == null)) ||
     (messageRoute?.kind === "message" && targetMessageSession == null)
   ) {
     return (

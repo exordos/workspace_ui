@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Link, useLocation } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { installWorkspaceSessionCleanup } from "~/app/workspace-session/workspace-session-cleanup.lib";
 import { useMessengerStore } from "~/applications/messenger/model/chats/messenger.model";
 import type { MessengerStream } from "~/applications/messenger/model/messenger.types";
@@ -541,6 +541,11 @@ describe("TopBar", () => {
   ])(
     "shows the hovered account name immediately: $expected",
     ({ firstName, lastName, expected }) => {
+      const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+      bounds.mockReturnValue(new DOMRect(100, 100, 160, 40));
+      onTestFinished(() => {
+        bounds.mockRestore();
+      });
       const currentSession = createWorkspaceSession();
       const otherSession = createWorkspaceSession({
         accountId: "account-b",
