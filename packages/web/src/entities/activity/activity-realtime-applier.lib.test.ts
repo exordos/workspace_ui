@@ -337,6 +337,79 @@ describe("activity realtime applier", () => {
     });
   });
 
+  it("invalidates an open starred list after reconnect and only for membership changes", () => {
+    const store = useActivityStore.getState();
+    store.startStarredTracking(OWNER_KEY, context.owner.runtimeGeneration);
+    const version = store.beginStarredRequest(OWNER_KEY, context.owner.runtimeGeneration);
+    if (version == null) throw new Error("Expected tracking");
+    store.finishStarredRequest(OWNER_KEY, context.owner.runtimeGeneration, version, [MESSAGE_UUID]);
+    const applier = createActivityRealtimeApplier();
+    const event = normalizeWorkspaceWebSocketFrame({
+      schema_version: 1,
+      uuid: "99999999-9999-4999-8999-999999999999",
+      epoch_version: 5,
+      project_id: PROJECT_UUID,
+      user_uuid: USER_UUID,
+      object_type: "message",
+      action: "updated",
+      payload: { kind: "message.updated", ...messageDto({ starred: true }) },
+      created_at: DATE,
+      updated_at: DATE,
+    });
+    if (event == null) throw new Error("Expected event");
+    applier.applyEvent(event, context);
+    expect(useActivityStore.getState().starredTracking?.version).toBe(0);
+    const unstarEvent = normalizeWorkspaceWebSocketFrame({
+      schema_version: 1,
+      uuid: "99999999-9999-4999-8999-999999999998",
+      epoch_version: 6,
+      project_id: PROJECT_UUID,
+      user_uuid: USER_UUID,
+      object_type: "message",
+      action: "updated",
+      payload: { kind: "message.updated", ...messageDto({ starred: false }) },
+      created_at: DATE,
+      updated_at: DATE,
+    });
+    if (unstarEvent == null) throw new Error("Expected unstar event");
+    applier.applyEvent(unstarEvent, context);
+    expect(useActivityStore.getState().starredTracking?.version).toBe(1);
+    applier.applyEvent(unstarEvent, context);
+    expect(useActivityStore.getState().starredTracking?.version).toBe(1);
+    applier.onTransportStateChange(transportState("connected"), context);
+    applier.onTransportStateChange(transportState("reconnecting"), context);
+    applier.onTransportStateChange(transportState("connected"), context);
+    expect(useActivityStore.getState().starredTracking?.version).toBe(2);
+  });
+
+  it("forgets old membership after a fresh head snapshot", () => {
+    const store = useActivityStore.getState();
+    const generation = context.owner.runtimeGeneration;
+    store.startStarredTracking(OWNER_KEY, generation);
+    store.finishStarredRequest(OWNER_KEY, generation, 0, [MESSAGE_UUID], true);
+    store.invalidateStarred(OWNER_KEY, generation);
+    const version = store.beginStarredRequest(OWNER_KEY, generation);
+    if (version == null) throw new Error("Expected tracking");
+    store.finishStarredRequest(OWNER_KEY, generation, version, [], true);
+    store.applyStarredEvent(OWNER_KEY, generation, MESSAGE_UUID, true);
+    expect(useActivityStore.getState().starredTracking?.version).toBe(version + 1);
+  });
+
+  it("does not invalidate a page for unrelated unstarred updates during loading", () => {
+    const store = useActivityStore.getState();
+    const generation = context.owner.runtimeGeneration;
+    store.startStarredTracking(OWNER_KEY, generation);
+    const version = store.beginStarredRequest(OWNER_KEY, generation);
+    if (version == null) throw new Error("Expected tracking");
+    store.applyStarredEvent(OWNER_KEY, generation, "unrelated-1", false);
+    store.applyStarredEvent(OWNER_KEY, generation, "unrelated-2", false);
+    expect(useActivityStore.getState().starredTracking?.version).toBe(version);
+    expect(store.finishStarredRequest(OWNER_KEY, generation, version, [MESSAGE_UUID], true)).toBe(
+      true,
+    );
+    expect(useActivityStore.getState().starredTracking?.version).toBe(version);
+  });
+
   it("refreshes unread mentions after an epoch-lag catch-up", () => {
     bootstrap([
       { uuid: MESSAGE_UUID, streamUuid: STREAM_UUID, topicUuid: TOPIC_UUID, createdAt: DATE },

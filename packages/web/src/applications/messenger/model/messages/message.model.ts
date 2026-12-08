@@ -188,6 +188,7 @@ function createEmptyWorkspaceMessageData(): WorkspaceMessageStoreData {
     conversationWindowsById: EMPTY_CONVERSATION_WINDOWS_BY_ID,
     messagesLoadingByConversationId: EMPTY_MESSAGES_LOADING_BY_CONVERSATION_ID,
     messagesErrorByConversationId: EMPTY_MESSAGES_ERROR_BY_CONVERSATION_ID,
+    starredPendingByMessageId: {},
     messageMutationRevision: 0,
     messageMutationRevisionById: EMPTY_MESSAGE_MUTATION_REVISIONS_BY_ID,
     deletedMessageRevisionById: EMPTY_DELETED_MESSAGE_REVISIONS_BY_ID,
@@ -466,6 +467,30 @@ const messageStores = createWorkspaceSessionStore((ownerKey) => {
         }
         removedStreamUuids.clear();
         return { ...createEmptyWorkspaceMessageData(), ownerKey };
+      });
+    },
+
+    beginStarredMessageAction(messageUuid, generation) {
+      let token: symbol | null = null;
+      set((state) => {
+        if (state.starredPendingByMessageId[messageUuid]?.generation === generation) return state;
+        token = Symbol("starred message action");
+        return {
+          starredPendingByMessageId: {
+            ...state.starredPendingByMessageId,
+            [messageUuid]: { generation, token },
+          },
+        };
+      });
+      return token;
+    },
+
+    finishStarredMessageAction(messageUuid, token) {
+      set((state) => {
+        if (state.starredPendingByMessageId[messageUuid]?.token !== token) return state;
+        const starredPendingByMessageId = { ...state.starredPendingByMessageId };
+        delete starredPendingByMessageId[messageUuid];
+        return { starredPendingByMessageId };
       });
     },
 
@@ -1303,7 +1328,13 @@ const messageStores = createWorkspaceSessionStore((ownerKey) => {
     clear(options) {
       logStoreAction("workspaceMessage", "clear", {});
       if (options?.preserveRemovedStreams !== true) removedStreamUuids.clear();
-      set((state) => ({ ...createEmptyWorkspaceMessageData(), ownerKey: state.ownerKey }));
+      set((state) => ({
+        ...createEmptyWorkspaceMessageData(),
+        ownerKey: state.ownerKey,
+        // Journal recovery clears projections while owner-scoped mutations continue.
+        starredPendingByMessageId:
+          options?.preserveRemovedStreams === true ? state.starredPendingByMessageId : {},
+      }));
     },
   }));
 });

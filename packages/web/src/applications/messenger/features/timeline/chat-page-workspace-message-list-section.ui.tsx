@@ -98,6 +98,7 @@ export const ChatPageWorkspaceMessageListSection = React.memo(
     onCopyMessageText,
     onCopyMessageLink,
     onToggleMessageReaction,
+    onSetMessageStarred,
     onDownloadFile,
     downloadOwnerKey,
     onLoadWorkspaceFilePreview,
@@ -153,6 +154,7 @@ export const ChatPageWorkspaceMessageListSection = React.memo(
         onCopyMessageText,
         onCopyMessageLink,
         onToggleMessageReaction,
+        onSetMessageStarred,
         onDownloadFile,
         downloadOwnerKey,
         onLoadWorkspaceFilePreview,
@@ -191,6 +193,7 @@ export const ChatPageWorkspaceMessageListSection = React.memo(
         onRetryOutgoingMessage,
         onToggleMessageSelection,
         onToggleMessageReaction,
+        onSetMessageStarred,
       ],
     );
 

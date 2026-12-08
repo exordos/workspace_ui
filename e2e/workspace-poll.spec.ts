@@ -110,6 +110,29 @@ test("creates and manages a poll without changing the draft @mock", async ({
   await dialog.getByRole("button", { name: /^(создать|create)$/i }).click();
   const poll = page.getByTestId("workspace-message-poll");
   await expect(poll.getByText("Where?")).toBeVisible();
+  const bubble = poll.locator("xpath=ancestor::*[@data-workspace-message-bubble='true'][1]");
+  await bubble.hover();
+  const markerBounds = await bubble.locator("[data-message-starred]").boundingBox();
+  const questionBounds = await poll.getByText("Where?", { exact: true }).evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const bounds = range.getBoundingClientRect();
+    return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
+  });
+  const optionBounds = await poll.getByText("Office", { exact: true }).boundingBox();
+  const pollBounds = await poll.boundingBox();
+  await expect(poll.locator("legend").first()).toHaveCSS("padding-right", "24px");
+  if (!markerBounds || !questionBounds || !optionBounds || !pollBounds)
+    throw new Error("Poll bounds are missing");
+  expect(pollBounds.y).toBeLessThan(markerBounds.y + markerBounds.height);
+  for (const bounds of [questionBounds, optionBounds]) {
+    const intersects =
+      bounds.x < markerBounds.x + markerBounds.width &&
+      bounds.x + bounds.width > markerBounds.x &&
+      bounds.y < markerBounds.y + markerBounds.height &&
+      bounds.y + bounds.height > markerBounds.y;
+    expect(intersects).toBe(false);
+  }
   expect(requests[0]?.body).toMatchObject({
     stream_uuid: E2E_STREAM_UUID,
     topic_uuid: E2E_TOPIC_UUID,

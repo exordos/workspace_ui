@@ -321,6 +321,195 @@ describe("ActivityPage", () => {
     expect(screen.queryByText("unknown-author-uuid")).not.toBeInTheDocument();
   });
 
+  it("allows retry when the transport aborts a starred request", async () => {
+    setWorkspaceSession();
+    const error = new Error("transport aborted");
+    error.name = "AbortError";
+    fetchWorkspaceStarredMessages.mockRejectedValueOnce(error);
+    renderActivityPage("/activity/starred");
+    expect(await screen.findByText("Could not load activity messages.")).toBeInTheDocument();
+    mockWorkspaceStarredPage([createWorkspaceMessage()]);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Workspace starred message")).toBeInTheDocument();
+  });
+
+  it("reloads starred messages when membership changes during a request", async () => {
+    setWorkspaceSession();
+    seedWorkspaceMessengerContext();
+    let resolveOld!: (page: {
+      messages: WorkspaceMessengerMessageDto[];
+      nextPageMarker: null;
+      hasMore: boolean;
+    }) => void;
+    fetchWorkspaceStarredMessages.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveOld = resolve;
+      }),
+    );
+    fetchWorkspaceStarredMessages.mockResolvedValueOnce({
+      messages: [],
+      nextPageMarker: null,
+      hasMore: false,
+    });
+
+    renderActivityPage("/activity/starred");
+    await waitFor(() => expect(fetchWorkspaceStarredMessages).toHaveBeenCalledTimes(1));
+    const owner = workspaceRuntimeOwnerKey(WORKSPACE_SESSION);
+    act(() =>
+      useActivityStore
+        .getState()
+        .applyStarredEvent(owner, WORKSPACE_SESSION.runtimeGeneration, "message-1", false),
+    );
+    expect(fetchWorkspaceStarredMessages).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveOld({ messages: [createWorkspaceMessage()], nextPageMarker: null, hasMore: false });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(fetchWorkspaceStarredMessages).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("Workspace starred message")).not.toBeInTheDocument();
+  });
+
+  it("discards an old pagination response after reconnect", async () => {
+    setWorkspaceSession();
+    seedWorkspaceMessengerContext();
+    let resolveOlder!: (page: {
+      messages: WorkspaceMessengerMessageDto[];
+      nextPageMarker: null;
+      hasMore: boolean;
+    }) => void;
+    fetchWorkspaceStarredMessages
+      .mockResolvedValueOnce({
+        messages: [createWorkspaceMessage()],
+        nextPageMarker: "older",
+        hasMore: true,
+      })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveOlder = resolve;
+        }),
+      )
+      .mockResolvedValueOnce({ messages: [], nextPageMarker: null, hasMore: false });
+    const { container } = renderActivityPage("/activity/starred");
+    expect(await screen.findByText("Workspace starred message")).toBeInTheDocument();
+    fireEvent.scroll(container.querySelector("ul") as HTMLUListElement, {
+      target: { scrollTop: 0 },
+    });
+    await waitFor(() => expect(fetchWorkspaceStarredMessages).toHaveBeenCalledTimes(2));
+    const owner = workspaceRuntimeOwnerKey(WORKSPACE_SESSION);
+    act(() =>
+      useActivityStore.getState().invalidateStarred(owner, WORKSPACE_SESSION.runtimeGeneration),
+    );
+    await waitFor(() => expect(fetchWorkspaceStarredMessages).toHaveBeenCalledTimes(3));
+    await act(async () => {
+      resolveOlder({
+        messages: [
+          createWorkspaceMessage({
+            uuid: "older-message",
+            payload: { kind: "markdown", content: "Old page" },
+          }),
+        ],
+        nextPageMarker: null,
+        hasMore: false,
+      });
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("Old page")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText("Workspace starred message")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("blocks pagination as soon as the starred head becomes stale", async () => {
+    setWorkspaceSession();
+    seedWorkspaceMessengerContext();
+    let resolveRefresh!: (page: {
+      messages: WorkspaceMessengerMessageDto[];
+      nextPageMarker: null;
+      hasMore: boolean;
+    }) => void;
+    fetchWorkspaceStarredMessages
+      .mockResolvedValueOnce({
+        messages: [createWorkspaceMessage()],
+        nextPageMarker: "older",
+        hasMore: true,
+      })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveRefresh = resolve;
+        }),
+      );
+    const { container } = renderActivityPage("/activity/starred");
+    expect(await screen.findByText("Workspace starred message")).toBeInTheDocument();
+    const list = container.querySelector("ul") as HTMLUListElement;
+    const owner = workspaceRuntimeOwnerKey(WORKSPACE_SESSION);
+    act(() => {
+      useActivityStore.getState().invalidateStarred(owner, WORKSPACE_SESSION.runtimeGeneration);
+      fireEvent.scroll(list, { target: { scrollTop: 0 } });
+    });
+    await waitFor(() => expect(fetchWorkspaceStarredMessages).toHaveBeenCalledTimes(2));
+    fireEvent.scroll(list, { target: { scrollTop: 0 } });
+    expect(fetchWorkspaceStarredMessages).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      resolveRefresh({ messages: [], nextPageMarker: null, hasMore: false });
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("Workspace starred message")).not.toBeInTheDocument();
+  });
+
+  it("keeps pagination blocked when a superseded head request completes", async () => {
+    setWorkspaceSession();
+    seedWorkspaceMessengerContext();
+    interface Page {
+      messages: WorkspaceMessengerMessageDto[];
+      nextPageMarker: null;
+      hasMore: boolean;
+    }
+    let resolveOld!: (page: Page) => void;
+    let resolveNew!: (page: Page) => void;
+    fetchWorkspaceStarredMessages
+      .mockResolvedValueOnce({
+        messages: [createWorkspaceMessage()],
+        nextPageMarker: "older",
+        hasMore: true,
+      })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveOld = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveNew = resolve;
+        }),
+      );
+    const { container } = renderActivityPage("/activity/starred");
+    expect(await screen.findByText("Workspace starred message")).toBeInTheDocument();
+    const owner = workspaceRuntimeOwnerKey(WORKSPACE_SESSION);
+    act(() =>
+      useActivityStore.getState().invalidateStarred(owner, WORKSPACE_SESSION.runtimeGeneration),
+    );
+    await waitFor(() => expect(fetchWorkspaceStarredMessages).toHaveBeenCalledTimes(2));
+    const oldSignal = fetchWorkspaceStarredMessages.mock.calls[1]?.[0].signal as AbortSignal;
+    act(() =>
+      useActivityStore.getState().invalidateStarred(owner, WORKSPACE_SESSION.runtimeGeneration),
+    );
+    await waitFor(() => expect(fetchWorkspaceStarredMessages).toHaveBeenCalledTimes(3));
+    expect(oldSignal.aborted).toBe(true);
+    await act(async () => {
+      resolveOld({ messages: [], nextPageMarker: null, hasMore: false });
+      await Promise.resolve();
+    });
+    fireEvent.scroll(container.querySelector("ul") as HTMLUListElement, {
+      target: { scrollTop: 0 },
+    });
+    expect(fetchWorkspaceStarredMessages).toHaveBeenCalledTimes(3);
+    await act(async () => {
+      resolveNew({ messages: [], nextPageMarker: null, hasMore: false });
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("Workspace starred message")).not.toBeInTheDocument();
+  });
+
   it("opens Workspace starred message in the Workspace messenger route", async () => {
     setWorkspaceSession();
     seedWorkspaceMessengerContext();

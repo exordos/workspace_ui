@@ -139,6 +139,19 @@ export function createActivityRealtimeApplier(
   return {
     applyEvent(event, context) {
       if (!isCurrentActiveOwner(context, options)) return;
+      if (
+        event.type === "message" &&
+        (event.kind === "message.updated" || event.kind === "message.deleted")
+      ) {
+        useActivityStore
+          .getState()
+          .applyStarredEvent(
+            context.ownerKey,
+            options.getViewGeneration?.() ?? context.owner.runtimeGeneration,
+            event.message.uuid,
+            event.kind === "message.deleted" ? false : event.message.starred,
+          );
+      }
       const mutation = activityMutationForEvent(event);
       const liveMessageMutation = liveMentionMessageMutationForEvent(event);
       if (mutation == null && liveMessageMutation == null) return;
@@ -161,14 +174,20 @@ export function createActivityRealtimeApplier(
       if (!isCurrentActiveOwner(context, options)) return;
 
       if (state.mode === "reconnecting" || (state.mode === "catching_up" && hasConnected)) {
-        refreshAfterReconnect ||= hasConnected;
+        refreshAfterReconnect = true;
         return;
       }
       if (state.mode !== "connected") return;
 
-      if (hasConnected && refreshAfterReconnect) {
+      if (refreshAfterReconnect) {
         refreshAfterReconnect = false;
         useActivityStore.getState().invalidateUnreadMentions(context.ownerKey);
+        useActivityStore
+          .getState()
+          .invalidateStarred(
+            context.ownerKey,
+            options.getViewGeneration?.() ?? context.owner.runtimeGeneration,
+          );
       }
       hasConnected = true;
     },
