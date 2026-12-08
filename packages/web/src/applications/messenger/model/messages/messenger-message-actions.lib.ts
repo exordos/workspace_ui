@@ -135,6 +135,8 @@ export interface MessengerMessageActionStoreApi {
     | "applyLiveCreatedMessage"
     | "applyLiveKnownBodyMutation"
     | "confirmMessagesReadUpTo"
+    | "beginStarredMessageAction"
+    | "finishStarredMessageAction"
     | "removeMessage"
     | "messageMutationRevision"
     | "messageMutationRevisionById"
@@ -157,7 +159,11 @@ export interface MessengerMessageActionBaseOptions {
 
 export type MessengerMessageActionResult =
   | { status: "applied"; ownerKey: string; message: MessengerMessage | null }
-  | { status: "skipped"; ownerKey: string | null; reason: "missing-context" | "stale-owner" };
+  | {
+      status: "skipped";
+      ownerKey: string | null;
+      reason: "missing-context" | "stale-owner" | "already-pending";
+    };
 
 export type SendMessengerMessageOptions = MessengerMessageActionBaseOptions & {
   streamUuid: MessengerUuid;
@@ -245,89 +251,98 @@ export async function setMessengerMessageStarred({
   const stale = { status: "skipped", ownerKey, reason: "stale-owner" } as const;
   if (!isCurrent() || (initialOwner != null && initialOwner !== ownerKey)) return stale;
 
-  let capturedMutationRevision = store.getState().messageMutationRevision;
-  const requestOptions = buildMessengerRequestOptions(runtimeContext, clientOptions, signal);
-  let actionError: unknown;
-  let actionFailed = false;
-  let dto: WorkspaceMessengerMessageDto;
+  const pendingToken = store
+    .getState()
+    .beginStarredMessageAction(messageUuid, runtimeContext.runtimeGeneration);
+  if (pendingToken == null) return { status: "skipped", ownerKey, reason: "already-pending" };
+
   try {
-    dto = await runStarRequest(requestOptions, (options) =>
-      (client.setMessageStarred ?? defaultSetMessageStarred)(options, messageUuid, starred),
-    );
-  } catch (error) {
-    if (!isCurrent()) return stale;
-    if (
-      error instanceof MessengerApiError &&
-      error.status >= 400 &&
-      error.status < 500 &&
-      error.status !== 408
-    )
-      throw error;
-    actionError = error;
-    actionFailed = true;
-    capturedMutationRevision = store.getState().messageMutationRevision;
+    let capturedMutationRevision = store.getState().messageMutationRevision;
+    const requestOptions = buildMessengerRequestOptions(runtimeContext, clientOptions, signal);
+    let actionError: unknown;
+    let actionFailed = false;
+    let dto: WorkspaceMessengerMessageDto;
     try {
       dto = await runStarRequest(requestOptions, (options) =>
-        (client.getMessage ?? defaultGetMessage)(options, messageUuid),
+        (client.setMessageStarred ?? defaultSetMessageStarred)(options, messageUuid, starred),
       );
-    } catch {
+    } catch (error) {
       if (!isCurrent()) return stale;
-      throw error;
+      if (
+        error instanceof MessengerApiError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408
+      )
+        throw error;
+      actionError = error;
+      actionFailed = true;
+      capturedMutationRevision = store.getState().messageMutationRevision;
+      try {
+        dto = await runStarRequest(requestOptions, (options) =>
+          (client.getMessage ?? defaultGetMessage)(options, messageUuid),
+        );
+      } catch {
+        if (!isCurrent()) return stale;
+        throw error;
+      }
     }
-  }
-  if (!isCurrent()) return stale;
-  if (
-    dto.uuid !== messageUuid ||
-    dto.project_id !== runtimeContext.projectId ||
-    dto.user_uuid !== runtimeContext.userUuid ||
-    (!actionFailed && dto.starred !== starred)
-  ) {
-    throw new Error("invalid-message");
-  }
-  const currentState = store.getState();
-  if (
-    (currentState.messageMutationRevisionById[messageUuid] ?? 0) > capturedMutationRevision &&
-    currentState.messagesById[messageUuid] != null &&
-    currentState.messagesById[messageUuid]?.starred !== dto.starred
-  ) {
-    // The event and action response may have crossed in either order. Read a fresh snapshot.
-    capturedMutationRevision = currentState.messageMutationRevision;
-    dto = await runStarRequest(requestOptions, (options) =>
-      (client.getMessage ?? defaultGetMessage)(options, messageUuid),
-    );
     if (!isCurrent()) return stale;
     if (
       dto.uuid !== messageUuid ||
       dto.project_id !== runtimeContext.projectId ||
-      dto.user_uuid !== runtimeContext.userUuid
+      dto.user_uuid !== runtimeContext.userUuid ||
+      (!actionFailed && dto.starred !== starred)
     ) {
       throw new Error("invalid-message");
     }
+    const currentState = store.getState();
+    if (
+      (currentState.messageMutationRevisionById[messageUuid] ?? 0) > capturedMutationRevision &&
+      currentState.messagesById[messageUuid] != null &&
+      currentState.messagesById[messageUuid]?.starred !== dto.starred
+    ) {
+      // The event and action response may have crossed in either order. Read a fresh snapshot.
+      capturedMutationRevision = currentState.messageMutationRevision;
+      dto = await runStarRequest(requestOptions, (options) =>
+        (client.getMessage ?? defaultGetMessage)(options, messageUuid),
+      );
+      if (!isCurrent()) return stale;
+      if (
+        dto.uuid !== messageUuid ||
+        dto.project_id !== runtimeContext.projectId ||
+        dto.user_uuid !== runtimeContext.userUuid
+      ) {
+        throw new Error("invalid-message");
+      }
+    }
+    const accepted = acceptMessageUpdate({
+      source: "http",
+      ownerKey,
+      isCurrent,
+      message: adaptMessengerMessage(dto),
+      capturedMutationRevision,
+      store,
+      patchCache: cache.patchCachedMessage,
+      project: (message, messagesById) =>
+        getMessengerStoreForOwner(ownerKey)
+          ?.getState()
+          .applyMessagePointer(ownerKey, message, messagesById),
+    });
+    if (accepted.status === "stale-owner") return stale;
+    if (accepted.cacheWrite != null) await accepted.cacheWrite;
+    if (!isCurrent()) return stale;
+    if (
+      actionFailed &&
+      accepted.message?.starred !== starred &&
+      !(accepted.message == null && accepted.shouldProject() && dto.starred === starred)
+    ) {
+      throw actionError;
+    }
+    return { status: "applied", ownerKey, message: accepted.message };
+  } finally {
+    store.getState().finishStarredMessageAction(messageUuid, pendingToken);
   }
-  const accepted = acceptMessageUpdate({
-    source: "http",
-    ownerKey,
-    isCurrent,
-    message: adaptMessengerMessage(dto),
-    capturedMutationRevision,
-    store,
-    patchCache: cache.patchCachedMessage,
-    project: (message, messagesById) =>
-      getMessengerStoreForOwner(ownerKey)
-        ?.getState()
-        .applyMessagePointer(ownerKey, message, messagesById),
-  });
-  if (accepted.status === "stale-owner") return stale;
-  if (accepted.cacheWrite != null) await accepted.cacheWrite;
-  if (!isCurrent()) return stale;
-  if (
-    actionFailed &&
-    accepted.message?.starred !== starred &&
-    !(accepted.message == null && accepted.shouldProject() && dto.starred === starred)
-  ) {
-    throw actionError;
-  }
-  return { status: "applied", ownerKey, message: accepted.message };
 }
 
 export interface MarkMessengerMessagesReadUpToOptions extends MessengerMessageActionBaseOptions {

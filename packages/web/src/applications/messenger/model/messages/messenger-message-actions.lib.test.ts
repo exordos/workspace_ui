@@ -652,6 +652,124 @@ describe("messenger message actions", () => {
     expect(patchCachedMessage).toHaveBeenCalled();
   });
 
+  it("deduplicates an in-flight star action even when the message is not loaded", async () => {
+    const runtimeContext = createRuntimeContext();
+    prepareStoreOwner(runtimeContext);
+    const response = createDeferred<WorkspaceMessengerMessageDto>();
+    const setMessageStarred = vi.fn(() => response.promise);
+    const options = {
+      runtimeContext,
+      messageUuid: MESSAGE_A,
+      starred: true,
+      client: { setMessageStarred },
+    };
+
+    const first = setMessengerMessageStarred(options);
+    expect(
+      useWorkspaceMessageStore.getState().starredPendingByMessageId[MESSAGE_A]?.generation,
+    ).toBe(1);
+    await expect(setMessengerMessageStarred(options)).resolves.toMatchObject({
+      status: "skipped",
+      reason: "already-pending",
+    });
+    expect(setMessageStarred).toHaveBeenCalledTimes(1);
+    response.resolve(createMessageDto({ starred: true }));
+    await first;
+    expect(
+      useWorkspaceMessageStore.getState().starredPendingByMessageId[MESSAGE_A],
+    ).toBeUndefined();
+  });
+
+  it("keeps pending star actions while recovering message projections", async () => {
+    const runtimeContext = createRuntimeContext();
+    prepareStoreOwner(runtimeContext);
+    const response = createDeferred<WorkspaceMessengerMessageDto>();
+    const setMessageStarred = vi.fn(() => response.promise);
+    const options = {
+      runtimeContext,
+      messageUuid: MESSAGE_A,
+      starred: true,
+      client: { setMessageStarred },
+    };
+
+    const first = setMessengerMessageStarred(options);
+    useWorkspaceMessageStore.getState().clear({ preserveRemovedStreams: true });
+    await expect(setMessengerMessageStarred(options)).resolves.toMatchObject({
+      status: "skipped",
+      reason: "already-pending",
+    });
+    expect(setMessageStarred).toHaveBeenCalledTimes(1);
+    response.resolve(createMessageDto({ starred: true }));
+    await first;
+    expect(
+      useWorkspaceMessageStore.getState().starredPendingByMessageId[MESSAGE_A],
+    ).toBeUndefined();
+  });
+
+  it("does not clear a newer generation's pending star action when the old request finishes", async () => {
+    let runtimeContext = createRuntimeContext();
+    prepareStoreOwner(runtimeContext);
+    const firstResponse = createDeferred<WorkspaceMessengerMessageDto>();
+    const secondResponse = createDeferred<WorkspaceMessengerMessageDto>();
+    const first = setMessengerMessageStarred({
+      runtimeContext,
+      getRuntimeContext: () => runtimeContext,
+      messageUuid: MESSAGE_A,
+      starred: true,
+      client: { setMessageStarred: () => firstResponse.promise },
+    });
+    runtimeContext = createRuntimeContext({ runtimeGeneration: 2 });
+    const second = setMessengerMessageStarred({
+      runtimeContext,
+      getRuntimeContext: () => runtimeContext,
+      messageUuid: MESSAGE_A,
+      starred: true,
+      client: { setMessageStarred: () => secondResponse.promise },
+    });
+    firstResponse.resolve(createMessageDto({ starred: true }));
+    await expect(first).resolves.toMatchObject({ status: "skipped", reason: "stale-owner" });
+    expect(
+      useWorkspaceMessageStore.getState().starredPendingByMessageId[MESSAGE_A]?.generation,
+    ).toBe(2);
+    secondResponse.resolve(createMessageDto({ starred: true }));
+    await second;
+    expect(
+      useWorkspaceMessageStore.getState().starredPendingByMessageId[MESSAGE_A],
+    ).toBeUndefined();
+  });
+
+  it("does not clear a replacement action after the message store is reset", async () => {
+    const runtimeContext = createRuntimeContext();
+    prepareStoreOwner(runtimeContext);
+    const firstResponse = createDeferred<WorkspaceMessengerMessageDto>();
+    const secondResponse = createDeferred<WorkspaceMessengerMessageDto>();
+    const first = setMessengerMessageStarred({
+      runtimeContext,
+      messageUuid: MESSAGE_A,
+      starred: true,
+      client: { setMessageStarred: () => firstResponse.promise },
+    });
+    useWorkspaceMessageStore.getState().clear();
+    const second = setMessengerMessageStarred({
+      runtimeContext,
+      messageUuid: MESSAGE_A,
+      starred: true,
+      client: { setMessageStarred: () => secondResponse.promise },
+    });
+    const secondToken =
+      useWorkspaceMessageStore.getState().starredPendingByMessageId[MESSAGE_A]?.token;
+    firstResponse.resolve(createMessageDto({ starred: true }));
+    await first;
+    expect(useWorkspaceMessageStore.getState().starredPendingByMessageId[MESSAGE_A]?.token).toBe(
+      secondToken,
+    );
+    secondResponse.resolve(createMessageDto({ starred: true }));
+    await second;
+    expect(
+      useWorkspaceMessageStore.getState().starredPendingByMessageId[MESSAGE_A],
+    ).toBeUndefined();
+  });
+
   it("recovers a lost action response when the server confirms the new state", async () => {
     const runtimeContext = createRuntimeContext();
     prepareStoreOwner(runtimeContext);

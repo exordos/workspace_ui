@@ -77,7 +77,6 @@ export interface ChatPageWorkspaceMessageListSectionProps {
   onCopyMessageText?: (messageUuid: MessengerUuid, selectedText?: string) => void | Promise<void>;
   onToggleMessageReaction?: (messageUuid: MessengerUuid, emojiName: string) => void | Promise<void>;
   onSetMessageStarred?: WorkspaceMessageListActions["onSetMessageStarred"];
-  starredActionScope?: string;
   onDownloadFile?: (file: WorkspaceMessageFileReference) => void | Promise<void>;
   downloadOwnerKey?: string | null;
   onLoadWorkspaceFilePreview?: (

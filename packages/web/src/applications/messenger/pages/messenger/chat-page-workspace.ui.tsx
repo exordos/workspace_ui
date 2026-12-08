@@ -4193,7 +4193,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
             onCopyMessageText={handleCopyMessageText}
             onToggleMessageReaction={handleToggleMessageReaction}
             onSetMessageStarred={handleSetMessageStarred}
-            starredActionScope={JSON.stringify([ownerKey, runtimeContext?.runtimeGeneration])}
             onDownloadFile={handleDownloadFile}
             downloadOwnerKey={ownerKey}
             onLoadWorkspaceFilePreview={handleLoadWorkspaceFilePreview}

@@ -14,6 +14,7 @@ export interface WorkspaceMessageStoreData {
   conversationWindowsById: Record<MessengerConversationId, WorkspaceConversationWindow>;
   messagesLoadingByConversationId: Record<MessengerConversationId, boolean>;
   messagesErrorByConversationId: Record<MessengerConversationId, string | null>;
+  starredPendingByMessageId: Record<MessengerUuid, { generation: number; token: symbol }>;
   messageMutationRevision: number;
   messageMutationRevisionById: Record<MessengerUuid, number>;
   deletedMessageRevisionById: Record<MessengerUuid, number>;
@@ -105,6 +106,8 @@ export interface WorkspaceConversationMessagesStatus {
 
 export interface WorkspaceMessageStoreState extends WorkspaceMessageStoreData {
   setOwner: (ownerKey: string | null, preserveExisting: boolean) => void;
+  beginStarredMessageAction: (messageUuid: MessengerUuid, generation: number) => symbol | null;
+  finishStarredMessageAction: (messageUuid: MessengerUuid, token: symbol) => void;
   // Возвращают установленное окно, в том числе если подписчик сразу заменил его.
   replaceConversationWindow: (
     input: WorkspaceConversationWindowReplaceInput,

@@ -215,46 +215,60 @@ function WorkspaceMessageSelectionHarness({
 }
 
 describe("starred messages", () => {
-  it("keeps a pending action locked across remounts and scopes it to the runtime", async () => {
+  it("reflects pending operations from the message model across remounts", () => {
     setLocale("en");
-    let finishAction: (() => void) | undefined;
-    const onSetMessageStarred = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finishAction = resolve;
-        }),
-    );
+    const onSetMessageStarred = vi.fn();
     const message = createWorkspaceMessage();
-    const renderList = (scope: string) => (
-      <WorkspaceMessageList
-        messages={[message]}
-        currentUserUuid="current-user-uuid"
-        conversationId="topic:stream-uuid-1:topic-uuid-1"
-        actions={{ onSetMessageStarred, starredActionScope: scope }}
-      />
-    );
-    const first = render(renderList("owner:generation-1"));
-    const button = screen.getByRole("button", { name: "Add to starred messages" });
+    const token = Symbol("star");
+    const runtime: WorkspaceRuntimeContext = {
+      accountId: "account",
+      instanceId: "instance",
+      organizationId: "organization",
+      organizationOrigin: "https://workspace.example.test",
+      projectId: message.projectId,
+      userUuid: "current-user-uuid",
+      accessToken: "synthetic-token",
+      runtimeGeneration: 1,
+    };
+    const auth = vi.spyOn(useWorkspaceAuthStore.getState(), "getCurrentRuntimeContext");
+    auth.mockReturnValue(runtime);
+    const previousMessageState = useWorkspaceMessageStore.getState();
+    useWorkspaceMessageStore.getState().setOwner(workspaceRuntimeOwnerKey(runtime), false);
+    function List() {
+      return (
+        <WorkspaceMessageList
+          messages={[message]}
+          currentUserUuid="current-user-uuid"
+          conversationId="topic:stream-uuid-1:topic-uuid-1"
+          actions={{ onSetMessageStarred }}
+        />
+      );
+    }
     act(() => {
-      button.click();
-      button.click();
+      useWorkspaceMessageStore.setState({
+        starredPendingByMessageId: { [message.uuid]: { generation: 1, token } },
+      });
     });
-    expect(onSetMessageStarred).toHaveBeenCalledTimes(1);
+    const first = render(<List />);
+    const button = screen.getByRole("button", { name: "Add to starred messages" });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("aria-busy", "true");
 
     first.unmount();
-    const next = render(renderList("owner:generation-1"));
+    const next = render(<List />);
     expect(screen.getByRole("button", { name: "Add to starred messages" })).toBeDisabled();
-    next.rerender(renderList("owner:generation-2"));
+    auth.mockReturnValue({ ...runtime, runtimeGeneration: 2 });
+    next.rerender(<List />);
     expect(screen.getByRole("button", { name: "Add to starred messages" })).toBeEnabled();
-    next.rerender(renderList("owner:generation-1"));
+    auth.mockReturnValue(runtime);
+    next.rerender(<List />);
     act(() => {
-      finishAction?.();
+      useWorkspaceMessageStore.setState({ starredPendingByMessageId: {} });
     });
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Add to starred messages" })).toBeEnabled(),
-    );
+    expect(screen.getByRole("button", { name: "Add to starred messages" })).toBeEnabled();
+    next.unmount();
+    useWorkspaceMessageStore.setState(previousMessageState, true);
+    auth.mockRestore();
   });
 
   it("sets and clears the starred flag from the message bubble", async () => {

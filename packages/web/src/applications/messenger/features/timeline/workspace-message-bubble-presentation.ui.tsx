@@ -27,7 +27,6 @@ import {
   renderWorkspaceMessageBodySegments,
 } from "~/shared/lib/workspace-message-render/workspace-message-render.lib";
 import type { WorkspaceSecretUrnReference } from "~/shared/lib/workspace-reference-urn.lib";
-import { Icon } from "~/shared/ui/icon";
 import { WorkspaceMessageQuoteFrame } from "~/shared/ui/workspace-message-quote-frame";
 import { collectWorkspaceMessageFileReferences } from "./messenger-workspace-message-body-files.lib";
 import { WorkspaceMessageBody } from "./messenger-workspace-message-body.ui";
@@ -52,19 +51,8 @@ import {
   type WorkspaceMessageQuickReaction,
 } from "./workspace-message-quick-reactions.lib";
 import { WorkspaceMessageQuote } from "./workspace-message-quote.ui";
+import { WorkspaceMessageStarred } from "./workspace-message-starred.ui";
 import { WorkspaceMessageTimeView } from "./workspace-message-time-view.ui";
-
-const pendingStarActions = new Set<string>();
-const starActionListeners = new Set<() => void>();
-
-function subscribeStarActions(listener: () => void): () => void {
-  starActionListeners.add(listener);
-  return () => starActionListeners.delete(listener);
-}
-
-function notifyStarActions(): void {
-  for (const listener of starActionListeners) listener();
-}
 import { WorkspaceMessageTopicLink } from "./workspace-message-topic-link.ui";
 import type { WorkspaceMessageBubbleProps } from "./workspace-message-bubble.types";
 import type { WorkspaceMessageListItem } from "./workspace-message-list.types";
@@ -527,12 +515,6 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     const owner = resolveMessageOwner(message, currentUserUuid);
     const isOwn = owner === "own";
     const serverMessage = message.kind === "server" ? message.message : null;
-    const starActionKey = JSON.stringify([actions?.starredActionScope, serverMessage?.uuid]);
-    const starPending = React.useSyncExternalStore(
-      subscribeStarActions,
-      () => pendingStarActions.has(starActionKey),
-      () => false,
-    );
     const passiveContentEnabled = !isPreview && !locked && passiveLoadersEnabled;
     const interactiveServerMessage = isPreview ? null : serverMessage;
     const outgoingMessage = message.kind === "outgoing" ? message.message : null;
@@ -918,51 +900,11 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
         tabIndex={isPreview || containsInteractiveBody ? undefined : 0}
       >
         {showStarredMarker && serverMessage != null ? (
-          <div
-            className="absolute right-2 top-3 z-10"
-            data-message-starred={serverMessage.starred ? "true" : "false"}
-          >
-            {serverMessage.starred ? (
-              <Icon
-                name="selected_bookmark_icon"
-                size={22}
-                className={`pointer-events-none absolute -right-px -top-px text-indicator-red ${interactiveActions?.onSetMessageStarred != null ? "group-hover/workspace-message-bubble:opacity-0 group-focus-visible/workspace-message-bubble:opacity-0 group-has-[:focus-visible]/workspace-message-bubble:opacity-0 [@media(hover:none)]:opacity-0" : ""}`}
-              />
-            ) : null}
-            {interactiveActions?.onSetMessageStarred != null ? (
-              <button
-                type="button"
-                className="pointer-events-none flex h-5 w-5 items-center justify-center rounded text-text-muted opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/workspace-message-bubble:pointer-events-auto group-hover/workspace-message-bubble:opacity-100 group-focus-visible/workspace-message-bubble:pointer-events-auto group-focus-visible/workspace-message-bubble:opacity-100 group-has-[:focus-visible]/workspace-message-bubble:pointer-events-auto group-has-[:focus-visible]/workspace-message-bubble:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
-                aria-label={t(
-                  serverMessage.starred ? "message.removeFromStarred" : "message.addToStarred",
-                )}
-                aria-pressed={serverMessage.starred}
-                disabled={starPending}
-                aria-busy={starPending || undefined}
-                onClick={async (event) => {
-                  event.stopPropagation();
-                  if (pendingStarActions.has(starActionKey)) return;
-                  pendingStarActions.add(starActionKey);
-                  notifyStarActions();
-                  try {
-                    await interactiveActions.onSetMessageStarred?.(
-                      serverMessage.uuid,
-                      !serverMessage.starred,
-                    );
-                  } finally {
-                    pendingStarActions.delete(starActionKey);
-                    notifyStarActions();
-                  }
-                }}
-              >
-                <Icon
-                  name={serverMessage.starred ? "selected_bookmark_icon" : "marker_outline"}
-                  size={serverMessage.starred ? 22 : 16}
-                  className={serverMessage.starred ? "text-indicator-red" : undefined}
-                />
-              </button>
-            ) : null}
-          </div>
+          <WorkspaceMessageStarred
+            messageUuid={serverMessage.uuid}
+            starred={serverMessage.starred}
+            onSetMessageStarred={interactiveActions?.onSetMessageStarred}
+          />
         ) : null}
         <WorkspaceMessageBubbleQuickActions
           actions={quickActionItems}
