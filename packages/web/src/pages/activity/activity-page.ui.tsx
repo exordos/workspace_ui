@@ -23,7 +23,6 @@ import {
 } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
 import { useOpenSearch } from "~/shared/contexts/open-search";
-import { isAbortError } from "~/shared/lib/abort-error";
 import { createLogger } from "~/shared/lib/logger";
 import { computeScrollTopAfterPrepend } from "~/shared/lib/scroll-prepend-anchor.lib";
 import {
@@ -50,6 +49,7 @@ const EMPTY_ACTIVITY_MESSAGES: MessengerMessage[] = [];
 
 interface ActivityMessagesState {
   collectionKey: string | null;
+  headRequestVersion: number;
   messages: MessengerMessage[];
   nextCursor: string | null;
   hasMore: boolean;
@@ -173,10 +173,17 @@ export const ActivityPage: React.FC = () => {
     (state) => state.unreadMentionsRuntimeGeneration,
   );
   const unreadMentionsStatus = useActivityStore((state) => state.unreadMentionsStatus);
+  const starredVersion = useActivityStore((state) =>
+    state.starredTracking?.ownerKey === ownerKey &&
+    state.starredTracking.generation === runtimeContext?.runtimeGeneration
+      ? state.starredTracking.version
+      : 0,
+  );
   const openWorkspaceForward = useWorkspaceForwardMessageStore((s) => s.open);
   const [mentionsFilter, setMentionsFilter] = useState<ActivityMentionsFilter>("all");
   const [activityMessagesState, setActivityMessagesState] = useState<ActivityMessagesState>({
     collectionKey: null,
+    headRequestVersion: 0,
     messages: EMPTY_ACTIVITY_MESSAGES,
     nextCursor: null,
     hasMore: false,
@@ -192,6 +199,8 @@ export const ActivityPage: React.FC = () => {
   const pendingScrollRestoreRef = useRef<{ scrollTop: number; scrollHeight: number } | null>(null);
   const loadMoreAbortRef = useRef<AbortController | null>(null);
   const requestVersionRef = useRef(0);
+  const headRequestRef = useRef<{ controller: AbortController; version: number } | null>(null);
+  const settledStarredVersionRef = useRef<number | null>(null);
   const paginationArmedRef = useRef(true);
 
   const validFilter: ActivityPageFilter | null =
@@ -200,6 +209,12 @@ export const ActivityPage: React.FC = () => {
       : null;
   const activityMessageFilter: ActivityMessageFilter | null =
     validFilter === "starred" || validFilter === "mentions" ? validFilter : null;
+  useEffect(() => {
+    if (activityMessageFilter !== "starred" || ownerKey == null || runtimeContext == null) return;
+    const generation = runtimeContext.runtimeGeneration;
+    useActivityStore.getState().startStarredTracking(ownerKey, generation);
+    return () => useActivityStore.getState().stopStarredTracking(ownerKey, generation);
+  }, [activityMessageFilter, ownerKey, runtimeContext]);
   const activityCollection =
     activityMessageFilter === "mentions"
       ? `${activityMessageFilter}:${mentionsFilter}`
@@ -267,11 +282,18 @@ export const ActivityPage: React.FC = () => {
     }
 
     const controller = new AbortController();
+    const starredRequestVersion =
+      activityMessageFilter === "starred"
+        ? useActivityStore
+            .getState()
+            .beginStarredRequest(ownerKey!, runtimeContext.runtimeGeneration)
+        : null;
     loadMoreAbortRef.current?.abort();
     loadMoreAbortRef.current = null;
     pendingScrollRestoreRef.current = null;
     const requestVersion = requestVersionRef.current + 1;
     requestVersionRef.current = requestVersion;
+    headRequestRef.current = { controller, version: requestVersion };
     queueMicrotask(() => {
       if (
         controller.signal.aborted ||
@@ -285,6 +307,7 @@ export const ActivityPage: React.FC = () => {
           current.collectionKey === collectionKey && current.messages.length > 0;
         return {
           collectionKey,
+          headRequestVersion: current.headRequestVersion,
           messages: hasCurrentMessages ? current.messages : EMPTY_ACTIVITY_MESSAGES,
           nextCursor: hasCurrentMessages ? current.nextCursor : null,
           hasMore: hasCurrentMessages && current.hasMore,
@@ -307,15 +330,29 @@ export const ActivityPage: React.FC = () => {
       .then((page) => {
         if (
           controller.signal.aborted ||
+          (starredRequestVersion != null &&
+            useActivityStore.getState().starredTracking?.version !== starredRequestVersion) ||
           requestVersionRef.current !== requestVersion ||
           !isRuntimeContextCurrent(requestRuntimeContext)
         ) {
           return;
         }
+        if (starredRequestVersion != null) {
+          const accepted = useActivityStore.getState().finishStarredRequest(
+            ownerKey!,
+            requestRuntimeContext.runtimeGeneration,
+            starredRequestVersion,
+            page.messages.map((message) => message.uuid),
+            true,
+          );
+          if (!accepted) return;
+          settledStarredVersionRef.current = starredRequestVersion;
+        }
         setActivityMessagesState((current) => {
           if (current.collectionKey !== collectionKey) return current;
           return {
             collectionKey,
+            headRequestVersion: requestVersion,
             messages: sortUniqueActivityMessages(page.messages, activityMessageOrder),
             nextCursor: page.nextCursor,
             hasMore: page.hasMore,
@@ -328,17 +365,30 @@ export const ActivityPage: React.FC = () => {
         });
       })
       .catch((error: unknown) => {
-        if (isAbortError(error) || controller.signal.aborted) return;
+        if (controller.signal.aborted) return;
         if (
+          (starredRequestVersion != null &&
+            useActivityStore.getState().starredTracking?.version !== starredRequestVersion) ||
           requestVersionRef.current !== requestVersion ||
           !isRuntimeContextCurrent(requestRuntimeContext)
         ) {
           return;
         }
+        if (starredRequestVersion != null) {
+          useActivityStore
+            .getState()
+            .finishStarredRequest(
+              ownerKey!,
+              requestRuntimeContext.runtimeGeneration,
+              starredRequestVersion,
+              [],
+            );
+        }
         setActivityMessagesState((current) => {
           if (current.collectionKey !== collectionKey) return current;
           return {
             ...current,
+            headRequestVersion: requestVersion,
             isInitialLoading: false,
             isRefreshing: false,
             error: true,
@@ -352,6 +402,7 @@ export const ActivityPage: React.FC = () => {
 
     return () => {
       controller.abort();
+      if (headRequestRef.current?.controller === controller) headRequestRef.current = null;
       loadMoreAbortRef.current?.abort();
       loadMoreAbortRef.current = null;
     };
@@ -362,7 +413,15 @@ export const ActivityPage: React.FC = () => {
     mentionsFilter,
     reloadVersion,
     runtimeContext,
+    ownerKey,
+    starredVersion,
   ]);
+
+  useLayoutEffect(() => {
+    if (headRequestRef.current?.version === activityMessagesState.headRequestVersion) {
+      headRequestRef.current = null;
+    }
+  }, [activityMessagesState.headRequestVersion]);
 
   useLayoutEffect(() => {
     if (collectionKey == null) {
@@ -418,6 +477,10 @@ export const ActivityPage: React.FC = () => {
       isInitialLoading ||
       isRefreshing ||
       isLoadingMore ||
+      headRequestRef.current != null ||
+      (activityMessageFilter === "starred" &&
+        useActivityStore.getState().starredTracking?.version !==
+          settledStarredVersionRef.current) ||
       loadMoreAbortRef.current != null
     ) {
       return;
@@ -432,6 +495,12 @@ export const ActivityPage: React.FC = () => {
     }
 
     const controller = new AbortController();
+    const starredRequestVersion =
+      activityMessageFilter === "starred"
+        ? useActivityStore
+            .getState()
+            .beginStarredRequest(ownerKey!, runtimeContext.runtimeGeneration)
+        : null;
     loadMoreAbortRef.current = controller;
     const requestRuntimeContext = runtimeContext;
     const requestCollectionKey = collectionKey;
@@ -455,10 +524,21 @@ export const ActivityPage: React.FC = () => {
       .then((page) => {
         if (
           controller.signal.aborted ||
+          (starredRequestVersion != null &&
+            useActivityStore.getState().starredTracking?.version !== starredRequestVersion) ||
           requestVersionRef.current !== requestVersion ||
           !isRuntimeContextCurrent(requestRuntimeContext)
         ) {
           return;
+        }
+        if (starredRequestVersion != null) {
+          const accepted = useActivityStore.getState().finishStarredRequest(
+            ownerKey!,
+            requestRuntimeContext.runtimeGeneration,
+            starredRequestVersion,
+            page.messages.map((message) => message.uuid),
+          );
+          if (!accepted) return;
         }
         setActivityMessagesState((current) => {
           if (
@@ -482,12 +562,24 @@ export const ActivityPage: React.FC = () => {
         loadMoreAbortRef.current = null;
       })
       .catch((error: unknown) => {
-        if (isAbortError(error) || controller.signal.aborted) return;
+        if (controller.signal.aborted) return;
         if (
+          (starredRequestVersion != null &&
+            useActivityStore.getState().starredTracking?.version !== starredRequestVersion) ||
           requestVersionRef.current !== requestVersion ||
           !isRuntimeContextCurrent(requestRuntimeContext)
         ) {
           return;
+        }
+        if (starredRequestVersion != null) {
+          useActivityStore
+            .getState()
+            .finishStarredRequest(
+              ownerKey!,
+              requestRuntimeContext.runtimeGeneration,
+              starredRequestVersion,
+              [],
+            );
         }
         setActivityMessagesState((current) =>
           current.collectionKey === requestCollectionKey && current.nextCursor === requestCursor
@@ -513,6 +605,7 @@ export const ActivityPage: React.FC = () => {
     runtimeContext,
     isNewestFirst,
     mentionsFilter,
+    ownerKey,
   ]);
 
   const handleListScroll = useCallback(

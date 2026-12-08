@@ -48,6 +48,26 @@ interface UnreadMentionsIndexState {
 
 export interface ActivityState extends UnreadMentionsIndexState, LiveMentionMessagesState {
   staleVersion: number;
+  starredTracking: {
+    ownerKey: string;
+    generation: number;
+    version: number;
+    known: Record<string, { starred: boolean; version: number }>;
+    loading: boolean;
+    pendingUnstarred: Record<string, true>;
+  } | null;
+  startStarredTracking: (ownerKey: string, generation: number) => void;
+  stopStarredTracking: (ownerKey: string, generation: number) => void;
+  beginStarredRequest: (ownerKey: string, generation: number) => number | null;
+  finishStarredRequest: (
+    ownerKey: string,
+    generation: number,
+    version: number,
+    uuids: readonly string[],
+    reset?: boolean,
+  ) => boolean;
+  applyStarredEvent: (ownerKey: string, generation: number, uuid: string, starred: boolean) => void;
+  invalidateStarred: (ownerKey: string, generation: number) => void;
   unreadMentionsOwnerKey: string | null;
   markStale: () => void;
   setUnreadMentionsOwner: (ownerKey: string | null) => void;
@@ -265,6 +285,91 @@ function isCurrentLiveMentionMessagesRuntime(
 
 export const useActivityStore = create<ActivityState>((set, get) => ({
   staleVersion: 0,
+  starredTracking: null,
+  startStarredTracking: (ownerKey, generation) =>
+    set({
+      starredTracking: {
+        ownerKey,
+        generation,
+        version: 0,
+        known: {},
+        loading: false,
+        pendingUnstarred: {},
+      },
+    }),
+  stopStarredTracking: (ownerKey, generation) =>
+    set((state) =>
+      state.starredTracking?.ownerKey === ownerKey &&
+      state.starredTracking.generation === generation
+        ? { starredTracking: null }
+        : state,
+    ),
+  beginStarredRequest: (ownerKey, generation) => {
+    const tracking = get().starredTracking;
+    if (tracking?.ownerKey !== ownerKey || tracking.generation !== generation) return null;
+    set({ starredTracking: { ...tracking, loading: true, pendingUnstarred: {} } });
+    return tracking.version;
+  },
+  finishStarredRequest: (ownerKey, generation, version, uuids, reset = false) => {
+    let accepted = false;
+    set((state) => {
+      const tracking = state.starredTracking;
+      if (
+        tracking?.ownerKey !== ownerKey ||
+        tracking.generation !== generation ||
+        tracking.version !== version
+      )
+        return state;
+      if (uuids.some((uuid) => tracking.pendingUnstarred[uuid])) {
+        return {
+          starredTracking: {
+            ...tracking,
+            loading: false,
+            pendingUnstarred: {},
+            version: tracking.version + 1,
+          },
+        };
+      }
+      const known: typeof tracking.known = reset ? {} : { ...tracking.known };
+      for (const uuid of uuids) {
+        if ((known[uuid]?.version ?? -1) <= version) known[uuid] = { starred: true, version };
+      }
+      accepted = true;
+      return { starredTracking: { ...tracking, known, loading: false, pendingUnstarred: {} } };
+    });
+    return accepted;
+  },
+  applyStarredEvent: (ownerKey, generation, uuid, starred) =>
+    set((state) => {
+      const tracking = state.starredTracking;
+      if (tracking?.ownerKey !== ownerKey || tracking.generation !== generation) return state;
+      const previous = tracking.known[uuid];
+      if (!starred && previous?.starred !== true) {
+        if (!tracking.loading || tracking.pendingUnstarred[uuid]) return state;
+        return {
+          starredTracking: {
+            ...tracking,
+            pendingUnstarred: { ...tracking.pendingUnstarred, [uuid]: true },
+          },
+        };
+      }
+      if (previous?.starred === starred) return state;
+      const version = tracking.version + 1;
+      return {
+        starredTracking: {
+          ...tracking,
+          version,
+          known: { ...tracking.known, [uuid]: { starred, version } },
+        },
+      };
+    }),
+  invalidateStarred: (ownerKey, generation) =>
+    set((state) => {
+      const tracking = state.starredTracking;
+      return tracking?.ownerKey === ownerKey && tracking.generation === generation
+        ? { starredTracking: { ...tracking, version: tracking.version + 1 } }
+        : state;
+    }),
   unreadMentionsOwnerKey: null,
   ...emptyUnreadMentionsIndex,
   ...emptyLiveMentionMessages,
@@ -433,6 +538,7 @@ export const useActivityStore = create<ActivityState>((set, get) => ({
   clear: () =>
     set({
       staleVersion: 0,
+      starredTracking: null,
       unreadMentionsOwnerKey: null,
       ...emptyUnreadMentionsIndex,
       ...emptyLiveMentionMessages,

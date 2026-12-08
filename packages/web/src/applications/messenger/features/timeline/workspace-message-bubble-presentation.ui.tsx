@@ -53,6 +53,18 @@ import {
 } from "./workspace-message-quick-reactions.lib";
 import { WorkspaceMessageQuote } from "./workspace-message-quote.ui";
 import { WorkspaceMessageTimeView } from "./workspace-message-time-view.ui";
+
+const pendingStarActions = new Set<string>();
+const starActionListeners = new Set<() => void>();
+
+function subscribeStarActions(listener: () => void): () => void {
+  starActionListeners.add(listener);
+  return () => starActionListeners.delete(listener);
+}
+
+function notifyStarActions(): void {
+  for (const listener of starActionListeners) listener();
+}
 import { WorkspaceMessageTopicLink } from "./workspace-message-topic-link.ui";
 import type { WorkspaceMessageBubbleProps } from "./workspace-message-bubble.types";
 import type { WorkspaceMessageListItem } from "./workspace-message-list.types";
@@ -489,7 +501,6 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     pollBody = false,
   }): React.ReactElement {
     const [quickActionsHoverRetained, setQuickActionsHoverRetained] = useState(false);
-    const [starPending, setStarPending] = useState(false);
     const quickActionsHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const cancelQuickActionsHide = () => {
       if (quickActionsHideTimer.current != null) clearTimeout(quickActionsHideTimer.current);
@@ -516,6 +527,12 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     const owner = resolveMessageOwner(message, currentUserUuid);
     const isOwn = owner === "own";
     const serverMessage = message.kind === "server" ? message.message : null;
+    const starActionKey = JSON.stringify([actions?.starredActionScope, serverMessage?.uuid]);
+    const starPending = React.useSyncExternalStore(
+      subscribeStarActions,
+      () => pendingStarActions.has(starActionKey),
+      () => false,
+    );
     const passiveContentEnabled = !isPreview && !locked && passiveLoadersEnabled;
     const interactiveServerMessage = isPreview ? null : serverMessage;
     const outgoingMessage = message.kind === "outgoing" ? message.message : null;
@@ -921,16 +938,20 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
                 )}
                 aria-pressed={serverMessage.starred}
                 disabled={starPending}
+                aria-busy={starPending || undefined}
                 onClick={async (event) => {
                   event.stopPropagation();
-                  setStarPending(true);
+                  if (pendingStarActions.has(starActionKey)) return;
+                  pendingStarActions.add(starActionKey);
+                  notifyStarActions();
                   try {
                     await interactiveActions.onSetMessageStarred?.(
                       serverMessage.uuid,
                       !serverMessage.starred,
                     );
                   } finally {
-                    setStarPending(false);
+                    pendingStarActions.delete(starActionKey);
+                    notifyStarActions();
                   }
                 }}
               >

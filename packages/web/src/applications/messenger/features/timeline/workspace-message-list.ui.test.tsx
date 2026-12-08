@@ -215,6 +215,48 @@ function WorkspaceMessageSelectionHarness({
 }
 
 describe("starred messages", () => {
+  it("keeps a pending action locked across remounts and scopes it to the runtime", async () => {
+    setLocale("en");
+    let finishAction: (() => void) | undefined;
+    const onSetMessageStarred = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishAction = resolve;
+        }),
+    );
+    const message = createWorkspaceMessage();
+    const renderList = (scope: string) => (
+      <WorkspaceMessageList
+        messages={[message]}
+        currentUserUuid="current-user-uuid"
+        conversationId="topic:stream-uuid-1:topic-uuid-1"
+        actions={{ onSetMessageStarred, starredActionScope: scope }}
+      />
+    );
+    const first = render(renderList("owner:generation-1"));
+    const button = screen.getByRole("button", { name: "Add to starred messages" });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(onSetMessageStarred).toHaveBeenCalledTimes(1);
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+
+    first.unmount();
+    const next = render(renderList("owner:generation-1"));
+    expect(screen.getByRole("button", { name: "Add to starred messages" })).toBeDisabled();
+    next.rerender(renderList("owner:generation-2"));
+    expect(screen.getByRole("button", { name: "Add to starred messages" })).toBeEnabled();
+    next.rerender(renderList("owner:generation-1"));
+    act(() => {
+      finishAction?.();
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Add to starred messages" })).toBeEnabled(),
+    );
+  });
+
   it("sets and clears the starred flag from the message bubble", async () => {
     setLocale("en");
     const onSetMessageStarred = vi.fn().mockResolvedValue(undefined);

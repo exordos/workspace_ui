@@ -65,6 +65,7 @@ export interface WorkspaceMessageListActions {
   onCopyMessageText?: (messageUuid: MessengerUuid, selectedText?: string) => void | Promise<void>;
   onToggleMessageReaction?: (messageUuid: MessengerUuid, emojiName: string) => void | Promise<void>;
   onSetMessageStarred?: (messageUuid: MessengerUuid, starred: boolean) => void | Promise<void>;
+  starredActionScope?: string;
   onOpenMentionUser?: (userUuid: MessengerUuid) => void;
   onDownloadFile?: (file: WorkspaceMessageFileReference) => void | Promise<void>;
   downloadOwnerKey?: string | null;

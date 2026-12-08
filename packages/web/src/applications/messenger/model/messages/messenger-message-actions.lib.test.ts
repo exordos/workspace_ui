@@ -4,6 +4,7 @@ import { useActivityStore } from "~/entities/activity/activity.model";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
 import type { MessengerClientOptions } from "~/shared/api/messenger-client";
+import { MessengerApiError } from "~/shared/api/messenger-client";
 import type {
   WorkspaceMessengerCreateMessageRequestBody,
   WorkspaceMessengerMessageDto,
@@ -649,6 +650,201 @@ describe("messenger message actions", () => {
     expect(result.status).toBe("applied");
     expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]?.starred).toBe(true);
     expect(patchCachedMessage).toHaveBeenCalled();
+  });
+
+  it("recovers a lost action response when the server confirms the new state", async () => {
+    const runtimeContext = createRuntimeContext();
+    prepareStoreOwner(runtimeContext);
+    useWorkspaceMessageStore
+      .getState()
+      .applyLiveCreatedMessage(adaptMessengerMessage(createMessageDto()));
+    const patchCachedMessage = vi.fn();
+    const result = await setMessengerMessageStarred({
+      runtimeContext,
+      messageUuid: MESSAGE_A,
+      starred: true,
+      client: {
+        setMessageStarred: () => Promise.reject(new TypeError("Network error")),
+        getMessage: () => Promise.resolve(createMessageDto({ starred: true })),
+      },
+      cache: { patchCachedMessage },
+    });
+    expect(result.status).toBe("applied");
+    expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]?.starred).toBe(true);
+    expect(patchCachedMessage).toHaveBeenCalled();
+  });
+
+  it("confirms a lost response after the message is no longer loaded", async () => {
+    const runtimeContext = createRuntimeContext();
+    prepareStoreOwner(runtimeContext);
+    const result = await setMessengerMessageStarred({
+      runtimeContext,
+      messageUuid: MESSAGE_A,
+      starred: true,
+      client: {
+        setMessageStarred: () => Promise.reject(new TypeError("Network error")),
+        getMessage: () => Promise.resolve(createMessageDto({ starred: true })),
+      },
+    });
+    expect(result).toMatchObject({ status: "applied", message: null });
+  });
+
+  it("does not confirm a stale recovery snapshot after deletion", async () => {
+    const runtimeContext = createRuntimeContext();
+    prepareStoreOwner(runtimeContext);
+    const refresh = createDeferred<WorkspaceMessengerMessageDto>();
+    const getMessage = vi.fn(() => refresh.promise);
+    const error = new TypeError("Network error");
+    const action = setMessengerMessageStarred({
+      runtimeContext,
+      messageUuid: MESSAGE_A,
+      starred: true,
+      client: { setMessageStarred: () => Promise.reject(error), getMessage },
+    });
+    await vi.waitFor(() => expect(getMessage).toHaveBeenCalled());
+    useWorkspaceMessageStore.getState().removeMessage(MESSAGE_A);
+    refresh.resolve(createMessageDto({ starred: true }));
+    await expect(action).rejects.toBe(error);
+  });
+
+  it("reconciles the server state and reports the action error when it did not take effect", async () => {
+    const runtimeContext = createRuntimeContext();
+    prepareStoreOwner(runtimeContext);
+    useWorkspaceMessageStore
+      .getState()
+      .applyLiveCreatedMessage(adaptMessengerMessage(createMessageDto()));
+    const error = new TypeError("Network error");
+    const action = setMessengerMessageStarred({
+      runtimeContext,
+      messageUuid: MESSAGE_A,
+      starred: true,
+      client: {
+        setMessageStarred: () => Promise.reject(error),
+        getMessage: () =>
+          Promise.resolve(createMessageDto({ payload: { kind: "markdown", content: "Updated" } })),
+      },
+      cache: { patchCachedMessage: vi.fn() },
+    });
+    await expect(action).rejects.toBe(error);
+    expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]?.starred).toBe(false);
+    expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]?.payload).toEqual({
+      kind: "markdown",
+      content: "Updated",
+    });
+  });
+
+  it("reports the original error when the network also prevents reconciliation", async () => {
+    const runtimeContext = createRuntimeContext();
+    prepareStoreOwner(runtimeContext);
+    const error = new TypeError("Network error");
+    await expect(
+      setMessengerMessageStarred({
+        runtimeContext,
+        messageUuid: MESSAGE_A,
+        starred: true,
+        client: {
+          setMessageStarred: () => Promise.reject(error),
+          getMessage: () => Promise.reject(new TypeError("Still offline")),
+        },
+      }),
+    ).rejects.toBe(error);
+  });
+
+  it("reports an explicit server rejection without issuing a recovery request", async () => {
+    const runtimeContext = createRuntimeContext();
+    prepareStoreOwner(runtimeContext);
+    const error = new MessengerApiError("Forbidden", 403, null);
+    const getMessage = vi.fn();
+    await expect(
+      setMessengerMessageStarred({
+        runtimeContext,
+        messageUuid: MESSAGE_A,
+        starred: true,
+        client: { setMessageStarred: () => Promise.reject(error), getMessage },
+      }),
+    ).rejects.toBe(error);
+    expect(getMessage).not.toHaveBeenCalled();
+  });
+
+  it("allows retry after the action and reconciliation both fail", async () => {
+    const runtimeContext = createRuntimeContext();
+    prepareStoreOwner(runtimeContext);
+    useWorkspaceMessageStore
+      .getState()
+      .applyLiveCreatedMessage(adaptMessengerMessage(createMessageDto()));
+    const setMessageStarred = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Offline"))
+      .mockResolvedValueOnce(createMessageDto({ starred: true }));
+    const client = {
+      setMessageStarred,
+      getMessage: () => Promise.reject(new TypeError("Offline")),
+    };
+    const options = { runtimeContext, messageUuid: MESSAGE_A, starred: true, client };
+    await expect(setMessengerMessageStarred(options)).rejects.toThrow("Offline");
+    await expect(setMessengerMessageStarred(options)).resolves.toMatchObject({ status: "applied" });
+    expect(setMessageStarred).toHaveBeenCalledTimes(2);
+    expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]?.starred).toBe(true);
+  });
+
+  it("times out the action and confirms its outcome with a fresh request", async () => {
+    vi.useFakeTimers();
+    try {
+      const runtimeContext = createRuntimeContext();
+      prepareStoreOwner(runtimeContext);
+      useWorkspaceMessageStore
+        .getState()
+        .applyLiveCreatedMessage(adaptMessengerMessage(createMessageDto()));
+      const action = setMessengerMessageStarred({
+        runtimeContext,
+        messageUuid: MESSAGE_A,
+        starred: true,
+        client: {
+          setMessageStarred: ({ signal }) =>
+            new Promise((_resolve, reject) => {
+              signal?.addEventListener("abort", () => reject(new Error("Request aborted")), {
+                once: true,
+              });
+            }),
+          getMessage: () => Promise.resolve(createMessageDto({ starred: true })),
+        },
+        cache: { patchCachedMessage: vi.fn() },
+      });
+      await vi.advanceTimersByTimeAsync(15_000);
+      await expect(action).resolves.toMatchObject({ status: "applied" });
+      expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]?.starred).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("discards reconciliation after the runtime changes", async () => {
+    const runtimeContext = createRuntimeContext();
+    const ownerKey = prepareStoreOwner(runtimeContext);
+    useWorkspaceMessageStore
+      .getState()
+      .applyLiveCreatedMessage(adaptMessengerMessage(createMessageDto()));
+    const refresh = createDeferred<WorkspaceMessengerMessageDto>();
+    const getMessage = vi.fn(() => refresh.promise);
+    let currentRuntime = runtimeContext;
+    const patchCachedMessage = vi.fn();
+    const action = setMessengerMessageStarred({
+      runtimeContext,
+      getRuntimeContext: () => currentRuntime,
+      messageUuid: MESSAGE_A,
+      starred: true,
+      client: {
+        setMessageStarred: () => Promise.reject(new TypeError("Network error")),
+        getMessage,
+      },
+      cache: { patchCachedMessage },
+    });
+    await vi.waitFor(() => expect(getMessage).toHaveBeenCalled());
+    currentRuntime = createRuntimeContext({ runtimeGeneration: 2 });
+    refresh.resolve(createMessageDto({ starred: true }));
+    await expect(action).resolves.toEqual({ status: "skipped", ownerKey, reason: "stale-owner" });
+    expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]?.starred).toBe(false);
+    expect(patchCachedMessage).not.toHaveBeenCalled();
   });
 
   it("reconciles an intervening realtime update with the current server state", async () => {

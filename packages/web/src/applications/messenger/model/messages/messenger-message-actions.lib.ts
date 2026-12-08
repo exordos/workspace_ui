@@ -10,6 +10,7 @@ import type {
   MessengerClientOptions,
   MessengerCollectionPage,
 } from "~/shared/api/messenger-client";
+import { MessengerApiError } from "~/shared/api/messenger-client";
 import {
   createMessage as defaultCreateMessage,
   deleteMessage as defaultDeleteMessage,
@@ -198,6 +199,28 @@ export interface MarkMessengerMessageReadOptions extends MessengerMessageActionB
   conversationIds?: readonly MessengerConversationId[];
 }
 
+const MESSAGE_STAR_REQUEST_TIMEOUT_MS = 15_000;
+
+async function runStarRequest<T>(
+  options: MessengerClientOptions,
+  request: (options: MessengerClientOptions) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const abort = () => controller.abort(options.signal?.reason);
+  if (options.signal?.aborted) abort();
+  else options.signal?.addEventListener("abort", abort, { once: true });
+  const timeout = setTimeout(
+    () => controller.abort(new DOMException("Request timed out", "TimeoutError")),
+    MESSAGE_STAR_REQUEST_TIMEOUT_MS,
+  );
+  try {
+    return await request({ ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timeout);
+    options.signal?.removeEventListener("abort", abort);
+  }
+}
+
 export async function setMessengerMessageStarred({
   runtimeContext,
   getRuntimeContext = () => runtimeContext,
@@ -224,17 +247,40 @@ export async function setMessengerMessageStarred({
 
   let capturedMutationRevision = store.getState().messageMutationRevision;
   const requestOptions = buildMessengerRequestOptions(runtimeContext, clientOptions, signal);
-  let dto = await (client.setMessageStarred ?? defaultSetMessageStarred)(
-    requestOptions,
-    messageUuid,
-    starred,
-  );
+  let actionError: unknown;
+  let actionFailed = false;
+  let dto: WorkspaceMessengerMessageDto;
+  try {
+    dto = await runStarRequest(requestOptions, (options) =>
+      (client.setMessageStarred ?? defaultSetMessageStarred)(options, messageUuid, starred),
+    );
+  } catch (error) {
+    if (!isCurrent()) return stale;
+    if (
+      error instanceof MessengerApiError &&
+      error.status >= 400 &&
+      error.status < 500 &&
+      error.status !== 408
+    )
+      throw error;
+    actionError = error;
+    actionFailed = true;
+    capturedMutationRevision = store.getState().messageMutationRevision;
+    try {
+      dto = await runStarRequest(requestOptions, (options) =>
+        (client.getMessage ?? defaultGetMessage)(options, messageUuid),
+      );
+    } catch {
+      if (!isCurrent()) return stale;
+      throw error;
+    }
+  }
   if (!isCurrent()) return stale;
   if (
     dto.uuid !== messageUuid ||
     dto.project_id !== runtimeContext.projectId ||
     dto.user_uuid !== runtimeContext.userUuid ||
-    dto.starred !== starred
+    (!actionFailed && dto.starred !== starred)
   ) {
     throw new Error("invalid-message");
   }
@@ -246,7 +292,9 @@ export async function setMessengerMessageStarred({
   ) {
     // The event and action response may have crossed in either order. Read a fresh snapshot.
     capturedMutationRevision = currentState.messageMutationRevision;
-    dto = await (client.getMessage ?? defaultGetMessage)(requestOptions, messageUuid);
+    dto = await runStarRequest(requestOptions, (options) =>
+      (client.getMessage ?? defaultGetMessage)(options, messageUuid),
+    );
     if (!isCurrent()) return stale;
     if (
       dto.uuid !== messageUuid ||
@@ -272,6 +320,13 @@ export async function setMessengerMessageStarred({
   if (accepted.status === "stale-owner") return stale;
   if (accepted.cacheWrite != null) await accepted.cacheWrite;
   if (!isCurrent()) return stale;
+  if (
+    actionFailed &&
+    accepted.message?.starred !== starred &&
+    !(accepted.message == null && accepted.shouldProject() && dto.starred === starred)
+  ) {
+    throw actionError;
+  }
   return { status: "applied", ownerKey, message: accepted.message };
 }
 
