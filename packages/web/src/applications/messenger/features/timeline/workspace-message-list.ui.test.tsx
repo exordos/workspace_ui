@@ -4868,6 +4868,31 @@ describe("WorkspaceMessageList", () => {
     expect(article?.querySelector("[data-sticker-only-bubble='true']")).toBeInTheDocument();
   });
 
+  it("keeps a first-in-group sticker author header outside the quick-action anchor", () => {
+    const { container } = render(
+      <WorkspaceMessageList
+        messages={[
+          createWorkspaceMessage({
+            uuid: "sticker-message-with-author",
+            markdown: "![sticker](urn:sticker:11111111-1111-4111-8111-111111111111)",
+          }),
+        ]}
+        currentUserUuid="current-user-uuid"
+        conversationId="topic:stream-uuid-1:topic-uuid-1"
+        resolveAuthorLabel={() => "Bob Reed"}
+        passiveLoadersEnabled={false}
+      />,
+    );
+
+    const article = container.querySelector("[data-message-uuid='sticker-message-with-author']");
+    const authorHeader = article?.querySelector("[data-peer-author-label='true']");
+    const bubble = article?.querySelector("[data-sticker-only-bubble='true']");
+
+    expect(authorHeader).toHaveTextContent("Bob Reed");
+    expect(authorHeader?.parentElement?.parentElement).toBe(bubble?.parentElement);
+    expect(authorHeader?.closest("[data-sticker-only-bubble='true']")).toBeNull();
+  });
+
   it("renders plain Workspace message body through the render core", () => {
     const { container } = render(
       <WorkspaceMessageList
