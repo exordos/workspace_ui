@@ -64,6 +64,7 @@ export interface WorkspaceMessageListActions {
   onCopyMessageLink?: (messageUuid: MessengerUuid) => void | Promise<void>;
   onCopyMessageText?: (messageUuid: MessengerUuid, selectedText?: string) => void | Promise<void>;
   onToggleMessageReaction?: (messageUuid: MessengerUuid, emojiName: string) => void | Promise<void>;
+  onSetMessageStarred?: (messageUuid: MessengerUuid, starred: boolean) => void | Promise<void>;
   onOpenMentionUser?: (userUuid: MessengerUuid) => void;
   onDownloadFile?: (file: WorkspaceMessageFileReference) => void | Promise<void>;
   downloadOwnerKey?: string | null;
@@ -101,8 +102,7 @@ export interface WorkspaceMessageListOutgoingItem {
 }
 
 export type WorkspaceMessageListItem =
-  | WorkspaceMessageListServerItem
-  | WorkspaceMessageListOutgoingItem;
+  WorkspaceMessageListServerItem | WorkspaceMessageListOutgoingItem;
 
 export interface WorkspaceMessageListPresentation {
   serviceMessages?: "all" | "account";

@@ -113,6 +113,7 @@ import {
   useOutgoingMessages,
   selectKnownMessage,
 } from "~/applications/messenger/model/messages/messages-consumers";
+import { setMessengerMessageStarred } from "~/applications/messenger/model/messages/messenger-message-actions.lib";
 import { canPrepareMessengerEncryptedMessage } from "~/applications/messenger/model/messages/messenger-message-content.lib";
 import type { MessengerSendOptions } from "~/applications/messenger/model/messages/outgoing/messenger-outbox.types";
 import { supportsMessengerPolls } from "~/applications/messenger/model/messages/polls/messenger-poll-actions.lib";
@@ -3157,6 +3158,33 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     });
   }, [openWorkspaceForward, selectedMessageUuids]);
 
+  const handleSetMessageStarred = useCallback(
+    async (messageUuid: string, starred: boolean) => {
+      setActionError(null);
+      if (runtimeContext == null) {
+        setActionError(t("workspaceMessenger.runtimeUnavailable"));
+        return;
+      }
+      const isUiActionCurrent = captureWorkspaceChatUiAction();
+      try {
+        await runMessengerRuntimeMutation(runtimeContext, (signal) =>
+          setMessengerMessageStarred({
+            runtimeContext,
+            getRuntimeContext: getCurrentWorkspaceRuntimeContext,
+            signal,
+            messageUuid,
+            starred,
+          }),
+        );
+      } catch (error) {
+        if (isUiActionCurrent()) {
+          setActionError(normalizeWorkspaceActionError(error, t("message.starError")));
+        }
+      }
+    },
+    [captureWorkspaceChatUiAction, runtimeContext],
+  );
+
   const handleToggleMessageReaction = useCallback(
     async (messageUuid: string, emojiName: string) => {
       setActionError(null);
@@ -4164,6 +4192,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
             onCopyMessageLink={handleCopyMessageLink}
             onCopyMessageText={handleCopyMessageText}
             onToggleMessageReaction={handleToggleMessageReaction}
+            onSetMessageStarred={handleSetMessageStarred}
             onDownloadFile={handleDownloadFile}
             downloadOwnerKey={ownerKey}
             onLoadWorkspaceFilePreview={handleLoadWorkspaceFilePreview}

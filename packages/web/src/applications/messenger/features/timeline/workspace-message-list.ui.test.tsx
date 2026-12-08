@@ -214,6 +214,104 @@ function WorkspaceMessageSelectionHarness({
   );
 }
 
+describe("starred messages", () => {
+  it("reflects pending operations from the message model across remounts", () => {
+    setLocale("en");
+    const onSetMessageStarred = vi.fn();
+    const message = createWorkspaceMessage();
+    const token = Symbol("star");
+    const runtime: WorkspaceRuntimeContext = {
+      accountId: "account",
+      instanceId: "instance",
+      organizationId: "organization",
+      organizationOrigin: "https://workspace.example.test",
+      projectId: message.projectId,
+      userUuid: "current-user-uuid",
+      accessToken: "synthetic-token",
+      runtimeGeneration: 1,
+    };
+    const auth = vi.spyOn(useWorkspaceAuthStore.getState(), "getCurrentRuntimeContext");
+    auth.mockReturnValue(runtime);
+    const previousMessageState = useWorkspaceMessageStore.getState();
+    useWorkspaceMessageStore.getState().setOwner(workspaceRuntimeOwnerKey(runtime), false);
+    function List() {
+      return (
+        <WorkspaceMessageList
+          messages={[message]}
+          currentUserUuid="current-user-uuid"
+          conversationId="topic:stream-uuid-1:topic-uuid-1"
+          actions={{ onSetMessageStarred }}
+        />
+      );
+    }
+    act(() => {
+      useWorkspaceMessageStore.setState({
+        starredPendingByMessageId: { [message.uuid]: { generation: 1, token } },
+      });
+    });
+    const first = render(<List />);
+    const button = screen.getByRole("button", { name: "Add to starred messages" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+
+    first.unmount();
+    const next = render(<List />);
+    expect(screen.getByRole("button", { name: "Add to starred messages" })).toBeDisabled();
+    auth.mockReturnValue({ ...runtime, runtimeGeneration: 2 });
+    next.rerender(<List />);
+    expect(screen.getByRole("button", { name: "Add to starred messages" })).toBeEnabled();
+    auth.mockReturnValue(runtime);
+    next.rerender(<List />);
+    act(() => {
+      useWorkspaceMessageStore.setState({ starredPendingByMessageId: {} });
+    });
+    expect(screen.getByRole("button", { name: "Add to starred messages" })).toBeEnabled();
+    next.unmount();
+    useWorkspaceMessageStore.setState(previousMessageState, true);
+    auth.mockRestore();
+  });
+
+  it("sets and clears the starred flag from the message bubble", async () => {
+    setLocale("en");
+    const onSetMessageStarred = vi.fn().mockResolvedValue(undefined);
+    const message = createWorkspaceMessage();
+    const { rerender, container } = render(
+      <WorkspaceMessageList
+        messages={[message]}
+        currentUserUuid="current-user-uuid"
+        conversationId="topic:stream-uuid-1:topic-uuid-1"
+        actions={{ onSetMessageStarred, onReplyMessage: vi.fn() }}
+      />,
+    );
+    const add = screen.getByRole("button", { name: "Add to starred messages" });
+    expect(add).toHaveAttribute("aria-pressed", "false");
+    expect(add).toHaveClass("opacity-0");
+    expect(add.parentElement).toHaveClass("top-3");
+    expect(add).toHaveClass("group-has-[:focus-visible]/workspace-message-bubble:opacity-100");
+    expect(add).not.toHaveClass("group-focus-within/workspace-message-bubble:opacity-100");
+    expect(
+      container.querySelector('[data-workspace-message-quick-action="reply"]'),
+    ).toBeInTheDocument();
+    fireEvent.click(add);
+    await waitFor(() => expect(onSetMessageStarred).toHaveBeenCalledWith(message.uuid, true));
+    await waitFor(() => expect(add).toBeEnabled());
+
+    rerender(
+      <WorkspaceMessageList
+        messages={[{ ...message, starred: true }]}
+        currentUserUuid="current-user-uuid"
+        conversationId="topic:stream-uuid-1:topic-uuid-1"
+        actions={{ onSetMessageStarred }}
+      />,
+    );
+    const remove = screen.getByRole("button", { name: "Remove from starred messages" });
+    expect(remove).toHaveAttribute("aria-pressed", "true");
+    expect(container.querySelector('[data-message-starred="true"]')).toBeInTheDocument();
+    fireEvent.click(remove);
+    await waitFor(() => expect(onSetMessageStarred).toHaveBeenCalledWith(message.uuid, false));
+  });
+});
+
 describe("message quote shortcut", () => {
   afterEach(() => {
     window.getSelection()?.removeAllRanges();
@@ -4854,10 +4952,12 @@ describe("WorkspaceMessageList", () => {
           createWorkspaceMessage({
             uuid: "sticker-message",
             markdown: "![sticker](urn:sticker:11111111-1111-4111-8111-111111111111)",
+            starred: true,
           }),
         ]}
         currentUserUuid="current-user-uuid"
         conversationId="topic:stream-uuid-1:topic-uuid-1"
+        actions={{ onSetMessageStarred: vi.fn() }}
       />,
     );
     const article = container.querySelector("[data-message-uuid='sticker-message']");
@@ -4866,6 +4966,8 @@ describe("WorkspaceMessageList", () => {
       article?.querySelector("[data-sticker-message-meta-overlay='true']"),
     ).toBeInTheDocument();
     expect(article?.querySelector("[data-sticker-only-bubble='true']")).toBeInTheDocument();
+    expect(article?.querySelector("[data-message-starred]")).not.toBeInTheDocument();
+    expect(article?.querySelector("[data-sticker-only-bubble='true']")).not.toHaveClass("!pr-9");
   });
 
   it("renders plain Workspace message body through the render core", () => {

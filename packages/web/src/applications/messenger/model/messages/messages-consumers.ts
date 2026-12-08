@@ -33,6 +33,19 @@ const EMPTY_INDEX: MessagesIndexSnapshot = {
   messagesLoadingByConversationId: {},
 };
 const getRuntime = () => useWorkspaceAuthStore.getState().getCurrentRuntimeContext();
+
+export function useMessageStarPending(messageUuid: MessengerUuid | null): boolean {
+  useWorkspaceAuthStore((state) => state.runtimeGeneration);
+  return useWorkspaceMessageStore((state) => {
+    const runtime = getRuntime();
+    return (
+      runtime != null &&
+      messageUuid != null &&
+      state.ownerKey === workspaceRuntimeOwnerKey(runtime) &&
+      state.starredPendingByMessageId[messageUuid]?.generation === runtime.runtimeGeneration
+    );
+  });
+}
 // Timeline fields exclude delivery requests and their prepared crypto payloads.
 export type OutgoingMessageView = Readonly<
   Pick<
