@@ -121,6 +121,7 @@ async function installNarrowMessages(
   page: Page,
   owner: "own" | "peer",
   text = "Second message with enough text to wrap onto multiple lines in a narrow chat.",
+  options: { starred?: boolean; single?: boolean } = {},
 ): Promise<void> {
   await page.setViewportSize({ width: 900, height: 844 });
   await page.route(/\/messenger\/messages\/?(?:\?.*)?$/, async (route) => {
@@ -133,6 +134,7 @@ async function installNarrowMessages(
       messageSuccess("First short message", PREVIOUS_MESSAGE_UUID),
       {
         ...messageSuccess(text),
+        starred: options.starred ?? false,
         created_at: "2026-07-16T10:01:00.000Z",
         updated_at: "2026-07-16T10:01:00.000Z",
       },
@@ -145,7 +147,8 @@ async function installNarrowMessages(
             is_own: false,
           },
     );
-    const items = query.get("read") === "false" ? [] : messages;
+    const items =
+      query.get("read") === "false" ? [] : options.single ? messages.slice(1) : messages;
     if (query.get("sort_dir") === "desc") items.reverse();
     await route.fulfill({
       status: 200,
@@ -435,6 +438,12 @@ test.describe("Workspace message quick actions @mock", () => {
     await expect(bubble).toBeFocused();
     await expect(actions).toHaveCSS("opacity", "1");
     await authenticated.keyboard.press("Tab");
+    const starred = row.getByRole("button", {
+      name: /добавить в избранные сообщения|add to starred messages/i,
+    });
+    await expect(starred).toBeFocused();
+    await expect(starred).toHaveCSS("opacity", "1");
+    await authenticated.keyboard.press("Tab");
     await expect(actions.locator(REPLY_ACTION)).toBeFocused();
     await expect(actions).toHaveCSS("opacity", "1");
     await authenticated.keyboard.press("Tab");
@@ -664,6 +673,93 @@ test.describe("Workspace message quick actions @mock", () => {
         expect(reactionCenter).toBeCloseTo(bubbleBounds.x + bubbleBounds.width, 0);
       }
     });
+
+    for (const [length, text] of [
+      ["short", "ку"],
+      [
+        "long",
+        "A long message that wraps onto several lines and keeps the message content away from the marker in the upper corner.",
+      ],
+      ["code", '```typescript\nconst message = "hello world";\n```'],
+    ] as const) {
+      for (const starred of [false, true]) {
+        test(`keeps ${owner} ${length} message content clear of the ${starred ? "selected" : "hover"} marker`, async ({
+          authenticated: page,
+        }) => {
+          await installNarrowMessages(page, owner, text, { starred, single: true });
+          await openStreamChatWithComposer(page);
+          const bubble = page.locator(
+            `[data-message-uuid='${E2E_MESSAGE_UUID}'] [data-workspace-message-bubble='true']`,
+          );
+          if (starred) await page.mouse.move(0, 0);
+          else await bubble.hover();
+          const marker = bubble.locator("[data-message-starred]");
+          await expect(marker).toHaveAttribute("data-message-starred", String(starred));
+          const geometry = await bubble.evaluate((element) => {
+            const marker = element.querySelector<HTMLElement>("[data-message-starred]");
+            const paragraph = element.querySelector(
+              "[data-message-body] p, [data-message-body] pre code",
+            );
+            const time = element.querySelector("[data-message-time]");
+            if (!marker || !paragraph || !time) throw new Error("Message content is missing");
+            const range = document.createRange();
+            range.selectNodeContents(paragraph);
+            const markerBounds = marker.getBoundingClientRect();
+            const intersects = (rect: DOMRect) =>
+              rect.left < markerBounds.right &&
+              rect.right > markerBounds.left &&
+              rect.top < markerBounds.bottom &&
+              rect.bottom > markerBounds.top;
+            const author = element.querySelector("[data-peer-author-label='true']");
+            return {
+              bodyOverlaps: Array.from(range.getClientRects()).some(intersects),
+              timeOverlaps: intersects(time.getBoundingClientRect()),
+              authorOverlaps: author ? intersects(author.getBoundingClientRect()) : false,
+              hasAuthor: author != null,
+            };
+          });
+          expect(geometry.bodyOverlaps).toBe(false);
+          expect(geometry.timeOverlaps).toBe(false);
+          expect(geometry.authorOverlaps).toBe(false);
+          if (owner === "peer") expect(geometry.hasAuthor).toBe(true);
+        });
+      }
+    }
+
+    for (const [kind, markdown, selector] of [
+      [
+        "attachment",
+        "[report.pdf](urn:file:33333333-3333-4333-8333-333333333333?name=report.pdf&content_type=application%2Fpdf)",
+        "[data-workspace-file-kind='attachment']",
+      ],
+      [
+        "quote",
+        "[Alice](urn:quote:11111111-1111-4111-8111-111111111111)",
+        "[data-workspace-quote='true']",
+      ],
+    ] as const) {
+      test(`keeps ${owner} ${kind} clear of the star marker`, async ({ authenticated: page }) => {
+        await installNarrowMessages(page, owner, markdown, { single: true });
+        await openStreamChatWithComposer(page);
+        const bubble = page.locator(
+          `[data-message-uuid='${E2E_MESSAGE_UUID}'] [data-workspace-message-bubble='true']`,
+        );
+        await bubble.hover();
+        const marker = bubble.locator("[data-message-starred]");
+        const content = bubble.locator(selector).first();
+        await expect(content).toBeVisible();
+        const markerBounds = await marker.boundingBox();
+        const contentBounds = await content.boundingBox();
+        if (!markerBounds || !contentBounds)
+          throw new Error("Marker or content bounds are missing");
+        const intersects =
+          contentBounds.x < markerBounds.x + markerBounds.width &&
+          contentBounds.x + contentBounds.width > markerBounds.x &&
+          contentBounds.y < markerBounds.y + markerBounds.height &&
+          contentBounds.y + contentBounds.height > markerBounds.y;
+        expect(intersects).toBe(false);
+      });
+    }
 
     test(`keeps ${owner} reactions interactive during a brief pointer detour`, async ({
       authenticated: page,
