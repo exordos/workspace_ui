@@ -50,6 +50,7 @@ import {
   markMessengerMessagesReadUpTo,
   sendMessengerE2eePayload,
   sendMessengerMessage,
+  setMessengerMessageStarred,
   type MessengerMessageActionCacheWriter,
   type MessengerMessageActionClientDeps,
   type MessengerMessageActionResult,
@@ -630,6 +631,98 @@ describe("messenger message actions", () => {
       expect(isWriteCurrent?.()).toBe(false);
     },
   );
+
+  it("applies a confirmed star and persists the message", async () => {
+    const runtimeContext = createRuntimeContext();
+    prepareStoreOwner(runtimeContext);
+    useWorkspaceMessageStore
+      .getState()
+      .applyLiveCreatedMessage(adaptMessengerMessage(createMessageDto()));
+    const patchCachedMessage = vi.fn(() => Promise.resolve());
+    const result = await setMessengerMessageStarred({
+      runtimeContext,
+      messageUuid: MESSAGE_A,
+      starred: true,
+      client: { setMessageStarred: () => Promise.resolve(createMessageDto({ starred: true })) },
+      cache: { patchCachedMessage },
+    });
+    expect(result.status).toBe("applied");
+    expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]?.starred).toBe(true);
+    expect(patchCachedMessage).toHaveBeenCalled();
+  });
+
+  it("reconciles an intervening realtime update with the current server state", async () => {
+    const runtimeContext = createRuntimeContext();
+    prepareStoreOwner(runtimeContext);
+    useWorkspaceMessageStore
+      .getState()
+      .applyLiveCreatedMessage(adaptMessengerMessage(createMessageDto()));
+    const request = createDeferred<WorkspaceMessengerMessageDto>();
+    const action = setMessengerMessageStarred({
+      runtimeContext,
+      messageUuid: MESSAGE_A,
+      starred: true,
+      client: {
+        setMessageStarred: () => request.promise,
+        getMessage: () =>
+          Promise.resolve(
+            createMessageDto({ starred: true, payload: { kind: "markdown", content: "New" } }),
+          ),
+      },
+      cache: { patchCachedMessage: vi.fn() },
+    });
+    useWorkspaceMessageStore
+      .getState()
+      .applyLiveKnownBodyMutation(
+        adaptMessengerMessage(
+          createMessageDto({ starred: false, payload: { kind: "markdown", content: "New" } }),
+        ),
+      );
+    request.resolve(createMessageDto({ starred: true }));
+    await action;
+    expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]?.starred).toBe(true);
+    expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]?.payload).toEqual({
+      kind: "markdown",
+      content: "New",
+    });
+  });
+
+  it("keeps a realtime update received while reconciling a star response", async () => {
+    const runtimeContext = createRuntimeContext();
+    prepareStoreOwner(runtimeContext);
+    useWorkspaceMessageStore
+      .getState()
+      .applyLiveCreatedMessage(adaptMessengerMessage(createMessageDto()));
+    const request = createDeferred<WorkspaceMessengerMessageDto>();
+    const refresh = createDeferred<WorkspaceMessengerMessageDto>();
+    const getMessage = vi.fn(() => refresh.promise);
+    const action = setMessengerMessageStarred({
+      runtimeContext,
+      messageUuid: MESSAGE_A,
+      starred: true,
+      client: { setMessageStarred: () => request.promise, getMessage },
+      cache: { patchCachedMessage: vi.fn() },
+    });
+    useWorkspaceMessageStore
+      .getState()
+      .applyLiveKnownBodyMutation(adaptMessengerMessage(createMessageDto({ starred: false })));
+    request.resolve(createMessageDto({ starred: true }));
+    await vi.waitFor(() => expect(getMessage).toHaveBeenCalled());
+    useWorkspaceMessageStore
+      .getState()
+      .applyLiveKnownBodyMutation(
+        adaptMessengerMessage(
+          createMessageDto({ starred: false, payload: { kind: "markdown", content: "Latest" } }),
+        ),
+      );
+    refresh.resolve(createMessageDto({ starred: true }));
+    await action;
+    expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]?.starred).toBe(false);
+    expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]?.payload).toEqual({
+      kind: "markdown",
+      content: "Latest",
+    });
+  });
 
   it("skips stale edit results after the runtime owner changes", async () => {
     const runtimeA = createRuntimeContext();

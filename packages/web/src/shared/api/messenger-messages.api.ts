@@ -59,8 +59,6 @@ export interface GetMessageReactionsQuery {
 export type UnsupportedMessengerApiAction =
   | "mark_message_unread"
   | "mark_conversation_read"
-  | "star_message"
-  | "unstar_message"
   | "pin_message"
   | "unpin_message"
   | "upload_attachment"
@@ -200,6 +198,19 @@ export async function markMessageRead(
   return parseDto(data, isWorkspaceMessengerMessageDto, "messenger message response");
 }
 
+export async function setMessageStarred(
+  options: MessengerClientOptions,
+  messageUuid: string,
+  starred: boolean,
+): Promise<WorkspaceMessengerMessageDto> {
+  const action = starred ? "star" : "unstar";
+  const data = await messengerPostJson(
+    `/messages/${messageUuid}/actions/${action}/invoke`,
+    options,
+  );
+  return parseDto(data, isWorkspaceMessengerMessageDto, "messenger message response");
+}
+
 export async function markMessagesReadUpTo(
   options: MessengerClientOptions,
   messageUuid: string,
@@ -255,14 +266,6 @@ export function markMessageUnreadUnsupported(..._args: unknown[]): Promise<never
 
 export function markConversationReadUnsupported(..._args: unknown[]): Promise<never> {
   return rejectUnsupportedAction("mark_conversation_read");
-}
-
-export function starMessageUnsupported(..._args: unknown[]): Promise<never> {
-  return rejectUnsupportedAction("star_message");
-}
-
-export function unstarMessageUnsupported(..._args: unknown[]): Promise<never> {
-  return rejectUnsupportedAction("unstar_message");
 }
 
 export function pinMessageUnsupported(..._args: unknown[]): Promise<never> {

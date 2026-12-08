@@ -14,7 +14,9 @@ import {
   createMessage as defaultCreateMessage,
   deleteMessage as defaultDeleteMessage,
   editMessage as defaultEditMessage,
+  getMessage as defaultGetMessage,
   markMessagesReadUpTo as defaultMarkMessagesReadUpTo,
+  setMessageStarred as defaultSetMessageStarred,
 } from "~/shared/api/messenger-messages.api";
 import { getStream as defaultGetStream } from "~/shared/api/messenger-streams.api";
 import type {
@@ -106,6 +108,15 @@ export interface MessengerMessageActionClientDeps {
     options: MessengerClientOptions,
     messageUuid: string,
   ) => Promise<WorkspaceMessengerMessageDto>;
+  setMessageStarred?: (
+    options: MessengerClientOptions,
+    messageUuid: string,
+    starred: boolean,
+  ) => Promise<WorkspaceMessengerMessageDto>;
+  getMessage?: (
+    options: MessengerClientOptions,
+    messageUuid: string,
+  ) => Promise<WorkspaceMessengerMessageDto>;
 }
 
 export type { MessengerMessageActionCacheConversationPage } from "./messages-accept-sent.lib";
@@ -185,6 +196,83 @@ export interface DeleteMessengerMessageOptions extends MessengerMessageActionBas
 export interface MarkMessengerMessageReadOptions extends MessengerMessageActionBaseOptions {
   messageUuid: MessengerUuid;
   conversationIds?: readonly MessengerConversationId[];
+}
+
+export async function setMessengerMessageStarred({
+  runtimeContext,
+  getRuntimeContext = () => runtimeContext,
+  clientOptions,
+  client = {},
+  cache = messengerMessageActionCache,
+  signal,
+  store = getWorkspaceMessageStoreForOwner(workspaceRuntimeOwnerKey(runtimeContext)) ??
+    getSelectedWorkspaceMessageStore(),
+  messageUuid,
+  starred,
+}: MessengerMessageActionBaseOptions & {
+  messageUuid: MessengerUuid;
+  starred: boolean;
+}): Promise<MessengerMessageActionResult> {
+  const action = captureMessageAction(runtimeContext, getRuntimeContext, signal);
+  if (action.ownerKey == null)
+    return { status: "skipped", ownerKey: null, reason: "missing-context" };
+  const ownerKey = action.ownerKey;
+  const initialOwner = store.getState().ownerKey;
+  const isCurrent = () => !action.isStale() && store.getState().ownerKey === initialOwner;
+  const stale = { status: "skipped", ownerKey, reason: "stale-owner" } as const;
+  if (!isCurrent() || (initialOwner != null && initialOwner !== ownerKey)) return stale;
+
+  let capturedMutationRevision = store.getState().messageMutationRevision;
+  const requestOptions = buildMessengerRequestOptions(runtimeContext, clientOptions, signal);
+  let dto = await (client.setMessageStarred ?? defaultSetMessageStarred)(
+    requestOptions,
+    messageUuid,
+    starred,
+  );
+  if (!isCurrent()) return stale;
+  if (
+    dto.uuid !== messageUuid ||
+    dto.project_id !== runtimeContext.projectId ||
+    dto.user_uuid !== runtimeContext.userUuid ||
+    dto.starred !== starred
+  ) {
+    throw new Error("invalid-message");
+  }
+  const currentState = store.getState();
+  if (
+    (currentState.messageMutationRevisionById[messageUuid] ?? 0) > capturedMutationRevision &&
+    currentState.messagesById[messageUuid] != null &&
+    currentState.messagesById[messageUuid]?.starred !== dto.starred
+  ) {
+    // The event and action response may have crossed in either order. Read a fresh snapshot.
+    capturedMutationRevision = currentState.messageMutationRevision;
+    dto = await (client.getMessage ?? defaultGetMessage)(requestOptions, messageUuid);
+    if (!isCurrent()) return stale;
+    if (
+      dto.uuid !== messageUuid ||
+      dto.project_id !== runtimeContext.projectId ||
+      dto.user_uuid !== runtimeContext.userUuid
+    ) {
+      throw new Error("invalid-message");
+    }
+  }
+  const accepted = acceptMessageUpdate({
+    source: "http",
+    ownerKey,
+    isCurrent,
+    message: adaptMessengerMessage(dto),
+    capturedMutationRevision,
+    store,
+    patchCache: cache.patchCachedMessage,
+    project: (message, messagesById) =>
+      getMessengerStoreForOwner(ownerKey)
+        ?.getState()
+        .applyMessagePointer(ownerKey, message, messagesById),
+  });
+  if (accepted.status === "stale-owner") return stale;
+  if (accepted.cacheWrite != null) await accepted.cacheWrite;
+  if (!isCurrent()) return stale;
+  return { status: "applied", ownerKey, message: accepted.message };
 }
 
 export interface MarkMessengerMessagesReadUpToOptions extends MessengerMessageActionBaseOptions {

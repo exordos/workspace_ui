@@ -21,9 +21,8 @@ import {
   pinMessageUnsupported,
   searchMessagesUnsupported,
   setTypingUnsupported,
-  starMessageUnsupported,
+  setMessageStarred,
   unpinMessageUnsupported,
-  unstarMessageUnsupported,
   uploadAttachmentUnsupported,
 } from "./messenger-messages.api";
 import type { UnsupportedMessengerApiAction } from "./messenger-messages.api";
@@ -438,6 +437,22 @@ describe("messenger messages API", () => {
     ).rejects.toThrow("Expected valid messenger message reactions response item at index 1");
   });
 
+  it.each([true, false])("sets starred to %s", async (starred) => {
+    const fetchMock = createFetchMock({ ...messageDto, starred });
+    await expect(
+      setMessageStarred(
+        { accessToken: "access-token", fetchImpl: fetchMock },
+        MESSAGE_UUID,
+        starred,
+      ),
+    ).resolves.toEqual({ ...messageDto, starred });
+    const [url, init] = firstFetchCall(fetchMock);
+    expect(url).toBe(
+      `/api/workspace/v1/messenger/messages/${MESSAGE_UUID}/actions/${starred ? "star" : "unstar"}/invoke`,
+    );
+    expect(init?.method).toBe("POST");
+  });
+
   it("rejects unsupported actions without fetch", async () => {
     const fetchMock = vi.fn<typeof fetch>();
     const unsupportedCases: {
@@ -446,8 +461,6 @@ describe("messenger messages API", () => {
     }[] = [
       { action: "mark_message_unread", call: markMessageUnreadUnsupported },
       { action: "mark_conversation_read", call: markConversationReadUnsupported },
-      { action: "star_message", call: starMessageUnsupported },
-      { action: "unstar_message", call: unstarMessageUnsupported },
       { action: "pin_message", call: pinMessageUnsupported },
       { action: "unpin_message", call: unpinMessageUnsupported },
       { action: "upload_attachment", call: uploadAttachmentUnsupported },

@@ -27,6 +27,7 @@ import {
   renderWorkspaceMessageBodySegments,
 } from "~/shared/lib/workspace-message-render/workspace-message-render.lib";
 import type { WorkspaceSecretUrnReference } from "~/shared/lib/workspace-reference-urn.lib";
+import { Icon } from "~/shared/ui/icon";
 import { WorkspaceMessageQuoteFrame } from "~/shared/ui/workspace-message-quote-frame";
 import { collectWorkspaceMessageFileReferences } from "./messenger-workspace-message-body-files.lib";
 import { WorkspaceMessageBody } from "./messenger-workspace-message-body.ui";
@@ -488,6 +489,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     pollBody = false,
   }): React.ReactElement {
     const [quickActionsHoverRetained, setQuickActionsHoverRetained] = useState(false);
+    const [starPending, setStarPending] = useState(false);
     const quickActionsHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const cancelQuickActionsHide = () => {
       if (quickActionsHideTimer.current != null) clearTimeout(quickActionsHideTimer.current);
@@ -546,6 +548,11 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
       () => (bodyOverride == null && !pollBody ? parseStickerFromContent(markdown) : null),
       [bodyOverride, markdown, pollBody],
     );
+    const showStarredMarker =
+      stickerReference == null &&
+      !isPreview &&
+      serverMessage != null &&
+      (serverMessage.starred || interactiveActions?.onSetMessageStarred != null);
     const jitsiLinkOptions = useMemo<JitsiLinkOptions>(
       () => ({ serverBaseUrl: interactiveActions?.jitsiServerBaseUrl }),
       [interactiveActions?.jitsiServerBaseUrl],
@@ -866,7 +873,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     const bubble = (
       // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Hover reveals controls; focus keeps context-menu access without a primary click action.
       <div
-        className={`group/workspace-message-bubble relative ${bubbleClassName} ${authorOutside ? "!max-w-full" : ""} transition-colors ${readRequestBubbleClassName(
+        className={`group/workspace-message-bubble relative ${bubbleClassName} ${authorOutside ? "!max-w-full" : ""} ${showStarredMarker ? "!pr-9" : ""} transition-colors ${readRequestBubbleClassName(
           effectiveReadRequestPending,
         )}`}
         style={{
@@ -893,6 +900,49 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
         onMouseLeave={hasQuickActions ? retainQuickActionsHover : undefined}
         tabIndex={isPreview || containsInteractiveBody ? undefined : 0}
       >
+        {showStarredMarker && serverMessage != null ? (
+          <div
+            className="absolute right-2 top-3 z-10"
+            data-message-starred={serverMessage.starred ? "true" : "false"}
+          >
+            {serverMessage.starred ? (
+              <Icon
+                name="selected_bookmark_icon"
+                size={22}
+                className={`pointer-events-none absolute -right-px -top-px text-indicator-red ${interactiveActions?.onSetMessageStarred != null ? "group-hover/workspace-message-bubble:opacity-0 group-focus-visible/workspace-message-bubble:opacity-0 group-has-[:focus-visible]/workspace-message-bubble:opacity-0 [@media(hover:none)]:opacity-0" : ""}`}
+              />
+            ) : null}
+            {interactiveActions?.onSetMessageStarred != null ? (
+              <button
+                type="button"
+                className="pointer-events-none flex h-5 w-5 items-center justify-center rounded text-text-muted opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/workspace-message-bubble:pointer-events-auto group-hover/workspace-message-bubble:opacity-100 group-focus-visible/workspace-message-bubble:pointer-events-auto group-focus-visible/workspace-message-bubble:opacity-100 group-has-[:focus-visible]/workspace-message-bubble:pointer-events-auto group-has-[:focus-visible]/workspace-message-bubble:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
+                aria-label={t(
+                  serverMessage.starred ? "message.removeFromStarred" : "message.addToStarred",
+                )}
+                aria-pressed={serverMessage.starred}
+                disabled={starPending}
+                onClick={async (event) => {
+                  event.stopPropagation();
+                  setStarPending(true);
+                  try {
+                    await interactiveActions.onSetMessageStarred?.(
+                      serverMessage.uuid,
+                      !serverMessage.starred,
+                    );
+                  } finally {
+                    setStarPending(false);
+                  }
+                }}
+              >
+                <Icon
+                  name={serverMessage.starred ? "selected_bookmark_icon" : "marker_outline"}
+                  size={serverMessage.starred ? 22 : 16}
+                  className={serverMessage.starred ? "text-indicator-red" : undefined}
+                />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <WorkspaceMessageBubbleQuickActions
           actions={quickActionItems}
           visibility={quickActionsVisibility}
