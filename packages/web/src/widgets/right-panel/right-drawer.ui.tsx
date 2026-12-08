@@ -1,6 +1,7 @@
 import React from "react";
 import { t } from "~/i18n/i18n";
 import { Icon } from "~/shared/ui/icon";
+import { Sidebar } from "~/shared/ui/sidebar";
 import type { RightDrawerProps } from "./right-drawer.types";
 
 /** Right-side drawer next to the content. Any content can be placed inside (channel info, user info, settings, etc.). */
@@ -14,7 +15,8 @@ export const RightDrawer: React.FC<RightDrawerProps> = ({
   const trimmedTitle = title?.trim() ?? "";
 
   return (
-    <aside
+    <Sidebar
+      as="aside"
       className="relative flex min-h-0 w-panel-right flex-shrink-0 flex-col overflow-hidden rounded-lg bg-bg-elevated px-2 pb-5 pt-2"
       data-focus-zone="panel"
       aria-label={t("a11y.infoPanel")}
@@ -60,6 +62,6 @@ export const RightDrawer: React.FC<RightDrawerProps> = ({
       >
         {children}
       </div>
-    </aside>
+    </Sidebar>
   );
 };
