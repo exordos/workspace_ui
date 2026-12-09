@@ -54,7 +54,7 @@ const RightPanelTopicRow = React.memo(function RightPanelTopicRow({
   }, [onOpenTopic, topic.route]);
 
   return (
-    <li>
+    <li data-panel-menu-interactive-row>
       <WorkspaceTopicContextMenu
         topic={topic}
         streamTitle={streamTitle}

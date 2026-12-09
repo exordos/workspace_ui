@@ -5,6 +5,7 @@ import { t } from "~/i18n/i18n";
 import { importStickerArchive } from "~/shared/api/messenger-stickers.api";
 import type { StickerImportResult } from "~/shared/api/messenger-stickers.api";
 import { DialogPrimaryButton } from "~/shared/ui/app-dialog";
+import { PanelMenuList, PanelMenuListItem } from "~/shared/ui/panel-menu-row";
 import { useStickerAdminRequest } from "./sticker-admin-request.hook";
 import { StickerImportThumbnail } from "./sticker-import-thumbnail.ui";
 
@@ -74,29 +75,28 @@ export function StickerImport({
               duplicates: String(result.duplicates),
             })}
           </p>
-          <ul className="max-h-60 divide-y divide-border-subtle overflow-auto">
+          <PanelMenuList as="ul" inset="none" className="max-h-60 overflow-auto">
             {result.items.map((item) => (
-              <li
-                key={item.client_id}
-                className="flex items-center justify-between gap-3 py-3 text-sm"
-              >
-                <StickerImportThumbnail stickerId={item.sticker_uuid} />
-                <div className="min-w-0 flex-1">
-                  <p className="break-words">{item.file}</p>
-                  <p className="text-text-muted">
-                    {item.status === "created" ? t("sticker.created") : t("sticker.duplicate")}
-                  </p>
+              <PanelMenuListItem as="li" key={item.client_id}>
+                <div className="flex items-center justify-between gap-3 py-3 text-sm">
+                  <StickerImportThumbnail stickerId={item.sticker_uuid} />
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words">{item.file}</p>
+                    <p className="text-text-muted">
+                      {item.status === "created" ? t("sticker.created") : t("sticker.duplicate")}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="shrink-0 text-accent"
+                    onClick={() => onEdit(item.sticker_uuid)}
+                  >
+                    {t("sticker.editAction")}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="shrink-0 text-accent"
-                  onClick={() => onEdit(item.sticker_uuid)}
-                >
-                  {t("sticker.editAction")}
-                </button>
-              </li>
+              </PanelMenuListItem>
             ))}
-          </ul>
+          </PanelMenuList>
         </div>
       )}
     </div>

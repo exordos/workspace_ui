@@ -41,7 +41,6 @@ function ConnectedReader({
   const props = useMailReaderProps(letter, {
     getRuntimeContext: useWorkspaceAuthStore.getState().getCurrentRuntimeContext,
     isAvailable,
-    onBack: () => {},
   });
   return props == null ? null : <MailReader {...props} />;
 }

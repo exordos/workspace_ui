@@ -71,8 +71,7 @@ function ReaderExample() {
     <div className="flex h-dvh min-h-0">
       <MailReader
         thread={thread}
-        actions={<MailActions onAction={messageAction} />}
-        onBack={goBack}
+        actions={<MailActions onBack={goBack} onAction={messageAction} />}
         onRespond={respond}
         onOpenCalendar={openCalendar}
         onOpenAttachment={openAttachment}

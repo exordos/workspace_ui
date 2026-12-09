@@ -67,13 +67,14 @@ describe("RightPanelTopicList", () => {
     );
 
     expect(screen.getByTestId("right-panel-topic-list")).toHaveClass(
-      "divide-y",
+      "panel-menu-list",
       "rounded-lg",
       "border",
       "border-border-subtle",
     );
 
     const activeButton = screen.getByRole("button", { name: /A very long active topic name/ });
+    expect(activeButton.closest("li")).toHaveAttribute("data-panel-menu-interactive-row");
     expect(activeButton).toHaveClass("hover:bg-card-bg-active", "focus-visible:bg-card-bg-active");
     const activeTitle = within(activeButton).getByTitle(
       "A very long active topic name that must stay on one line",

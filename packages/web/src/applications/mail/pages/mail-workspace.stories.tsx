@@ -347,11 +347,11 @@ function MailPreview({ initialState = "inbox" }: Readonly<{ initialState?: Initi
                 },
                 actions: (
                   <MailActions
+                    onBack={() => setReaderId(undefined)}
                     hasUnread={opened.unread}
                     onAction={(action) => actionFor(action, [opened.id])}
                   />
                 ),
-                onBack: () => setReaderId(undefined),
                 onRespond: (mode, message) =>
                   startCompose(
                     mode,

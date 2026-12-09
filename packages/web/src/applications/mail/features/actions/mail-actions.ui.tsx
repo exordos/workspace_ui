@@ -22,6 +22,7 @@ export type MailActionId =
 
 /** Action availability and dispatch for the current message or group. */
 export interface MailActionsProps {
+  onBack?: () => void;
   onAction?: (action: MailActionId) => void; // Dispatches UI intent for the current message or selection.
   enabledActions?: ReadonlySet<MailActionId>; // Omit when every action is available.
   disabledActions?: ReadonlySet<MailActionId>; // Contextual restrictions take precedence over availability.
@@ -56,6 +57,7 @@ const actionIcons: Record<MailActionId, { name: IconName; size: number }> = {
 
 /** Present the archive and conversation action groups, wrapping at narrow desktop widths. */
 export function MailActions({
+  onBack,
   onAction,
   enabledActions,
   disabledActions,
@@ -114,6 +116,27 @@ export function MailActions({
       className={`flex min-w-0 items-center justify-between gap-2 ${className}`.trim()}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {onBack ? (
+          <AppTooltip content={t("mail.reader.back")} align="center" size="compact">
+            <Button
+              type="button"
+              size="lg"
+              variant="neutral"
+              appearance="ghost"
+              aria-label={t("mail.reader.back")}
+              onClick={onBack}
+              className="px-0! bg-bg-elevated! hover:bg-card-bg-active! size-10 shrink-0"
+            >
+              {/* The source SVG draws only in the right half of its viewBox. */}
+              <Icon
+                name="chevron-right"
+                size={20}
+                className="relative left-[3px] rotate-180"
+                aria-hidden="true"
+              />
+            </Button>
+          </AppTooltip>
+        ) : null}
         {leadingActions.map(renderAction)}
         {enabledActions?.has("restore") === true ? renderAction("restore") : null}
         {renderAction(enabledActions?.has("deleteForever") === true ? "deleteForever" : "delete")}

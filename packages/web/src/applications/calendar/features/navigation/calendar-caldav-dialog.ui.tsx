@@ -5,6 +5,7 @@ import { AppDialog } from "~/shared/ui/app-dialog";
 import { Button } from "~/shared/ui/button";
 import { CompactTextField, CompactTextFieldInput } from "~/shared/ui/compact-text-field";
 import { FormField } from "~/shared/ui/form-field";
+import { PanelMenuList, PanelMenuListItem } from "~/shared/ui/panel-menu-row";
 import type { CalendarCaldavAccount } from "../../model/accounts/calendar-accounts.model";
 import type { CalendarWriteResult } from "../../model/calendar-write.types";
 
@@ -211,40 +212,44 @@ export function CalendarCaldavDialog({
           </p>
         ) : null}
         {accounts.length > 0 ? (
-          <ul className="divide-y divide-border-subtle">
+          <PanelMenuList as="ul" inset="none">
             {accounts.map((account) => (
-              <li key={account.id} className="grid gap-2 py-2">
-                <p className="break-all font-medium">{account.name}</p>
-                <p role="status" className="text-sm text-text-secondary">
-                  {t(`calendarUi.caldav.status.${account.disabled ? "disabled" : account.status}`)}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {account.disabled || account.status === "error" ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="neutral"
-                      disabled={action != null}
-                      onClick={() => chooseAction({ kind: "reconnect", id: account.id })}
-                    >
-                      {t("calendarUi.caldav.reconnect")}
-                    </Button>
-                  ) : null}
-                  {!account.disabled ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="neutral"
-                      disabled={action != null}
-                      onClick={() => chooseAction({ kind: "disconnect", id: account.id })}
-                    >
-                      {t("calendarUi.caldav.disconnect")}
-                    </Button>
-                  ) : null}
+              <PanelMenuListItem as="li" key={account.id}>
+                <div className="grid gap-2 py-2">
+                  <p className="break-all font-medium">{account.name}</p>
+                  <p role="status" className="text-sm text-text-secondary">
+                    {t(
+                      `calendarUi.caldav.status.${account.disabled ? "disabled" : account.status}`,
+                    )}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {account.disabled || account.status === "error" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="neutral"
+                        disabled={action != null}
+                        onClick={() => chooseAction({ kind: "reconnect", id: account.id })}
+                      >
+                        {t("calendarUi.caldav.reconnect")}
+                      </Button>
+                    ) : null}
+                    {!account.disabled ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="neutral"
+                        disabled={action != null}
+                        onClick={() => chooseAction({ kind: "disconnect", id: account.id })}
+                      >
+                        {t("calendarUi.caldav.disconnect")}
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
-              </li>
+              </PanelMenuListItem>
             ))}
-          </ul>
+          </PanelMenuList>
         ) : null}
         {action == null ? (
           <div className="flex flex-wrap gap-2">

@@ -1,5 +1,6 @@
 import { useTranslation } from "~/i18n/i18n";
 import { Button } from "~/shared/ui/button";
+import { PanelMenuList, PanelMenuListItem } from "~/shared/ui/panel-menu-row";
 import {
   ERROR_NOTICE_CLASS,
   SECTION_BODY_CLASS,
@@ -137,22 +138,26 @@ export function GatesSettingsSection({ vm }: Readonly<{ vm: UseTopicSummarySetti
               </div>
             </div>
 
-            <div className="mt-4 divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-card-bg">
-              <SwitchRow
-                checked={gates.draft.globalEnabled}
-                disabled={pending || denied}
-                label={t("topicSummarySettings.gates.global")}
-                description={t("topicSummarySettings.gates.globalWarning")}
-                onChange={vm.setGlobalEnabled}
-              />
-              <SwitchRow
-                checked={gates.draft.projectEnabled}
-                disabled={pending || denied}
-                label={t("topicSummarySettings.gates.project")}
-                description={t("topicSummarySettings.gates.projectDescription")}
-                onChange={vm.setProjectEnabled}
-              />
-            </div>
+            <PanelMenuList className="mt-4 overflow-hidden rounded-xl border border-border-subtle bg-card-bg">
+              <PanelMenuListItem>
+                <SwitchRow
+                  checked={gates.draft.globalEnabled}
+                  disabled={pending || denied}
+                  label={t("topicSummarySettings.gates.global")}
+                  description={t("topicSummarySettings.gates.globalWarning")}
+                  onChange={vm.setGlobalEnabled}
+                />
+              </PanelMenuListItem>
+              <PanelMenuListItem>
+                <SwitchRow
+                  checked={gates.draft.projectEnabled}
+                  disabled={pending || denied}
+                  label={t("topicSummarySettings.gates.project")}
+                  description={t("topicSummarySettings.gates.projectDescription")}
+                  onChange={vm.setProjectEnabled}
+                />
+              </PanelMenuListItem>
+            </PanelMenuList>
 
             <p className="mt-4 rounded-lg border border-border-subtle px-4 py-3 text-xs text-text-muted">
               {t("topicSummarySettings.gates.permissionNote")}

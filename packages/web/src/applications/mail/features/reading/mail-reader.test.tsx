@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "~/i18n/i18n";
+import { MailActions } from "../actions/mail-actions.ui";
 import { MailReader } from "./mail-reader.ui";
 import type { MailReaderMessage, MailReaderThread } from "./mail-reader.types";
 
@@ -30,6 +31,29 @@ const thread: MailReaderThread = {
 
 describe("MailReader", () => {
   beforeEach(() => setLocale("en"));
+
+  it("shows the subject without a back button", () => {
+    render(<MailReader thread={thread} />);
+    expect(screen.getByRole("heading", { name: thread.subject })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Back to messages" })).not.toBeInTheDocument();
+  });
+
+  it("returns to the list from the first button in the action toolbar", async () => {
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+    const { container } = render(
+      <MailReader thread={thread} actions={<MailActions onBack={onBack} />} />,
+    );
+    const toolbar = container.querySelector(".mail-reader__actions");
+    if (!(toolbar instanceof HTMLElement)) throw new Error("Expected reader actions");
+    const back = within(toolbar).getByRole("button", { name: "Back to messages" });
+    expect(within(toolbar).getAllByRole("button")[0]).toBe(back);
+    await user.click(back);
+    expect(onBack).toHaveBeenCalledOnce();
+    expect(
+      screen.getByRole("heading", { name: thread.subject }).parentElement,
+    ).not.toContainElement(back);
+  });
 
   it("reveals the hidden section with the keyboard and resets it when switching threads", async () => {
     const user = userEvent.setup();

@@ -2,9 +2,10 @@ import { useId, useState } from "react";
 import { useTranslation } from "~/i18n/i18n";
 import { Badge } from "~/shared/ui/badge";
 import { Button } from "~/shared/ui/button";
-import { Checkbox } from "~/shared/ui/checkbox";
+import { CheckboxIndicator } from "~/shared/ui/checkbox";
 import { DatePicker } from "~/shared/ui/date-picker";
 import { Icon } from "~/shared/ui/icon";
+import { PanelMenuList, PanelMenuListItem, PanelMenuRow } from "~/shared/ui/panel-menu-row";
 import { ScrollArea } from "~/shared/ui/scroll-area";
 import type { CalendarColor, CalendarView } from "../../model/calendar.types";
 import "../../model/calendar-colors.css";
@@ -84,37 +85,49 @@ function CalendarFilterGroupRows({
           <Badge count={group.eventCount} variant="muted" size="sm" className="shrink-0" />
         ) : null}
       </Button>
-      <ul id={listId} hidden={!expanded} className="mt-2 divide-y divide-border-subtle">
-        {group.calendars.map((calendar) => (
-          <li key={calendar.id} data-calendar-color={calendar.color}>
-            <label className="hover:bg-sidebar-item-hover flex min-h-[42px] cursor-pointer items-center gap-3 px-3 text-sm text-text-primary [--checkbox-checked-color:var(--calendar-color)]">
-              <Checkbox
-                shape="square"
-                checked={enabledCalendarIds.has(calendar.id)}
-                onChange={() => onToggleCalendar(calendar.id)}
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate" title={calendar.name}>
-                  {calendar.name}
-                </span>
-                {calendar.readOnly ? (
-                  <span className="block text-xs text-text-secondary">
-                    {t("calendarUi.catalog.readOnly")}
-                  </span>
-                ) : null}
-                {calendar.createOnly ? (
-                  <span className="block text-xs text-text-secondary">
-                    {t("calendarUi.catalog.createOnly")}
-                  </span>
-                ) : null}
-              </span>
-              {calendar.eventCount != null && calendar.eventCount > 0 ? (
-                <Badge count={calendar.eventCount} variant="muted" size="sm" className="shrink-0" />
+      <PanelMenuList as="ul" id={listId} hidden={!expanded} className="mt-2" inset="compact">
+        {group.calendars.map((calendar) => {
+          const checked = enabledCalendarIds.has(calendar.id);
+          const subtitle = (
+            <>
+              {calendar.readOnly ? (
+                <span className="block">{t("calendarUi.catalog.readOnly")}</span>
               ) : null}
-            </label>
-          </li>
-        ))}
-      </ul>
+              {calendar.createOnly ? (
+                <span className="block">{t("calendarUi.catalog.createOnly")}</span>
+              ) : null}
+            </>
+          );
+          return (
+            <PanelMenuListItem
+              as="li"
+              key={calendar.id}
+              data-calendar-color={calendar.color}
+              className="[--checkbox-checked-color:var(--calendar-color)]"
+            >
+              <PanelMenuRow
+                label={calendar.name}
+                truncateLabel
+                subtitle={calendar.readOnly || calendar.createOnly ? subtitle : undefined}
+                leading={<CheckboxIndicator shape="square" checked={checked} />}
+                role="checkbox"
+                aria-checked={checked}
+                onClick={() => onToggleCalendar(calendar.id)}
+                right={
+                  calendar.eventCount != null && calendar.eventCount > 0 ? (
+                    <Badge
+                      count={calendar.eventCount}
+                      variant="muted"
+                      size="sm"
+                      className="shrink-0"
+                    />
+                  ) : null
+                }
+              />
+            </PanelMenuListItem>
+          );
+        })}
+      </PanelMenuList>
     </li>
   );
 }

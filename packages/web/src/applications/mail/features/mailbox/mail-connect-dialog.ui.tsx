@@ -14,16 +14,28 @@ const INPUT_CLASS =
 const MAIN_FIELDS = [
   { name: "email", type: "email", autoComplete: "username" },
   { name: "password", type: "password", autoComplete: "current-password" },
+] as const;
+const CUSTOM_FIELDS = [
   { name: "imapHost", type: "text", autoComplete: "off" },
   { name: "smtpHost", type: "text", autoComplete: "off" },
 ] as const;
 const DEFAULT_PORTS = { imap: 993, smtp: 465 } as const;
+const CUSTOM = "custom";
+
+export interface MailPreset {
+  id: string;
+  name: string;
+  imap: MailAccountConnection["imap"];
+  smtp: MailAccountConnection["smtp"];
+}
 
 export function MailConnectDialog({
+  presets,
   onConnect,
   onClose,
   onRestoreFocus,
 }: Readonly<{
+  presets: readonly MailPreset[];
   onConnect: (settings: MailAccountConnection) => Promise<MailAccountConnectResult>;
   onClose: () => void;
   onRestoreFocus: () => void;
@@ -32,7 +44,16 @@ export function MailConnectDialog({
   const id = useId();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<"failed" | "forbidden">();
+  const [selected, setSelected] = useState(() =>
+    presets[0] == null ? "" : `preset:${presets[0].id}`,
+  );
   const [tls, setTls] = useState({ imap: "implicit", smtp: "implicit" });
+  const isCustom = presets.length === 0 || selected === CUSTOM;
+  const preset = presets.find((item) => `preset:${item.id}` === selected);
+  const presetOptions = [
+    ...presets.map((item) => ({ value: `preset:${item.id}`, label: item.name })),
+    { value: CUSTOM, label: t("mail.connect.custom") },
+  ];
   const encryption = [
     { value: "implicit", label: "TLS" },
     { value: "starttls", label: "STARTTLS" },
@@ -51,15 +72,17 @@ export function MailConnectDialog({
       port: Number(value(`${protocol}Port`)),
       tls: tls[protocol] === "starttls" ? "starttls" : "implicit",
     });
+    const servers = isCustom ? { imap: endpoint("imap"), smtp: endpoint("smtp") } : preset;
+    if (servers == null) return;
 
     setSubmitting(true);
     setError(undefined);
     const result = await onConnect({
       email: value("email").trim(),
       password: value("password"),
-      username: value("username").trim() || undefined,
-      imap: endpoint("imap"),
-      smtp: endpoint("smtp"),
+      username: isCustom ? value("username").trim() || undefined : undefined,
+      imap: servers.imap,
+      smtp: servers.smtp,
     });
     if (result === "created") onClose();
     else {
@@ -86,6 +109,19 @@ export function MailConnectDialog({
     >
       <form className="keyboard-focus-fields" onSubmit={submit}>
         <fieldset className="space-y-2" disabled={submitting}>
+          {presets.length > 0 ? (
+            <FormField label={t("mail.connect.provider")} htmlFor={`${id}-provider`}>
+              <Select
+                id={`${id}-provider`}
+                value={selected}
+                options={presetOptions}
+                placeholder={t("mail.connect.providerPlaceholder")}
+                required
+                disabled={submitting}
+                onValueChange={setSelected}
+              />
+            </FormField>
+          ) : null}
           {MAIN_FIELDS.map(({ name, type, autoComplete }) => (
             <FormField key={name} label={t(`mail.connect.${name}`)} htmlFor={`${id}-${name}`}>
               <input
@@ -98,52 +134,66 @@ export function MailConnectDialog({
               />
             </FormField>
           ))}
-          <details onInvalid={(event) => (event.currentTarget.open = true)}>
-            <summary className="cursor-pointer rounded py-2 text-sm text-text-secondary">
-              {t("mail.connect.advanced")}
-            </summary>
-            <FormField label={t("mail.connect.username")} htmlFor={`${id}-username`}>
-              <input
-                id={`${id}-username`}
-                name="username"
-                placeholder={t("mail.connect.usernameDefault")}
-                className={INPUT_CLASS}
-              />
-            </FormField>
-            {(["imap", "smtp"] as const).map((protocol) => (
-              <div key={protocol} className="grid grid-cols-2 gap-3">
-                <FormField
-                  label={t(`mail.connect.${protocol}Port`)}
-                  htmlFor={`${id}-${protocol}Port`}
-                >
-                  <input
-                    id={`${id}-${protocol}Port`}
-                    name={`${protocol}Port`}
-                    type="number"
-                    min={1}
-                    max={65535}
-                    defaultValue={DEFAULT_PORTS[protocol]}
-                    required
-                    className={INPUT_CLASS}
-                  />
-                </FormField>
-                <FormField
-                  label={t(`mail.connect.${protocol}Tls`)}
-                  htmlFor={`${id}-${protocol}Tls`}
-                >
-                  <Select
-                    id={`${id}-${protocol}Tls`}
-                    value={tls[protocol]}
-                    options={encryption}
-                    disabled={submitting}
-                    onValueChange={(selected) =>
-                      setTls((current) => ({ ...current, [protocol]: selected }))
-                    }
-                  />
-                </FormField>
-              </div>
+          <fieldset className="space-y-2" hidden={!isCustom} disabled={!isCustom}>
+            {CUSTOM_FIELDS.map(({ name, type, autoComplete }) => (
+              <FormField key={name} label={t(`mail.connect.${name}`)} htmlFor={`${id}-${name}`}>
+                <input
+                  id={`${id}-${name}`}
+                  name={name}
+                  type={type}
+                  autoComplete={autoComplete}
+                  required
+                  className={INPUT_CLASS}
+                />
+              </FormField>
             ))}
-          </details>
+            <details onInvalid={(event) => (event.currentTarget.open = true)}>
+              <summary className="cursor-pointer rounded py-2 text-sm text-text-secondary">
+                {t("mail.connect.advanced")}
+              </summary>
+              <FormField label={t("mail.connect.username")} htmlFor={`${id}-username`}>
+                <input
+                  id={`${id}-username`}
+                  name="username"
+                  placeholder={t("mail.connect.usernameDefault")}
+                  className={INPUT_CLASS}
+                />
+              </FormField>
+              {(["imap", "smtp"] as const).map((protocol) => (
+                <div key={protocol} className="grid grid-cols-2 gap-3">
+                  <FormField
+                    label={t(`mail.connect.${protocol}Port`)}
+                    htmlFor={`${id}-${protocol}Port`}
+                  >
+                    <input
+                      id={`${id}-${protocol}Port`}
+                      name={`${protocol}Port`}
+                      type="number"
+                      min={1}
+                      max={65535}
+                      defaultValue={DEFAULT_PORTS[protocol]}
+                      required
+                      className={INPUT_CLASS}
+                    />
+                  </FormField>
+                  <FormField
+                    label={t(`mail.connect.${protocol}Tls`)}
+                    htmlFor={`${id}-${protocol}Tls`}
+                  >
+                    <Select
+                      id={`${id}-${protocol}Tls`}
+                      value={tls[protocol]}
+                      options={encryption}
+                      disabled={submitting}
+                      onValueChange={(selected) =>
+                        setTls((current) => ({ ...current, [protocol]: selected }))
+                      }
+                    />
+                  </FormField>
+                </div>
+              ))}
+            </details>
+          </fieldset>
         </fieldset>
         {error == null ? null : (
           <p role="alert" className="mt-3 text-sm text-notice-base">

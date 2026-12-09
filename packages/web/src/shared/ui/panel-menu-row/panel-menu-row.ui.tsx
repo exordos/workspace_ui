@@ -11,7 +11,9 @@ import type { PanelMenuRowProps } from "./panel-menu-row.types";
  */
 export const PanelMenuRow: React.FC<PanelMenuRowProps> = ({
   label,
+  truncateLabel = false,
   icon,
+  leading,
   iconSize = 22,
   subtitle,
   right,
@@ -25,7 +27,9 @@ export const PanelMenuRow: React.FC<PanelMenuRowProps> = ({
   ariaLabel,
   role,
   "aria-checked": ariaChecked,
+  "aria-pressed": ariaPressed,
   "aria-controls": ariaControls,
+  "aria-describedby": ariaDescribedBy,
   "aria-expanded": ariaExpanded,
 }) => {
   const isDanger = tone === "danger";
@@ -39,16 +43,20 @@ export const PanelMenuRow: React.FC<PanelMenuRowProps> = ({
       aria-label={ariaLabel}
       role={role}
       aria-checked={ariaChecked}
+      aria-pressed={ariaPressed}
       aria-controls={ariaControls}
+      aria-describedby={ariaDescribedBy}
       aria-expanded={ariaExpanded}
-      className={`flex items-center justify-between gap-2 text-left transition-colors hover:bg-sidebar-hover disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent ${
+      className={`flex items-center justify-between gap-2 text-left transition-colors hover:bg-sidebar-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent ${
         density === "compact" ? "h-10 py-0" : "py-1.5"
       } ${
         variant === "nested" ? "-mx-2 w-[calc(100%+1rem)] px-2" : "w-full px-4"
       } ${isDanger ? "text-danger" : "text-text-primary"}`}
     >
       <span className="flex min-h-8 min-w-0 items-center gap-2">
-        {icon != null ? (
+        {leading != null ? (
+          leading
+        ) : icon != null ? (
           <span
             className={`flex h-8 w-8 shrink-0 items-center justify-center ${
               isDanger ? "text-danger" : "text-text-secondary"
@@ -59,7 +67,8 @@ export const PanelMenuRow: React.FC<PanelMenuRowProps> = ({
         ) : null}
         <span className="min-w-0">
           <span
-            className={`block text-sm ${
+            title={truncateLabel && typeof label === "string" ? label : undefined}
+            className={`${truncateLabel ? "block truncate" : "block"} text-sm ${
               variant === "nested" || density === "compact"
                 ? "font-normal leading-5"
                 : "font-medium leading-5"
