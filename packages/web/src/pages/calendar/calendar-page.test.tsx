@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { setLocale } from "~/i18n/i18n";
@@ -70,6 +70,41 @@ describe("CalendarPage", () => {
       expect(fetchImpl).toHaveBeenCalled();
     },
   );
+
+  it("resizes calendar sidebars independently and restores their widths", async () => {
+    installCalendarApi();
+    const { unmount } = renderWithProviders(<CalendarPage />, { route: "/calendar" });
+    await screen.findByRole("checkbox", { name: "My calendar" });
+    const left = screen.getByRole("slider", { name: "Resize calendars panel" });
+    const right = screen.getByRole("slider", { name: "Resize events panel" });
+    expect(left).toHaveAttribute("aria-valuenow", "208");
+    expect(right).toHaveAttribute("aria-valuenow", "315");
+    const initialLeft = Number(left.getAttribute("aria-valuenow"));
+    const initialRight = Number(right.getAttribute("aria-valuenow"));
+    fireEvent(left, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 300 }));
+    fireEvent(window, new MouseEvent("pointermove", { clientX: 330 }));
+    fireEvent(window, new MouseEvent("pointerup"));
+    expect(left).toHaveAttribute("aria-valuenow", String(initialLeft + 30));
+    fireEvent(right, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 700 }));
+    fireEvent(window, new MouseEvent("pointermove", { clientX: 670 }));
+    fireEvent(window, new MouseEvent("pointerup"));
+    expect(right).toHaveAttribute("aria-valuenow", String(initialRight + 30));
+    fireEvent.keyDown(left, { key: "End" });
+    fireEvent.keyDown(right, { key: "Home" });
+    expect(left).toHaveAttribute("aria-valuenow", left.getAttribute("aria-valuemax"));
+    expect(right).toHaveAttribute("aria-valuenow", "208");
+    const savedLeft = left.getAttribute("aria-valuenow");
+    unmount();
+    renderWithProviders(<CalendarPage />, { route: "/calendar" });
+    expect(screen.getByRole("slider", { name: "Resize calendars panel" })).toHaveAttribute(
+      "aria-valuenow",
+      savedLeft,
+    );
+    expect(screen.getByRole("slider", { name: "Resize events panel" })).toHaveAttribute(
+      "aria-valuenow",
+      "208",
+    );
+  });
 
   it("rejects an explicit route for a different organization before taking a request context", () => {
     const fetchImpl = installCalendarApi();

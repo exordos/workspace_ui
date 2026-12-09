@@ -10,6 +10,7 @@ import { Icon } from "~/shared/ui/icon";
 import type { IconName } from "~/shared/ui/icon";
 import { Spinner } from "~/shared/ui/loading";
 import { ScrollArea } from "~/shared/ui/scroll-area";
+import { Sidebar } from "~/shared/ui/sidebar";
 import { MailAccountActions } from "./mail-account-actions.ui";
 import type { MailAccountRemoval } from "../../model/mailboxes/mailboxes.model";
 import type { ReactNode, SubmitEvent } from "react";
@@ -588,7 +589,8 @@ export function MailSidebar({
   const accountList = useVisibleFolders(accounts, onVisibleFoldersChange);
   const status = error ?? t(loading ? "mail.sidebar.loading" : "mail.sidebar.empty");
   return (
-    <aside
+    <Sidebar
+      as="aside"
       aria-label={t("mail.sidebar.label")}
       className={`flex min-h-0 w-[317px] min-w-0 shrink-0 flex-col rounded-lg bg-sidebar-bg px-2 pt-5 max-lg:w-60 ${className}`.trim()}
     >
@@ -641,6 +643,6 @@ export function MailSidebar({
           {connectAction == null ? null : <li>{connectAction}</li>}
         </ul>
       </ScrollArea>
-    </aside>
+    </Sidebar>
   );
 }

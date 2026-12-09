@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "~/i18n/i18n";
 import { Button } from "~/shared/ui/button";
+import { Sidebar } from "~/shared/ui/sidebar";
 import { CalendarMeetingDetails, CalendarMeetingDialog } from "../features/meeting";
 import { CalendarSidebar, CalendarToolbar } from "../features/navigation";
 import { CalendarAgenda, CalendarDayAgenda } from "../features/schedule/calendar-agenda.ui";
@@ -10,6 +11,7 @@ import { calendarDayKey } from "../model/calendar-dates.lib";
 import type { CalendarMeetingDetailsProps, CalendarEventDialogProps } from "../features/meeting";
 import type { CalendarFilterGroup, CalendarSidebarCatalogProps } from "../features/navigation";
 import type { CalendarAgendaData } from "../features/schedule/calendar-agenda.ui";
+import { calendarSidebarResize } from "./calendar-sidebar-resize.ui";
 import type { CalendarEvent, CalendarView } from "../model/calendar.types";
 import "./calendar-workspace.css";
 
@@ -130,16 +132,24 @@ export function CalendarWorkspace({
       className="calendar-workspace"
       data-side-panel={rightVisible || undefined}
     >
-      <CalendarSidebar
-        date={date}
-        view={view}
-        groups={groups}
-        enabledCalendarIds={enabledCalendarIds}
-        catalog={catalog}
-        onDateChange={onDateChange}
-        onToggleCalendar={onToggleCalendar}
-        onCreate={onCreate}
-      />
+      <Sidebar
+        className="calendar-workspace__left"
+        resize={{
+          ...calendarSidebarResize("left"),
+          label: t("calendarUi.navigation.resizeCalendars"),
+        }}
+      >
+        <CalendarSidebar
+          date={date}
+          view={view}
+          groups={groups}
+          enabledCalendarIds={enabledCalendarIds}
+          catalog={catalog}
+          onDateChange={onDateChange}
+          onToggleCalendar={onToggleCalendar}
+          onCreate={onCreate}
+        />
+      </Sidebar>
       <div className="calendar-workspace__center">
         <div className="calendar-workspace__toolbar">
           <CalendarToolbar
@@ -187,7 +197,15 @@ export function CalendarWorkspace({
           />
         ) : null}
       </div>
-      <div className="calendar-workspace__right" hidden={!rightVisible}>
+      <Sidebar
+        className="calendar-workspace__right"
+        hidden={!rightVisible}
+        resize={{
+          ...calendarSidebarResize("right"),
+          label: t("calendarUi.navigation.resizeEvents"),
+          handleClassName: "calendar-workspace__right-resize",
+        }}
+      >
         <div
           className="calendar-workspace__right-view"
           aria-hidden={agendaCovered || undefined}
@@ -239,7 +257,7 @@ export function CalendarWorkspace({
             </Button>
           </aside>
         ) : null}
-      </div>
+      </Sidebar>
       {meeting?.dialog.open ? (
         <CalendarMeetingDialog
           key={meeting.draftKey}
