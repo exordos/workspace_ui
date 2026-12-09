@@ -395,6 +395,7 @@ export function MailSessionPage({
     record,
     messageUuid,
     runtimeGeneration,
+    closeReader,
   );
   const reader = useMailReaderProps(record, {
     actions: readerActions,

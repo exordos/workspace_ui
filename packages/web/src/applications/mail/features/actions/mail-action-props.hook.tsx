@@ -29,6 +29,7 @@ export function useMailActionProps(
   record: MailMessageRecord | null,
   activeMessageUuid: string | null,
   runtimeGeneration: number,
+  onBack?: () => void,
 ) {
   const { t } = useTranslation();
   const [batchStatus, setBatchStatus] = useState<BatchStatus>();
@@ -203,6 +204,7 @@ export function useMailActionProps(
       record == null || readerId == null ? undefined : (
         <MailActions
           key={readerId}
+          onBack={onBack}
           onAction={(action) => onAction(action, [readerId])}
           enabledActions={new Set([...flagActions, ...reader.commands.keys()])}
           actionLabels={actionLabels([readerId])}
