@@ -2,8 +2,10 @@ import type { IconName } from "~/shared/ui/icon";
 import type { ReactNode } from "react";
 
 export interface PanelMenuRowProps {
-  label: string;
+  label: ReactNode;
+  truncateLabel?: boolean;
   icon?: IconName;
+  leading?: ReactNode;
   /** Override default 22px glyph size (e.g. looser viewBox icons). */
   iconSize?: number;
   subtitle?: ReactNode;
@@ -17,8 +19,10 @@ export interface PanelMenuRowProps {
   id?: string;
   testId?: string;
   ariaLabel?: string;
-  role?: "switch";
+  role?: "switch" | "checkbox";
   "aria-checked"?: boolean;
+  "aria-pressed"?: boolean;
   "aria-controls"?: string;
+  "aria-describedby"?: string;
   "aria-expanded"?: boolean;
 }

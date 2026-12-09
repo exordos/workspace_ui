@@ -1,4 +1,5 @@
 import React from "react";
+import { PanelMenuRow } from "~/shared/ui/panel-menu-row";
 
 export interface SwitchRowProps {
   readonly checked: boolean;
@@ -15,26 +16,27 @@ export const SwitchRow = React.memo(function SwitchRow({
   description,
   onChange,
 }: SwitchRowProps) {
+  const descriptionId = React.useId();
   return (
-    <label className="hover:bg-bg-elevated/60 flex cursor-pointer items-center justify-between gap-4 rounded-lg px-3 py-2.5 transition-colors has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium text-text-primary">{label}</span>
-        {description != null ? (
-          <span className="mt-0.5 block text-xs text-text-muted">{description}</span>
-        ) : null}
-      </span>
-      <span className="relative shrink-0">
-        <input
-          type="checkbox"
-          role="switch"
-          checked={checked}
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.checked)}
-          className="peer sr-only"
-        />
-        <span className="peer-focus-visible:ring-accent/40 block h-5 w-9 rounded-full bg-border-subtle transition-colors peer-checked:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-bg" />
-        <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-4" />
-      </span>
-    </label>
+    <PanelMenuRow
+      label={label}
+      subtitle={description ? <span id={descriptionId}>{description}</span> : undefined}
+      ariaLabel={label}
+      aria-describedby={description ? descriptionId : undefined}
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      right={
+        <span
+          aria-hidden="true"
+          className={`relative block h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? "bg-accent" : "bg-border-subtle"}`}
+        >
+          <span
+            className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${checked ? "translate-x-4" : ""}`}
+          />
+        </span>
+      }
+    />
   );
 });

@@ -176,19 +176,8 @@ describe("RightPanelUserSettings", () => {
       expect(panel).toHaveAttribute("id", panelId);
       expect(panel).toHaveAttribute("role", "region");
       expect(panel).toHaveAttribute("aria-labelledby", trigger.id);
-      expect(panel).toHaveClass(
-        "w-full",
-        "p-2",
-        "[&>li]:-mx-2",
-        "[&>li]:w-[calc(100%+1rem)]",
-        "[&>li]:px-2",
-        "[&>li]:py-2",
-        "[&>li:first-child]:-mt-2",
-        "[&>li:last-child]:-mb-2",
-        "[&>li:hover]:bg-card-bg-active",
-        "[&>li+li]:before:inset-x-2",
-        "[&>li+li]:before:top-0",
-      );
+      expect(panel).toHaveClass("panel-menu-list", "w-full");
+      expect(panel).toHaveAttribute("data-divider-inset", "compact");
       expect(panel).not.toHaveClass("-mx-2", "w-[calc(100%+1rem)]");
     }
 
@@ -197,8 +186,8 @@ describe("RightPanelUserSettings", () => {
     expect(screen.getByTestId("right-panel-settings-timeout-options")).toBeInTheDocument();
 
     expect(screen.getByRole("button", { name: "Default" })).toHaveClass(
-      "hover:bg-card-bg-active",
-      "focus-visible:bg-card-bg-active",
+      "hover:bg-sidebar-hover",
+      "focus-visible:ring-inset",
     );
   });
 
@@ -310,12 +299,8 @@ describe("RightPanelUserAppearance", () => {
     renderWithProviders(<RightPanelUserAppearance onBack={vi.fn()} onClose={vi.fn()} />);
 
     const appearanceSections = screen.getByTestId("right-panel-appearance-sections");
-    expect(appearanceSections).toHaveClass(
-      "space-y-0",
-      "px-2",
-      "[&>div+div]:before:top-0",
-      "[&>div+div]:before:inset-x-0",
-    );
+    expect(appearanceSections).toHaveClass("panel-menu-list", "space-y-0", "px-2");
+    expect(appearanceSections).toHaveAttribute("data-divider-inset", "none");
     expect(appearanceSections.children).toHaveLength(5);
 
     expect(screen.getByTestId("right-panel-appearance-theme-trigger")).toHaveClass(
@@ -343,19 +328,8 @@ describe("RightPanelUserAppearance", () => {
       const panel = screen.getByTestId(panelId);
       expect(panel).toHaveAttribute("role", "region");
       expect(panel).toHaveAttribute("aria-labelledby", trigger.id);
-      expect(panel).toHaveClass(
-        "w-full",
-        "rounded-[8px]",
-        "[&>li]:-mx-2",
-        "[&>li]:w-[calc(100%+1rem)]",
-        "[&>li]:px-2",
-        "[&>li]:py-2",
-        "[&>li:first-child]:-mt-2",
-        "[&>li:last-child]:-mb-2",
-        "[&>li:hover]:bg-card-bg-active",
-        "[&>li+li]:before:inset-x-2",
-        "[&>li+li]:before:top-0",
-      );
+      expect(panel).toHaveClass("panel-menu-list", "w-full");
+      expect(panel).toHaveAttribute("data-divider-inset", "compact");
       expect(panel).not.toHaveClass("-mx-2", "w-[calc(100%+1rem)]");
     }
 

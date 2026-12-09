@@ -4,6 +4,7 @@ import { AppDialog } from "~/shared/ui/app-dialog";
 import { Button } from "~/shared/ui/button";
 import { CompactTextField, CompactTextFieldInput } from "~/shared/ui/compact-text-field";
 import { FormField } from "~/shared/ui/form-field";
+import { PanelMenuList, PanelMenuListItem } from "~/shared/ui/panel-menu-row";
 
 export type CalendarCatalogAction =
   | { kind: "create"; name: string }
@@ -67,34 +68,36 @@ export function CalendarCatalogDialog({
     >
       <div className="grid gap-3">
         {calendars.length > 0 ? (
-          <ul className="divide-y divide-border-subtle">
+          <PanelMenuList as="ul" inset="none">
             {calendars.map((calendar) => (
-              <li key={calendar.id} className="flex flex-wrap items-center gap-2 py-2">
-                <span className="min-w-24 flex-1 break-all">{calendar.name}</span>
-                <Button
-                  type="button"
-                  variant="neutral"
-                  size="sm"
-                  aria-label={t("calendarUi.catalog.renameNamed", { name: calendar.name })}
-                  disabled={action != null || blocked}
-                  onClick={() => chooseAction({ kind: "rename", ...calendar })}
-                >
-                  {t("calendarUi.catalog.rename")}
-                </Button>
-                <Button
-                  type="button"
-                  appearance="ghost"
-                  variant="danger"
-                  size="sm"
-                  aria-label={t("calendarUi.catalog.deleteNamed", { name: calendar.name })}
-                  disabled={action != null || blocked}
-                  onClick={() => chooseAction({ kind: "remove", ...calendar })}
-                >
-                  {t("common.delete")}
-                </Button>
-              </li>
+              <PanelMenuListItem as="li" key={calendar.id}>
+                <div className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="min-w-24 flex-1 break-all">{calendar.name}</span>
+                  <Button
+                    type="button"
+                    variant="neutral"
+                    size="sm"
+                    aria-label={t("calendarUi.catalog.renameNamed", { name: calendar.name })}
+                    disabled={action != null || blocked}
+                    onClick={() => chooseAction({ kind: "rename", ...calendar })}
+                  >
+                    {t("calendarUi.catalog.rename")}
+                  </Button>
+                  <Button
+                    type="button"
+                    appearance="ghost"
+                    variant="danger"
+                    size="sm"
+                    aria-label={t("calendarUi.catalog.deleteNamed", { name: calendar.name })}
+                    disabled={action != null || blocked}
+                    onClick={() => chooseAction({ kind: "remove", ...calendar })}
+                  >
+                    {t("common.delete")}
+                  </Button>
+                </div>
+              </PanelMenuListItem>
             ))}
-          </ul>
+          </PanelMenuList>
         ) : null}
         {action == null ? (
           <Button

@@ -36,7 +36,7 @@ export function TopicSettingsSection({ vm }: Readonly<{ vm: UseTopicSummarySetti
           </p>
         ) : null}
 
-        <div className="rounded-xl border border-border-subtle bg-card-bg">
+        <div className="overflow-hidden rounded-xl border border-border-subtle bg-card-bg">
           <SwitchRow
             checked={draft.summaryEnabled}
             disabled={pending || denied}

@@ -1,0 +1,50 @@
+.panel-menu-list {
+  --panel-menu-divider-inset: 16px;
+}
+
+.panel-menu-list[data-divider-inset="compact"] {
+  --panel-menu-divider-inset: 8px;
+}
+
+.panel-menu-list[data-divider-inset="none"] {
+  --panel-menu-divider-inset: 0px;
+}
+
+.panel-menu-list > * {
+  position: relative;
+}
+
+.panel-menu-list > * + *::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+  left: var(--panel-menu-divider-inset);
+  right: var(--panel-menu-divider-inset);
+  top: 0;
+  height: 1px;
+  background: var(--color-border-subtle);
+}
+
+/* Mark wrapped full-row buttons explicitly; nested action buttons keep their dividers. */
+.panel-menu-list > :has(> .panel-menu-list-trigger > button:not(:disabled):hover)::before,
+.panel-menu-list
+  > :has(> .panel-menu-list-trigger > button:not(:disabled):not([aria-expanded="true"]):hover)
+  + *::before,
+.panel-menu-list > :has(> .panel-menu-list-trigger > button:focus-visible)::before,
+.panel-menu-list
+  > :has(> .panel-menu-list-trigger > button:not([aria-expanded="true"]):focus-visible)
+  + *::before,
+.panel-menu-list > :has(> button:not(:disabled):hover)::before,
+.panel-menu-list > :has(> button:not(:disabled):hover) + *::before,
+.panel-menu-list > :has(> button:focus-visible)::before,
+.panel-menu-list > :has(> button:focus-visible) + *::before,
+.panel-menu-list
+  > [data-panel-menu-interactive-row]:has(> div > button:not(:disabled):hover)::before,
+.panel-menu-list
+  > [data-panel-menu-interactive-row]:has(> div > button:not(:disabled):hover)
+  + *::before,
+.panel-menu-list > [data-panel-menu-interactive-row]:has(> div > button:focus-visible)::before,
+.panel-menu-list > [data-panel-menu-interactive-row]:has(> div > button:focus-visible) + *::before {
+  opacity: 0;
+}

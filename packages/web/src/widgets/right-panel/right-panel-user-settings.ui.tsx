@@ -21,7 +21,7 @@ import { playNotificationSound } from "~/shared/lib/notification-sound";
 import type { ThemeMode } from "~/shared/lib/themes/tokens";
 import type { IconName } from "~/shared/ui/icon";
 import { Icon } from "~/shared/ui/icon";
-import { PanelMenuRow } from "~/shared/ui/panel-menu-row";
+import { PanelMenuList, PanelMenuListItem, PanelMenuRow } from "~/shared/ui/panel-menu-row";
 import { ScrollArea } from "~/shared/ui/scroll-area";
 import { RightPanelOptionButton, RightPanelOptionList } from "./right-panel-option-list.ui";
 import {
@@ -410,9 +410,6 @@ export function RightPanelUserSettings({
 
 type AppearanceSection = "theme" | "sorting" | "folders" | "density" | "background";
 
-const APPEARANCE_SECTION_LIST_CLASS =
-  "space-y-0 px-2 [&>div+div]:relative [&>div+div]:before:pointer-events-none [&>div+div]:before:absolute [&>div+div]:before:inset-x-0 [&>div+div]:before:top-0 [&>div+div]:before:h-px [&>div+div]:before:bg-border-subtle";
-
 const DEFAULT_APPEARANCE_SECTIONS: Record<AppearanceSection, boolean> = {
   theme: false,
   sorting: false,
@@ -531,11 +528,12 @@ export function RightPanelUserAppearance({
         <NestedHeader title={t("settings.appearance")} onBack={onBack} onClose={onClose} />
       ) : null}
       <ScrollArea className="min-h-0 flex-1 pb-5 pt-3">
-        <div
-          className={APPEARANCE_SECTION_LIST_CLASS}
+        <PanelMenuList
+          inset="none"
+          className="space-y-0 px-2"
           data-testid="right-panel-appearance-sections"
         >
-          <div>
+          <PanelMenuListItem>
             <PanelMenuRow
               ariaLabel={t("settings.themeSettings")}
               label={t("settings.themeSettings")}
@@ -556,7 +554,7 @@ export function RightPanelUserAppearance({
                 testId="right-panel-appearance-theme-options"
                 triggerId="right-panel-appearance-theme-trigger"
               >
-                <li>
+                <li className="p-2">
                   <ThemeOptions
                     currentThemeMode={currentThemeMode}
                     currentPaletteId={currentPaletteId}
@@ -565,9 +563,9 @@ export function RightPanelUserAppearance({
                 </li>
               </OptionSurface>
             ) : null}
-          </div>
+          </PanelMenuListItem>
 
-          <div>
+          <PanelMenuListItem>
             <PanelMenuRow
               ariaLabel={t("settings.messengerSidebarSortMode")}
               label={t("settings.messengerSidebarSortMode")}
@@ -605,9 +603,9 @@ export function RightPanelUserAppearance({
                 />
               </OptionSurface>
             ) : null}
-          </div>
+          </PanelMenuListItem>
 
-          <div>
+          <PanelMenuListItem>
             <PanelMenuRow
               ariaLabel={t("settings.folderLayout")}
               label={t("settings.folderLayout")}
@@ -638,9 +636,9 @@ export function RightPanelUserAppearance({
                 ))}
               </OptionSurface>
             ) : null}
-          </div>
+          </PanelMenuListItem>
 
-          <div>
+          <PanelMenuListItem>
             <PanelMenuRow
               ariaLabel={t("settings.chatListDensity")}
               label={t("settings.chatListDensity")}
@@ -671,8 +669,8 @@ export function RightPanelUserAppearance({
                 ))}
               </OptionSurface>
             ) : null}
-          </div>
-          <div>
+          </PanelMenuListItem>
+          <PanelMenuListItem>
             <PanelMenuRow
               ariaLabel={t("chatBackground.title")}
               label={t("chatBackground.title")}
@@ -696,13 +694,13 @@ export function RightPanelUserAppearance({
                 testId="right-panel-appearance-background-options"
                 triggerId="right-panel-appearance-background-trigger"
               >
-                <li>
+                <li className="p-2">
                   <ChatBackgroundSettings />
                 </li>
               </OptionSurface>
             ) : null}
-          </div>
-        </div>
+          </PanelMenuListItem>
+        </PanelMenuList>
       </ScrollArea>
     </div>
   );

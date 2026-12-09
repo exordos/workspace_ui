@@ -21,7 +21,7 @@ import { withCurrentOrgRoute } from "~/shared/lib/org-route";
 import { toast } from "~/shared/lib/toast/toast";
 import { reportUnexpectedError } from "~/shared/lib/unexpected-error.lib";
 import { Icon } from "~/shared/ui/icon";
-import { PanelMenuRow } from "~/shared/ui/panel-menu-row";
+import { PanelMenuList, PanelMenuListItem, PanelMenuRow } from "~/shared/ui/panel-menu-row";
 import { ScrollArea } from "~/shared/ui/scroll-area";
 import { SectionLabel } from "~/shared/ui/section-label";
 import {
@@ -35,14 +35,6 @@ import type { UserStatusEmojiDisplay } from "./right-panel-user-menu-status-dial
 import type { RightPanelUserMenuProps } from "./right-panel-user-menu.types";
 
 const log = createLogger("right-panel-user-menu");
-
-/**
- * Flat section list — no card chrome (Figma right menu).
- * Edge-to-edge row hover needs RightDrawer `contentFlush` (nested -mx is clipped);
- * hairlines stay inset via ::before (px-4), not divide-y.
- */
-const SECTION_LIST_CLASS =
-  "[&>*+*]:relative [&>*+*]:before:pointer-events-none [&>*+*]:before:absolute [&>*+*]:before:inset-x-4 [&>*+*]:before:top-0 [&>*+*]:before:h-px [&>*+*]:before:bg-border-subtle";
 
 const MenuChevron: React.FC<{ open?: boolean }> = ({ open = false }) => (
   <Icon
@@ -265,143 +257,164 @@ export const RightPanelUserMenu: React.FC<RightPanelUserMenuProps> = ({
             <SectionLabel tone="muted" className="px-4">
               {t("settings.sectionDescription")}
             </SectionLabel>
-            <div className={SECTION_LIST_CLASS}>
+            <PanelMenuList>
               {currentWorkspaceSession != null && (
-                <div
-                  data-testid="user-menu-current-server-item"
-                  className="flex w-full items-center justify-between gap-2 px-4 py-1.5"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center text-text-secondary">
-                      {currentServerIconUrl != null ? (
-                        <img
-                          src={currentServerIconUrl}
-                          alt=""
-                          className="h-5 w-5 rounded object-contain"
-                        />
-                      ) : (
-                        <Icon name="dashboard_customize" size={22} className="text-current" />
-                      )}
+                <PanelMenuListItem>
+                  <div
+                    data-testid="user-menu-current-server-item"
+                    className="flex w-full items-center justify-between gap-2 px-4 py-1.5"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center text-text-secondary">
+                        {currentServerIconUrl != null ? (
+                          <img
+                            src={currentServerIconUrl}
+                            alt=""
+                            className="h-5 w-5 rounded object-contain"
+                          />
+                        ) : (
+                          <Icon name="dashboard_customize" size={22} className="text-current" />
+                        )}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium leading-5 text-text-primary">
+                          {t("auth.currentServer")}
+                        </span>
+                        <span className="mt-0.5 block truncate text-sm leading-5 text-text-muted">
+                          {currentServerLabel}
+                        </span>
+                        <span className="block truncate text-sm leading-5 text-text-muted">
+                          {currentServerAccountLabel}
+                        </span>
+                      </span>
                     </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium leading-5 text-text-primary">
-                        {t("auth.currentServer")}
-                      </span>
-                      <span className="mt-0.5 block truncate text-sm leading-5 text-text-muted">
-                        {currentServerLabel}
-                      </span>
-                      <span className="block truncate text-sm leading-5 text-text-muted">
-                        {currentServerAccountLabel}
-                      </span>
-                    </span>
-                  </span>
-                </div>
+                  </div>
+                </PanelMenuListItem>
               )}
               {currentWorkspaceSession != null && (
-                <>
+                <PanelMenuListItem
+                  details={
+                    externalAccountsOpen && (
+                      <div
+                        className="space-y-3 py-3 pl-4 pr-2"
+                        data-testid="user-menu-external-accounts"
+                      >
+                        <RightPanelExternalAccountsList
+                          onConnect={() => setExternalAccountDialogOpen(true)}
+                        />
+                        <ManageExternalProviderEntry runtimeContext={currentWorkspaceSession} />
+                      </div>
+                    )
+                  }
+                >
                   <PanelMenuRow
                     label={t("externalAccounts.title")}
-                    // Same chain as `links`; compact viewBox so weight matches sibling menu icons
                     icon="links_compact"
                     onClick={() => setExternalAccountsOpen((open) => !open)}
+                    aria-expanded={externalAccountsOpen}
                     right={<MenuChevron open={externalAccountsOpen} />}
                   />
-                  {externalAccountsOpen && (
-                    <div
-                      className="space-y-3 py-3 pl-4 pr-2"
-                      data-testid="user-menu-external-accounts"
-                    >
-                      <RightPanelExternalAccountsList
-                        onConnect={() => setExternalAccountDialogOpen(true)}
-                      />
-                      <ManageExternalProviderEntry runtimeContext={currentWorkspaceSession} />
-                    </div>
-                  )}
-                </>
+                </PanelMenuListItem>
               )}
-              <PanelMenuRow
-                label={t("settings.personalInfo")}
-                icon="accountCircle"
-                onClick={openPersonalInfo}
-                right={<MenuChevron />}
-              />
-              <PanelMenuRow
-                label={t("settings.status")}
-                icon="sentiment_satisfied"
-                subtitle={currentStatusSubtitle}
-                onClick={openStatusDialog}
-                disabled={currentWorkspaceSession == null}
-              />
-            </div>
+              <PanelMenuListItem>
+                <PanelMenuRow
+                  label={t("settings.personalInfo")}
+                  icon="accountCircle"
+                  onClick={openPersonalInfo}
+                  right={<MenuChevron />}
+                />
+              </PanelMenuListItem>
+              <PanelMenuListItem>
+                <PanelMenuRow
+                  label={t("settings.status")}
+                  icon="sentiment_satisfied"
+                  subtitle={currentStatusSubtitle}
+                  onClick={openStatusDialog}
+                  disabled={currentWorkspaceSession == null}
+                />
+              </PanelMenuListItem>
+            </PanelMenuList>
           </section>
 
           <section className="space-y-3">
             <SectionLabel tone="muted" className="px-4">
               {t("settings.settings")}
             </SectionLabel>
-            <div className={SECTION_LIST_CLASS}>
-              <PanelMenuRow
-                label={t("settings.settings")}
-                icon="settings"
-                subtitle={`${t("settings.notificationSound")}, ${t("settings.language")}, ${t("settings.authIdleTimeout")}`}
-                onClick={openSettings}
-                right={<MenuChevron />}
-                testId="user-menu-settings-row"
-              />
-              <PanelMenuRow
-                label={t("settings.appearance")}
-                icon="draw"
-                subtitle={`${t("settings.themeSettings")}, ${t("settings.folderLayout")}, ${t("settings.chatListDensity")}`}
-                onClick={openAppearance}
-                right={<MenuChevron />}
-                testId="user-menu-appearance-row"
-              />
-            </div>
+            <PanelMenuList>
+              <PanelMenuListItem>
+                <PanelMenuRow
+                  label={t("settings.settings")}
+                  icon="settings"
+                  subtitle={`${t("settings.notificationSound")}, ${t("settings.language")}, ${t("settings.authIdleTimeout")}`}
+                  onClick={openSettings}
+                  right={<MenuChevron />}
+                  testId="user-menu-settings-row"
+                />
+              </PanelMenuListItem>
+              <PanelMenuListItem>
+                <PanelMenuRow
+                  label={t("settings.appearance")}
+                  icon="draw"
+                  subtitle={`${t("settings.themeSettings")}, ${t("settings.folderLayout")}, ${t("settings.chatListDensity")}`}
+                  onClick={openAppearance}
+                  right={<MenuChevron />}
+                  testId="user-menu-appearance-row"
+                />
+              </PanelMenuListItem>
+            </PanelMenuList>
           </section>
 
           <section className="space-y-3">
             <SectionLabel tone="muted" className="px-4">
               {t("settings.appVersion")}
             </SectionLabel>
-            <div className={SECTION_LIST_CLASS}>
-              <PanelMenuRow
-                label={t("settings.appVersion")}
-                icon="info"
-                onClick={openAbout}
-                right={
-                  <span className="flex items-center gap-2 text-sm text-text-secondary">
-                    <span>{APP_VERSION}</span>
-                    <MenuChevron />
-                  </span>
-                }
-              />
-              {IS_CONNECTION_DIAGNOSTICS_ENABLED && (
+            <PanelMenuList>
+              <PanelMenuListItem>
                 <PanelMenuRow
-                  label={t("settings.connectionDiagnostics")}
-                  icon="lab_profile"
-                  onClick={openDiagnostics}
+                  label={t("settings.appVersion")}
+                  icon="info"
+                  onClick={openAbout}
+                  right={
+                    <span className="flex items-center gap-2 text-sm text-text-secondary">
+                      <span>{APP_VERSION}</span>
+                      <MenuChevron />
+                    </span>
+                  }
+                />
+              </PanelMenuListItem>
+              {IS_CONNECTION_DIAGNOSTICS_ENABLED && (
+                <PanelMenuListItem>
+                  <PanelMenuRow
+                    label={t("settings.connectionDiagnostics")}
+                    icon="lab_profile"
+                    onClick={openDiagnostics}
+                    right={<MenuChevron />}
+                  />
+                </PanelMenuListItem>
+              )}
+              <PanelMenuListItem>
+                <PanelMenuRow
+                  label={t("settings.clearCache")}
+                  icon="delete"
+                  subtitle={t("settings.clearCacheHint")}
+                  onClick={handleClearCache}
                   right={<MenuChevron />}
                 />
-              )}
-              <PanelMenuRow
-                label={t("settings.clearCache")}
-                icon="delete"
-                subtitle={t("settings.clearCacheHint")}
-                onClick={handleClearCache}
-                right={<MenuChevron />}
-              />
+              </PanelMenuListItem>
               {currentWorkspaceSession != null && (
-                <PanelMenuRow
-                  label={t("auth.logout")}
-                  // Same glyph as `logout`; compact crop matches sibling menu optical size
-                  icon="logout_compact"
-                  tone="danger"
-                  onClick={handleLogoutFromCurrentOrg}
-                  testId="user-menu-logout-button"
-                  ariaLabel={t("auth.logoutFromOrg")}
-                />
+                <PanelMenuListItem>
+                  <PanelMenuRow
+                    label={t("auth.logout")}
+                    // Same glyph as `logout`; compact crop matches sibling menu optical size
+                    icon="logout_compact"
+                    tone="danger"
+                    onClick={handleLogoutFromCurrentOrg}
+                    testId="user-menu-logout-button"
+                    ariaLabel={t("auth.logoutFromOrg")}
+                  />
+                </PanelMenuListItem>
               )}
-            </div>
+            </PanelMenuList>
           </section>
         </div>
       </ScrollArea>
