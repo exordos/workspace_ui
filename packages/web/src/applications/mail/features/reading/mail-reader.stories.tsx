@@ -8,7 +8,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 
 const openCalendar = fn();
 const openAttachment = fn();
-const goBack = fn();
 const respond = fn();
 const messageAction = fn();
 
@@ -72,7 +71,6 @@ function ReaderExample() {
       <MailReader
         thread={thread}
         actions={<MailActions onAction={messageAction} />}
-        onBack={goBack}
         onRespond={respond}
         onOpenCalendar={openCalendar}
         onOpenAttachment={openAttachment}

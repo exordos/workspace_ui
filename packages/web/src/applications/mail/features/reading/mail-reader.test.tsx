@@ -31,6 +31,12 @@ const thread: MailReaderThread = {
 describe("MailReader", () => {
   beforeEach(() => setLocale("en"));
 
+  it("shows the subject without a back button", () => {
+    render(<MailReader thread={thread} />);
+    expect(screen.getByRole("heading", { name: thread.subject })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Back to messages" })).not.toBeInTheDocument();
+  });
+
   it("reveals the hidden section with the keyboard and resets it when switching threads", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<MailReader thread={thread} />);

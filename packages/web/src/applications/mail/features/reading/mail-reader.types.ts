@@ -57,7 +57,6 @@ export type MailReaderResponseMode = MailDraftResponseMode;
 export interface MailReaderProps {
   thread: MailReaderThread;
   actions?: ReactNode; // Mailbox-level toolbar slot.
-  onBack?: () => void;
   onRespond?: (mode: MailReaderResponseMode, message: MailReaderMessage, quote?: string) => void;
   onOpenAttachment?: (attachment: MailReaderAttachment, message: MailReaderMessage) => void;
   onOpenCalendar?: (invitation: MailReaderInvitation, message: MailReaderMessage) => void;

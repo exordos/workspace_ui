@@ -351,7 +351,6 @@ function MailPreview({ initialState = "inbox" }: Readonly<{ initialState?: Initi
                     onAction={(action) => actionFor(action, [opened.id])}
                   />
                 ),
-                onBack: () => setReaderId(undefined),
                 onRespond: (mode, message) =>
                   startCompose(
                     mode,
@@ -560,8 +559,11 @@ export const DraftRecovery: Story = {
 
     const dock = await canvas.findByRole("button", { name: t("mail.compose.restoreDraft") });
     await waitFor(() => expect(dock).toHaveFocus());
-    const back = canvas.getByRole("button", { name: t("mail.reader.back") });
-    back.focus();
+    const activeFolder = canvasElement.querySelector<HTMLButtonElement>(
+      'li[data-mail-folder-id="archive"] button[aria-current="page"]',
+    );
+    if (!activeFolder) throw new Error("Missing the active archive folder");
+    activeFolder.focus();
     await userEvent.keyboard("{Enter}");
 
     const first = previewMessages(getLocale() === "ru").find(
@@ -594,8 +596,7 @@ export const DraftRecovery: Story = {
     await expect(dock).toBeVisible();
     await expect(page.queryByRole("dialog")).not.toBeInTheDocument();
 
-    const returnToList = within(reader).getByRole("button", { name: t("mail.reader.back") });
-    returnToList.focus();
+    activeFolder.focus();
     await userEvent.keyboard("{Enter}");
     await expect(row).toHaveFocus();
 

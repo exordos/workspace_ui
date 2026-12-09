@@ -289,11 +289,10 @@ export function MailReader(props: Readonly<MailReaderProps>) {
   return <ReaderThread key={props.thread.id} {...props} />;
 }
 
-// Renders the focusable thread disclosure and the reader's responsive navigation.
+// Renders the focusable thread disclosure.
 function ReaderThread({
   thread,
   actions,
-  onBack,
   className = "",
   ...messageActions
 }: Readonly<MailReaderProps>) {
@@ -308,7 +307,6 @@ function ReaderThread({
   );
   const firstMessage = thread.messages[0];
   const remainingMessages = thread.messages.slice(1 + hiddenCount);
-  const backLabel = t("mail.reader.back");
   const disclosureLabel = t(expanded ? "mail.reader.hideMessages" : "mail.reader.showMessages", {
     count: hiddenCount,
   });
@@ -321,19 +319,6 @@ function ReaderThread({
           <h2 id={subjectId} className="mail-reader__subject">
             {thread.subject}
           </h2>
-          {onBack ? (
-            <Button
-              type="button"
-              variant="neutral"
-              appearance="ghost"
-              className="mail-reader__back"
-              aria-label={backLabel}
-              title={backLabel}
-              onClick={onBack}
-            >
-              <Icon name="chevron-right" size={16} className="rotate-180" aria-hidden="true" />
-            </Button>
-          ) : null}
         </div>
         {firstMessage ? (
           <>

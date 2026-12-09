@@ -398,7 +398,6 @@ export function MailSessionPage({
   );
   const reader = useMailReaderProps(record, {
     actions: readerActions,
-    onBack: closeReader,
     onRespond: openResponse,
     senderEmail: tree?.mailboxes.get(record?.message.external_account_uuid ?? "")?.email,
     getRuntimeContext,

@@ -49,13 +49,6 @@
   line-height: 1.18;
 }
 
-.mail-reader__back {
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-}
-
 .mail-reader__empty {
   color: var(--color-text-secondary);
 }

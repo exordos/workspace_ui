@@ -23,7 +23,6 @@ import type { MailMessageRecord } from "../../model/messages/mail-messages.model
 
 interface MailReaderOptions {
   actions?: MailReaderProps["actions"];
-  onBack: () => void;
   onRespond?: (
     mode: MailDraftResponseMode,
     message: WorkspaceMailMessageDto,
@@ -36,7 +35,7 @@ interface MailReaderOptions {
 
 export function useMailReaderProps(
   record: MailMessageRecord | null,
-  { actions, onBack, onRespond, senderEmail, getRuntimeContext, isAvailable }: MailReaderOptions,
+  { actions, onRespond, senderEmail, getRuntimeContext, isAvailable }: MailReaderOptions,
 ): MailReaderProps | undefined {
   const { t } = useTranslation();
   const message = record?.message;
@@ -102,7 +101,6 @@ export function useMailReaderProps(
   return {
     thread,
     actions,
-    onBack,
     onRespond:
       onRespond != null && senderEmail != null
         ? (mode, { id }, quote) => {
