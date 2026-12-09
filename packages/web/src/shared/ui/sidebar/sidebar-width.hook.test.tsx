@@ -6,10 +6,15 @@ const getBounds = () => ({ min: 200, max: Math.min(600, window.innerWidth / 2) }
 
 describe("useSidebarWidth", () => {
   beforeEach(() => {
-    localStorage.clear();
+    localStorage.removeItem("left-test");
+    localStorage.removeItem("right-test");
     vi.stubGlobal("innerWidth", 1000);
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    localStorage.removeItem("left-test");
+    localStorage.removeItem("right-test");
+    vi.unstubAllGlobals();
+  });
 
   it("keeps independent widths and restores the preferred width when the window expands", () => {
     const left = renderHook(() =>

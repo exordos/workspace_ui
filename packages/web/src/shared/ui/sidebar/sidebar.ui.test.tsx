@@ -1,9 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Sidebar } from "./sidebar.ui";
 
 describe("Sidebar", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => localStorage.removeItem("right-panel-test"));
+  afterEach(() => localStorage.removeItem("right-panel-test"));
   it("renders fixed content without a resize handle", () => {
     render(
       <Sidebar as="aside" aria-label="Panel">
