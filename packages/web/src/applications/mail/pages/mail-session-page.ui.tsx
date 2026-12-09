@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "~/i18n/i18n";
+import { env } from "~/shared/lib/env";
 import { toast } from "~/shared/lib/toast/toast";
 import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
 import { Button } from "~/shared/ui/button";
@@ -18,6 +19,7 @@ import { useMailActionProps } from "../features/actions/mail-action-props.hook";
 import { MailOutbox, useMailComposeProps } from "../features/compose";
 import { useMailOutgoingNotifications } from "../features/compose/mail-outgoing-notifications.hook";
 import { MailConnectDialog } from "../features/mailbox/mail-connect-dialog.ui";
+import { parseMailPresets } from "../features/mailbox/mail-presets.lib";
 import {
   useMailDraftListProps,
   useMailListProps,
@@ -37,6 +39,7 @@ import type { getMailRuntime } from "../runtime/mail-runtime.lib";
 import type { ReactNode } from "react";
 
 const EMPTY_SELECTION: ReadonlySet<string> = new Set();
+const MAIL_PRESETS = parseMailPresets(env.MAIL_PRESETS);
 const SIDEBAR_CONNECT_BUTTON = {
   variant: "neutral",
   appearance: "ghost",
@@ -513,6 +516,7 @@ export function MailSessionPage({
       />
       {connectOpen ? (
         <MailConnectDialog
+          presets={MAIL_PRESETS}
           onConnect={mailboxes.connectAccount}
           onClose={() => setConnectOpen(false)}
           onRestoreFocus={() => connectTrigger.current?.focus({ preventScroll: true })}

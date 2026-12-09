@@ -142,6 +142,9 @@ export const env = {
    */
   CDN_URL: optional("VITE_CDN_URL"),
 
+  /** Public JSON configuration for mail connection presets, or empty for custom-only. */
+  MAIL_PRESETS: optional("VITE_MAIL_PRESETS"),
+
   /** Resolved base path: CDN URL with trailing /, "./" for Electron, or "/". */
   BASE_URL: import.meta.env.BASE_URL,
 
