@@ -1967,6 +1967,8 @@
   },
   "calendarUi": {
     "navigation": {
+      "resizeCalendars": "Resize calendars panel",
+      "resizeEvents": "Resize events panel",
       "toolbar": "Calendar navigation",
       "previous": "Previous period",
       "next": "Next period",

@@ -1,3 +1,5 @@
+import { Sidebar } from "~/shared/ui/sidebar";
+import type { SidebarResize } from "~/shared/ui/sidebar";
 import React, { useCallback, useMemo } from "react";
 import { MESSENGER_ALL_CHATS_FOLDER_UUID } from "~/applications/messenger/model/chats/messenger-folder-system-type.lib";
 import { isWorkspaceSelfChat } from "~/applications/messenger/model/chats/messenger-self-chat.lib";
@@ -27,15 +29,13 @@ const EMPTY_WORKSPACE_STREAMS: MessengerSidebarStreamItem[] = [];
 
 interface SidebarShellProps {
   searchRef?: React.Ref<SidebarSearchHandle>;
-  sidebarStyle?: React.CSSProperties;
-  sidebarResizeControl?: React.ReactNode;
+  sidebarResize?: SidebarResize;
   pathname?: string;
 }
 
 export const SidebarShell: React.FC<SidebarShellProps> = ({
   searchRef,
-  sidebarStyle,
-  sidebarResizeControl,
+  sidebarResize,
   pathname = "",
 }) => {
   const { locale } = useTranslation();
@@ -235,10 +235,9 @@ export const SidebarShell: React.FC<SidebarShellProps> = ({
   }));
 
   const sidebarFrame = (children: React.ReactNode) => (
-    <div className="relative flex min-h-0 flex-shrink-0 self-stretch" style={sidebarStyle}>
+    <Sidebar className="flex flex-shrink-0 self-stretch" resize={sidebarResize}>
       {children}
-      {sidebarResizeControl}
-    </div>
+    </Sidebar>
   );
 
   const handleSelectWorkspaceFolder = useCallback(

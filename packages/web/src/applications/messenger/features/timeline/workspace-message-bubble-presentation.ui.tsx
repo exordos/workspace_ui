@@ -813,7 +813,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     const authorHeader =
       peerAuthorLabel.length > 0 || normalizedTopicLabel.length > 0 ? (
         <div
-          className={`flex min-w-0 items-baseline gap-1.5 text-xs font-medium ${pollBody ? "mb-1.5 gap-[3px] leading-[15px]" : "mb-1"} ${pollBody && showStarredMarker ? "pr-6" : ""}`}
+          className={`flex min-w-0 items-baseline gap-1.5 text-xs font-medium ${pollBody ? "mb-1.5 gap-[3px] leading-[15px]" : stickerReference != null ? "" : "mb-1"} ${pollBody && showStarredMarker ? "pr-6" : ""}`}
           style={pollBody ? { fontFamily: '"Helvetica Neue", Arial, sans-serif' } : undefined}
         >
           {peerAuthorLabel.length > 0 && interactiveActions?.onOpenAuthorProfile != null ? (
@@ -853,6 +853,9 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
         </div>
       ) : null;
 
+    const authorHeaderOutsideBubble =
+      authorOutside || (stickerReference != null && authorHeader != null);
+
     const quickActionItems = getWorkspaceMessageQuickActions(
       interactiveServerMessage,
       interactiveActions,
@@ -881,11 +884,11 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     const bubble = (
       // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Hover reveals controls; focus keeps context-menu access without a primary click action.
       <div
-        className={`group/workspace-message-bubble relative ${bubbleClassName} ${authorOutside ? "!max-w-full" : ""} ${showStarredMarker ? "min-h-14" : ""} ${useStarredSideReserve ? "!pr-9" : ""} ${showStarredMarker && pollBody ? "[&_.workspace-poll-container>fieldset:first-child>legend]:!pr-6" : ""} transition-colors ${readRequestBubbleClassName(
+        className={`group/workspace-message-bubble relative ${bubbleClassName} ${authorHeaderOutsideBubble ? "!max-w-full" : ""} ${showStarredMarker ? "min-h-14" : ""} ${useStarredSideReserve ? "!pr-9" : ""} ${showStarredMarker && pollBody ? "[&_.workspace-poll-container>fieldset:first-child>legend]:!pr-6" : ""} transition-colors ${readRequestBubbleClassName(
           effectiveReadRequestPending,
         )}`}
         style={{
-          maxWidth: authorOutside ? undefined : quickActionsMaxWidth,
+          maxWidth: authorHeaderOutsideBubble ? undefined : quickActionsMaxWidth,
         }}
         data-workspace-message-bubble="true"
         data-message-has-secrets={renderedBody.hasSecrets ? "true" : undefined}
@@ -969,7 +972,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
             getSelectedText={getSelectedText}
           />
         ) : null}
-        {!authorOutside ? authorHeader : null}
+        {!authorHeaderOutsideBubble ? authorHeader : null}
         {bodyOverride ??
           (isJitsiCall ? (
             <WorkspaceMessageBubbleJitsiCard
@@ -1063,7 +1066,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
         ) : null}
       </div>
     );
-    return authorOutside ? (
+    return authorHeaderOutsideBubble ? (
       <div
         className="flex max-w-[88%] flex-col items-start gap-1"
         style={{ maxWidth: quickActionsMaxWidth }}

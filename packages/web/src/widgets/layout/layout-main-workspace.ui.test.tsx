@@ -11,24 +11,19 @@ import {
   getLayoutSidebarWidthBounds,
 } from "./layout-sidebar-width.lib";
 import type { LayoutMainWorkspaceProps } from "./layout-main-workspace.types";
-import type { CSSProperties, ReactNode } from "react";
+import { Sidebar } from "~/shared/ui/sidebar";
+import type { SidebarResize } from "~/shared/ui/sidebar";
+import type { ReactNode } from "react";
 
 vi.mock("react-router-dom", () => ({
   Outlet: () => <div data-testid="layout-main-outlet" />,
 }));
 
 vi.mock("~/applications/messenger/features/sidebar/sidebar-shell.ui", () => ({
-  SidebarShell: ({
-    sidebarStyle,
-    sidebarResizeControl,
-  }: {
-    sidebarStyle?: CSSProperties;
-    sidebarResizeControl?: ReactNode;
-  }) => (
-    <div data-testid="sidebar-shell-frame" style={sidebarStyle}>
+  SidebarShell: ({ sidebarResize }: { sidebarResize?: SidebarResize }) => (
+    <Sidebar data-testid="sidebar-shell-frame" resize={sidebarResize}>
       <aside data-testid="sidebar-shell" />
-      {sidebarResizeControl}
-    </div>
+    </Sidebar>
   ),
 }));
 
@@ -322,6 +317,26 @@ describe("LayoutMainWorkspace", () => {
     );
 
     expect(screen.getByRole("main")).not.toHaveClass("max-w-chat-page");
+  });
+
+  it("uses the original default and keeps a chosen width across sections and remounts", () => {
+    const { rerender, unmount } = render(<LayoutMainWorkspace {...buildProps()} />);
+    expect(screen.getByTestId("sidebar-shell-frame")).toHaveStyle({ width: "299px" });
+    fireEvent.keyDown(screen.getByRole("slider", { name: "Resize chat list" }), {
+      key: "ArrowRight",
+    });
+    expect(window.localStorage.getItem(LAYOUT_SIDEBAR_WIDTH_STORAGE_KEY)).toBe("315");
+    rerender(
+      <LayoutMainWorkspace
+        {...buildProps({ shouldShowChatShell: false, pathname: "/calendar" })}
+      />,
+    );
+    expect(screen.queryByTestId("sidebar-shell-frame")).not.toBeInTheDocument();
+    rerender(<LayoutMainWorkspace {...buildProps()} />);
+    expect(screen.getByTestId("sidebar-shell-frame")).toHaveStyle({ width: "315px" });
+    unmount();
+    render(<LayoutMainWorkspace {...buildProps()} />);
+    expect(screen.getByTestId("sidebar-shell-frame")).toHaveStyle({ width: "315px" });
   });
 
   it("restores persisted sidebar width from localStorage", () => {
