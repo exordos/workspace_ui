@@ -27,7 +27,7 @@
     "licenses": "node ../../scripts/generate-licenses.mjs"
   },
   "dependencies": {
-    "@atlaskit/pragmatic-drag-and-drop": "2.0.1",
+    "@atlaskit/pragmatic-drag-and-drop": "4.0.0",
     "@hpke/chacha20poly1305": "1.8.0",
     "@hpke/core": "1.9.0",
     "@hpke/dhkem-x25519": "1.8.0",
