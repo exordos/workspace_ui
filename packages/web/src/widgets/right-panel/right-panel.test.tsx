@@ -361,6 +361,8 @@ describe("RightPanelShell", () => {
         }),
       );
     });
-    expect(screen.queryByRole("dialog", { name: /^status$/i })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /^status$/i })).not.toBeInTheDocument(),
+    );
   });
 });
