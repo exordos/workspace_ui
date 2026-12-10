@@ -15,6 +15,22 @@ describe("parseMailPresets", () => {
     ]);
   });
 
+  it("accepts shared servers with an optional configured hostname", () => {
+    const shared = {
+      id: "mailcow",
+      name: "mailcow",
+      imap: { port: 993, tls: "implicit" },
+      smtp: { port: 465, tls: "implicit" },
+    };
+    expect(
+      parseMailPresets(JSON.stringify([shared, { ...shared, serverHost: "mail.example.test" }])),
+    ).toEqual([shared, { ...shared, serverHost: "mail.example.test" }]);
+    expect(parseMailPresets(JSON.stringify([{ ...shared, serverHost: "" }]))).toEqual([
+      { ...shared, serverHost: "" },
+    ]);
+    expect(parseMailPresets(JSON.stringify([{ ...shared, serverHost: 42 }]))).toEqual([]);
+  });
+
   it("keeps custom-only mode for missing or invalid configuration", () => {
     for (const raw of ["", "not json", "{}", "[null]"]) {
       expect(parseMailPresets(raw)).toEqual([]);

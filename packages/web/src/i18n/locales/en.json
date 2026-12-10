@@ -2111,6 +2111,7 @@
       "description": "Enter the details for an existing mailbox.",
       "provider": "Email service",
       "providerPlaceholder": "Choose an email service",
+      "serverHost": "Organization mail server address",
       "custom": "Custom",
       "email": "Email address",
       "password": "Password",

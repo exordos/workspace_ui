@@ -7,8 +7,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isEndpoint(value: unknown): value is MailPreset["imap"] {
   return (
     isRecord(value) &&
-    typeof value.host === "string" &&
-    value.host.trim().length > 0 &&
+    (value.host === undefined ||
+      (typeof value.host === "string" && value.host.trim().length > 0)) &&
     typeof value.port === "number" &&
     Number.isInteger(value.port) &&
     value.port >= 1 &&
@@ -24,6 +24,7 @@ function isPreset(value: unknown): value is MailPreset {
     value.id.trim().length > 0 &&
     typeof value.name === "string" &&
     value.name.trim().length > 0 &&
+    (value.serverHost === undefined || typeof value.serverHost === "string") &&
     isEndpoint(value.imap) &&
     isEndpoint(value.smtp)
   );
