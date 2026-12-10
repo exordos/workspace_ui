@@ -4982,6 +4982,7 @@ describe("WorkspaceMessageList", () => {
         currentUserUuid="current-user-uuid"
         conversationId="topic:stream-uuid-1:topic-uuid-1"
         resolveAuthorLabel={() => "Bob Reed"}
+        passiveLoadersEnabled={false}
       />,
     );
 
