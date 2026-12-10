@@ -25,8 +25,9 @@ const CUSTOM = "custom";
 export interface MailPreset {
   id: string;
   name: string;
-  imap: MailAccountConnection["imap"];
-  smtp: MailAccountConnection["smtp"];
+  serverHost?: string;
+  imap: Omit<MailAccountConnection["imap"], "host"> & { host?: string };
+  smtp: Omit<MailAccountConnection["smtp"], "host"> & { host?: string };
 }
 
 export function MailConnectDialog({
@@ -50,6 +51,8 @@ export function MailConnectDialog({
   const [tls, setTls] = useState({ imap: "implicit", smtp: "implicit" });
   const isCustom = presets.length === 0 || selected === CUSTOM;
   const preset = presets.find((item) => `preset:${item.id}` === selected);
+  const needsServerHost =
+    preset != null && (!preset.imap.host || !preset.smtp.host) && !preset.serverHost?.trim();
   const presetOptions = [
     ...presets.map((item) => ({ value: `preset:${item.id}`, label: item.name })),
     { value: CUSTOM, label: t("mail.connect.custom") },
@@ -72,7 +75,15 @@ export function MailConnectDialog({
       port: Number(value(`${protocol}Port`)),
       tls: tls[protocol] === "starttls" ? "starttls" : "implicit",
     });
-    const servers = isCustom ? { imap: endpoint("imap"), smtp: endpoint("smtp") } : preset;
+    const serverHost = preset?.serverHost?.trim() || value("serverHost").trim();
+    const servers = isCustom
+      ? { imap: endpoint("imap"), smtp: endpoint("smtp") }
+      : preset == null
+        ? undefined
+        : {
+            imap: { ...preset.imap, host: preset.imap.host || serverHost },
+            smtp: { ...preset.smtp, host: preset.smtp.host || serverHost },
+          };
     if (servers == null) return;
 
     setSubmitting(true);
@@ -134,6 +145,20 @@ export function MailConnectDialog({
               />
             </FormField>
           ))}
+          {needsServerHost ? (
+            <FormField label={t("mail.connect.serverHost")} htmlFor={`${id}-serverHost`}>
+              <input
+                id={`${id}-serverHost`}
+                name="serverHost"
+                type="text"
+                autoComplete="off"
+                placeholder="mail.example.com"
+                pattern={"\\S+"}
+                required
+                className={INPUT_CLASS}
+              />
+            </FormField>
+          ) : null}
           <fieldset className="space-y-2" hidden={!isCustom} disabled={!isCustom}>
             {CUSTOM_FIELDS.map(({ name, type, autoComplete }) => (
               <FormField key={name} label={t(`mail.connect.${name}`)} htmlFor={`${id}-${name}`}>
