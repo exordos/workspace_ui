@@ -19,10 +19,12 @@ function FolderExample({
   initialIds,
   empty = false,
   refreshing = false,
+  gap = false,
 }: Readonly<{
   initialIds?: readonly string[];
   empty?: boolean;
   refreshing?: boolean;
+  gap?: boolean;
 }>) {
   const { locale, t } = useTranslation();
   const ru = locale === "ru";
@@ -92,7 +94,7 @@ function FolderExample({
         now={screenDate}
         {...list}
         refreshing={refreshing}
-        gapBeforeId={refreshing ? "research" : undefined}
+        gapBeforeId={refreshing || gap ? "research" : undefined}
         selectedIds={selectedIds}
         onSelectionChange={setSelectedIds}
         onOpenMessage={(id) => {
@@ -144,3 +146,4 @@ export const Selection: Story = {
 };
 export const Empty: Story = { render: () => <FolderExample empty /> };
 export const BackgroundLoading: Story = { render: () => <FolderExample refreshing /> };
+export const MissingMessages: Story = { render: () => <FolderExample gap /> };

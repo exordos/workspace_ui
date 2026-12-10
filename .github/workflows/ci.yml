@@ -40,7 +40,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci --include=dev
 
       - name: Architecture imports
         run: npm run arch:check
@@ -81,7 +81,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci --include=dev
 
       - name: Tests
         run: npm run test
@@ -119,7 +119,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci --include=dev
 
       - name: Build Storybook
         run: npm run build-storybook
@@ -157,7 +157,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci --include=dev
 
       - name: Use Yandex Ubuntu mirror
         run: |

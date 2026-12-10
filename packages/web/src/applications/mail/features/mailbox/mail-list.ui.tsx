@@ -227,6 +227,7 @@ function useMailListSelection(
 
   return {
     selecting,
+    exitSelection,
     hiddenSelectedCount,
     move: hiddenSelectedCount > 0 ? undefined : move,
     disabledBulkActions,
@@ -305,9 +306,9 @@ function MailListContinuation({
   return (
     <div
       ref={boundary}
-      className={`text-center text-sm text-text-secondary ${error == null && (observeBoundary || onLoadMore == null) ? "h-0" : ""}`}
+      className={`text-center text-sm text-text-secondary ${!gap && error == null && (observeBoundary || onLoadMore == null) ? "h-0" : ""}`}
     >
-      {gap ? <span className="sr-only">{t("mail.list.gap")}</span> : null}
+      {gap ? <p className="py-2">{t("mail.list.gap")}</p> : null}
       {error != null ? (
         <div className="flex items-center justify-center gap-2 p-2">
           <p role="alert">{error}</p>
@@ -461,9 +462,26 @@ export function MailList({
       <header className="flex min-w-0 items-center gap-3 text-sm leading-4">
         <h2 className="min-w-0 truncate font-semibold text-text-primary">{title}</h2>
         {hasSelection ? (
-          <span className="shrink-0 font-semibold text-accent" role="status">
-            {t("mail.list.selectedCount", { count: selectedIds.size })}
-          </span>
+          <>
+            <span className="shrink-0 font-semibold text-accent" role="status">
+              {t("mail.list.selectedCount", { count: selectedIds.size })}
+            </span>
+            <Button
+              type="button"
+              variant="neutral"
+              size="sm"
+              onClick={(event) => {
+                const region = event.currentTarget.closest(".mail-list-panel");
+                selection.exitSelection();
+                requestAnimationFrame(() => {
+                  if (document.activeElement === document.body)
+                    region?.querySelector<HTMLInputElement>("input[type=search]")?.focus();
+                });
+              }}
+            >
+              {t("mail.list.done")}
+            </Button>
+          </>
         ) : null}
       </header>
       <MailListToolbar
