@@ -9,10 +9,11 @@ import type { MailListItem } from "./mail-list.ui";
 
 interface MailMessageRowProps {
   message: MailListItem;
-  selectMode: boolean;
+  selectable: boolean;
   selected: boolean;
-  onActivate: () => void; // Opens or selects the message, depending on the mode.
+  onActivate: () => void;
   onToggleSelected: () => void;
+  onToggleRead?: () => void;
   onToggleStar?: () => void;
   actionPending?: boolean;
   time: string; // Time already formatted in the application locale.
@@ -21,10 +22,11 @@ interface MailMessageRowProps {
 /** Render independent message, star, and selection controls with aligned desktop columns. */
 export function MailMessageRow({
   message,
-  selectMode,
+  selectable,
   selected,
   onActivate,
   onToggleSelected,
+  onToggleRead,
   onToggleStar,
   actionPending,
   time,
@@ -41,6 +43,7 @@ export function MailMessageRow({
     .toLocaleUpperCase(locale);
   const starLabel = t(message.starred ? "mail.list.unstar" : "mail.list.star", { subject });
   const threadCount = message.threadCount ?? 0;
+  const readLabel = t(message.unread ? "mail.actions.markRead" : "mail.actions.markUnread");
 
   const showReadOnlyStar = onToggleStar == null && message.starred;
   const starColor = message.starred ? "text-accent!" : "";
@@ -52,18 +55,10 @@ export function MailMessageRow({
   return (
     <li
       data-mail-message-id={message.id}
-      className={`mail-message-row border-border-subtle/60 group flex min-h-12 min-w-0 items-center gap-3 border-b px-3 last:border-b-0 ${selected ? "rounded-lg border-b-transparent bg-card-bg" : "hover:rounded-lg hover:border-b-transparent hover:bg-card-bg"}`}
+      className={`mail-message-row after:bg-border-subtle/60 group relative flex min-h-12 min-w-0 items-center gap-3 border-b border-transparent px-3 after:pointer-events-none after:absolute after:inset-x-2 after:-bottom-px after:h-px last:border-b-0 last:after:hidden ${selected ? "rounded-lg bg-card-bg after:hidden" : "hover:rounded-lg hover:bg-card-bg hover:after:hidden"}`}
+      data-selected={selected || undefined}
+      data-selectable={selectable || undefined}
     >
-      {selectMode ? (
-        <span className="flex w-4 shrink-0 items-center justify-center">
-          <Checkbox
-            checked={selected}
-            shape="square"
-            onChange={onToggleSelected}
-            aria-label={t("mail.list.selectMessage", { subject })}
-          />
-        </span>
-      ) : null}
       <div className="mail-message-controls relative min-w-0 flex-1">
         <button
           type="button"
@@ -72,7 +67,6 @@ export function MailMessageRow({
             sender,
             subject,
           })}
-          aria-pressed={selectMode ? selected : undefined}
           className="mail-message-open grid w-full min-w-0 items-center rounded-lg text-left text-sm text-text-primary"
         >
           <span
@@ -111,6 +105,32 @@ export function MailMessageRow({
             {time}
           </span>
         </button>
+        {onToggleRead != null ? (
+          <button
+            type="button"
+            className="mail-message-read"
+            aria-label={`${readLabel}: ${subject}`}
+            title={readLabel}
+            aria-busy={actionPending}
+            disabled={actionPending}
+            onClick={onToggleRead}
+          >
+            <span
+              aria-hidden="true"
+              className={`size-2 rounded-full ${message.unread ? "bg-sidebar-unread" : "border border-text-muted"}`}
+            />
+          </button>
+        ) : null}
+        {selectable ? (
+          <label className="mail-message-select">
+            <Checkbox
+              checked={selected}
+              shape="square"
+              onChange={onToggleSelected}
+              aria-label={t("mail.list.selectMessage", { subject })}
+            />
+          </label>
+        ) : null}
         {onToggleStar != null ? (
           <Button
             type="button"

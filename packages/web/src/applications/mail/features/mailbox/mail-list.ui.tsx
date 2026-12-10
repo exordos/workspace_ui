@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "~/i18n/i18n";
 import { Button } from "~/shared/ui/button";
-import { Spinner } from "~/shared/ui/loading";
+import { FloatingLoadingOverlay, Spinner } from "~/shared/ui/loading";
 import { ScrollArea } from "~/shared/ui/scroll-area";
 import { MailActions } from "../actions/mail-actions.ui";
 import { MailListToolbar } from "./mail-list-toolbar.ui";
@@ -45,6 +45,7 @@ export interface MailListProps {
   batchNotice?: ReactNode;
   loading?: boolean;
   loadingMore?: boolean;
+  refreshing?: boolean;
   error?: string;
   onRetry?: () => void;
   gapBeforeId?: string | null;
@@ -102,10 +103,11 @@ function groupMessages(messages: readonly MailListItem[], today: number, preserv
 interface MailMessageGroupsProps {
   groups: Record<DayGroup, MailListItem[]>;
   selectedIds: ReadonlySet<string>;
-  selecting: boolean;
+  selectable: boolean;
   timeFormat: Intl.DateTimeFormat;
   onActivateMessage: (id: string) => void;
   onToggleSelection: (id: string) => void;
+  onToggleRead?: (id: string) => void;
   onToggleStar?: (id: string) => void;
   pendingActionIds?: ReadonlySet<string>;
   gapBeforeId?: string | null;
@@ -115,10 +117,11 @@ interface MailMessageGroupsProps {
 function MailMessageGroups({
   groups,
   selectedIds,
-  selecting,
+  selectable,
   timeFormat,
   onActivateMessage,
   onToggleSelection,
+  onToggleRead,
   onToggleStar,
   pendingActionIds,
   gapBeforeId,
@@ -139,7 +142,7 @@ function MailMessageGroups({
                   {message.id === gapBeforeId ? <li>{gap}</li> : null}
                   <MailMessageRow
                     message={message}
-                    selectMode={selecting}
+                    selectable={selectable}
                     selected={selectedIds.has(message.id)}
                     time={
                       Number.isFinite(message.sentAt.getTime())
@@ -148,6 +151,7 @@ function MailMessageGroups({
                     }
                     onActivate={() => onActivateMessage(message.id)}
                     onToggleSelected={() => onToggleSelection(message.id)}
+                    onToggleRead={onToggleRead == null ? undefined : () => onToggleRead(message.id)}
                     onToggleStar={onToggleStar == null ? undefined : () => onToggleStar(message.id)}
                     actionPending={pendingActionIds?.has(message.id)}
                   />
@@ -168,9 +172,7 @@ function useMailListSelection(
   onSelectionChange: MailListProps["onSelectionChange"],
   move: MailListProps["move"],
 ) {
-  const [selectMode, setSelectMode] = useState(false);
-  const selectModeButton = useRef<HTMLButtonElement>(null);
-  const selecting = selectMode || selectedIds.size > 0;
+  const selecting = selectedIds.size > 0;
   const visibleSelectionCount = visibleMessages.reduce(
     (count, message) => (selectedIds.has(message.id) ? count + 1 : count),
     0,
@@ -185,8 +187,6 @@ function useMailListSelection(
 
   const exitSelection = () => {
     onSelectionChange(new Set());
-    setSelectMode(false);
-    requestAnimationFrame(() => selectModeButton.current?.focus());
   };
 
   const toggleSelection = (id: string) => {
@@ -197,24 +197,37 @@ function useMailListSelection(
   };
 
   const toggleVisibleSelection = () => {
+    const activeElement = document.activeElement;
+    const region = activeElement?.closest(".mail-list-panel");
     const next = new Set(selectedIds);
     for (const { id } of visibleMessages) {
       if (allVisibleSelected) next.delete(id);
       else next.add(id);
     }
     onSelectionChange(next);
+    if (next.size === 0) {
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body)
+          region?.querySelector<HTMLInputElement>("input[type=search]")?.focus();
+      });
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Escape" || event.defaultPrevented || !selecting) return;
     event.preventDefault();
     event.stopPropagation();
+    const region = event.currentTarget;
     exitSelection();
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body)
+        region.querySelector<HTMLInputElement>("input[type=search]")?.focus();
+    });
   };
 
   return {
     selecting,
-    selectModeButton,
+    exitSelection,
     hiddenSelectedCount,
     move: hiddenSelectedCount > 0 ? undefined : move,
     disabledBulkActions,
@@ -223,7 +236,6 @@ function useMailListSelection(
     toggleSelection,
     toggleVisibleSelection,
     onKeyDown,
-    toggleSelectionMode: selecting ? exitSelection : () => setSelectMode(true),
   };
 }
 
@@ -291,15 +303,12 @@ function MailListContinuation({
   }, [observeBoundary, onLoadMore]);
 
   if (!gap && !loadingMore && error == null && onLoadMore == null) return null;
-  const status = loadingMore ? t("mail.list.loadingMore") : null;
-  const boundaryStatus = status ?? (gap ? t("mail.list.gap") : null);
   return (
-    <div ref={boundary} className="min-h-px text-center text-sm text-text-secondary">
-      {boundaryStatus != null ? (
-        <p className="p-2" role="status">
-          {boundaryStatus}
-        </p>
-      ) : null}
+    <div
+      ref={boundary}
+      className={`text-center text-sm text-text-secondary ${!gap && error == null && (observeBoundary || onLoadMore == null) ? "h-px" : ""}`}
+    >
+      {gap ? <p className="py-2">{t("mail.list.gap")}</p> : null}
       {error != null ? (
         <div className="flex items-center justify-center gap-2 p-2">
           <p role="alert">{error}</p>
@@ -326,6 +335,7 @@ interface MailListBodyProps extends MailMessageGroupsProps {
   visibleMessages: readonly MailListItem[];
   loading: boolean;
   loadingMore?: boolean;
+  refreshing?: boolean;
   error?: string;
   onLoadMore?: () => void;
   onRetry?: () => void;
@@ -338,6 +348,7 @@ function MailListBody({
   visibleMessages,
   loading,
   loadingMore,
+  refreshing,
   error,
   onLoadMore,
   onRetry,
@@ -359,29 +370,36 @@ function MailListBody({
   );
 
   return (
-    <ScrollArea
-      className="mail-list-scroll min-h-0 flex-1"
-      aria-label={t("mail.list.messageList")}
-      aria-busy={loading || loadingMore}
-    >
-      {hasVisibleMessages ? (
-        <MailMessageGroups
-          {...groupProps}
-          gapBeforeId={gapBeforeId}
-          gap={hasVisibleGap ? continuation : undefined}
-        />
-      ) : (
-        <MailListEmptyState
-          hasMessages={hasMessages}
-          hasSearch={hasSearch}
-          draftsView={draftsView}
-          loading={loading}
-          error={error}
-          onRetry={onRetry}
-        />
-      )}
-      {hasVisibleGap ? null : continuation}
-    </ScrollArea>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <FloatingLoadingOverlay
+        visible={hasVisibleMessages && (refreshing === true || loadingMore === true)}
+        label={t(gapBeforeId != null ? "mail.list.gap" : "mail.list.loadingMore")}
+        position="top-right"
+      />
+      <ScrollArea
+        className="mail-list-scroll min-h-0 flex-1"
+        aria-label={t("mail.list.messageList")}
+        aria-busy={loading || loadingMore || refreshing}
+      >
+        {hasVisibleMessages ? (
+          <MailMessageGroups
+            {...groupProps}
+            gapBeforeId={gapBeforeId}
+            gap={hasVisibleGap ? continuation : undefined}
+          />
+        ) : (
+          <MailListEmptyState
+            hasMessages={hasMessages}
+            hasSearch={hasSearch}
+            draftsView={draftsView}
+            loading={loading}
+            error={error}
+            onRetry={onRetry}
+          />
+        )}
+        {hasVisibleGap ? null : continuation}
+      </ScrollArea>
+    </div>
   );
 }
 
@@ -403,6 +421,7 @@ export function MailList({
   batchNotice,
   loading = false,
   loadingMore,
+  refreshing,
   error,
   onRetry,
   gapBeforeId,
@@ -413,6 +432,10 @@ export function MailList({
 }: Readonly<MailListProps>) {
   const { t, locale } = useTranslation();
   const hasSelection = selectedIds.size > 0;
+  const toggleRead =
+    !draftsView && onAction != null && (enabledActions == null || enabledActions.has("toggleRead"))
+      ? (id: string) => onAction("toggleRead", [id])
+      : undefined;
   const toggleStar =
     onAction != null && (enabledActions == null || enabledActions.has("toggleStar"))
       ? (id: string) => onAction("toggleStar", [id])
@@ -439,9 +462,26 @@ export function MailList({
       <header className="flex min-w-0 items-center gap-3 text-sm leading-4">
         <h2 className="min-w-0 truncate font-semibold text-text-primary">{title}</h2>
         {hasSelection ? (
-          <span className="shrink-0 font-semibold text-accent" role="status">
-            {t("mail.list.selectedCount", { count: selectedIds.size })}
-          </span>
+          <>
+            <span className="shrink-0 font-semibold text-accent" role="status">
+              {t("mail.list.selectedCount", { count: selectedIds.size })}
+            </span>
+            <Button
+              type="button"
+              variant="neutral"
+              size="sm"
+              onClick={(event) => {
+                const region = event.currentTarget.closest(".mail-list-panel");
+                selection.exitSelection();
+                requestAnimationFrame(() => {
+                  if (document.activeElement === document.body)
+                    region?.querySelector<HTMLInputElement>("input[type=search]")?.focus();
+                });
+              }}
+            >
+              {t("mail.list.done")}
+            </Button>
+          </>
         ) : null}
       </header>
       <MailListToolbar
@@ -449,8 +489,6 @@ export function MailList({
         filters={search.filters}
         onFiltersChange={search.onFiltersChange}
         selecting={selection.selecting}
-        onToggleSelectionMode={selection.toggleSelectionMode}
-        selectModeButton={selection.selectModeButton}
         allVisibleSelected={selection.allVisibleSelected}
         someVisibleSelected={selection.someVisibleSelected}
         visibleCount={messages.length}
@@ -493,15 +531,17 @@ export function MailList({
         visibleMessages={messages}
         loading={loading}
         loadingMore={loadingMore}
+        refreshing={refreshing}
         error={error}
         onLoadMore={onLoadMore}
         onRetry={onRetry}
         groups={groupedMessages}
         selectedIds={selectedIds}
-        selecting={selection.selecting}
+        selectable={!draftsView}
         timeFormat={timeFormat}
-        onActivateMessage={selection.selecting ? selection.toggleSelection : onOpenMessage}
+        onActivateMessage={onOpenMessage}
         onToggleSelection={selection.toggleSelection}
+        onToggleRead={toggleRead}
         onToggleStar={toggleStar}
         pendingActionIds={pendingActionIds}
         gapBeforeId={gapBeforeId}

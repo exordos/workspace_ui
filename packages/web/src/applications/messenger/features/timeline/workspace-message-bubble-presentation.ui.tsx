@@ -310,6 +310,7 @@ interface WorkspaceMessageBubbleFooterProps {
   isJitsiCall: boolean;
   pollBody: boolean;
   useInlineMeta: boolean;
+  reserveStarredSpace: boolean;
   metaRef: React.RefObject<HTMLSpanElement | null>;
   time: string;
   createdAt: string;
@@ -324,6 +325,7 @@ function WorkspaceMessageBubbleFooter({
   isJitsiCall,
   pollBody,
   useInlineMeta,
+  reserveStarredSpace,
   metaRef,
   time,
   createdAt,
@@ -351,6 +353,7 @@ function WorkspaceMessageBubbleFooter({
     return (
       <WorkspaceMessageBubbleMeta
         ref={metaRef}
+        className={reserveStarredSpace ? "!right-9" : undefined}
         time={time}
         createdAt={createdAt}
         placement="inline"
@@ -813,7 +816,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     const authorHeader =
       peerAuthorLabel.length > 0 || normalizedTopicLabel.length > 0 ? (
         <div
-          className={`flex min-w-0 items-baseline gap-1.5 text-xs font-medium ${pollBody ? "mb-1.5 gap-[3px] leading-[15px]" : stickerReference != null ? "" : "mb-1"} ${pollBody && showStarredMarker ? "pr-6" : ""}`}
+          className={`flex min-w-0 items-baseline gap-1.5 text-xs font-medium ${pollBody ? "mb-1.5 gap-[3px] leading-[15px]" : stickerReference != null ? "" : "mb-1"}`}
           style={pollBody ? { fontFamily: '"Helvetica Neue", Arial, sans-serif' } : undefined}
         >
           {peerAuthorLabel.length > 0 && interactiveActions?.onOpenAuthorProfile != null ? (
@@ -852,7 +855,6 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
           ) : null}
         </div>
       ) : null;
-
     const authorHeaderOutsideBubble =
       authorOutside || (stickerReference != null && authorHeader != null);
 
@@ -872,19 +874,10 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     // Reserve horizontal room for the reaction outside the bubble's corner.
     const quickActionsMaxWidth = hasQuickActions ? "min(88%, calc(100% - 3rem))" : undefined;
 
-    const useStarredSideReserve =
-      showStarredMarker &&
-      !pollBody &&
-      (isJitsiCall ||
-        bodyOverride != null ||
-        renderedBody.hasQuoteSegments ||
-        renderedBody.metadata.hasRichBlocks ||
-        renderedBody.metadata.hasMedia ||
-        renderedBody.metadata.hasAttachments);
     const bubble = (
       // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Hover reveals controls; focus keeps context-menu access without a primary click action.
       <div
-        className={`group/workspace-message-bubble relative ${bubbleClassName} ${authorHeaderOutsideBubble ? "!max-w-full" : ""} ${showStarredMarker ? "min-h-14" : ""} ${useStarredSideReserve ? "!pr-9" : ""} ${showStarredMarker && pollBody ? "[&_.workspace-poll-container>fieldset:first-child>legend]:!pr-6" : ""} transition-colors ${readRequestBubbleClassName(
+        className={`group/workspace-message-bubble relative ${bubbleClassName} ${authorHeaderOutsideBubble ? "!max-w-full" : ""} ${showStarredMarker ? "!pr-9" : ""} transition-colors ${readRequestBubbleClassName(
           effectiveReadRequestPending,
         )}`}
         style={{
@@ -911,9 +904,6 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
         onMouseLeave={hasQuickActions ? retainQuickActionsHover : undefined}
         tabIndex={isPreview || containsInteractiveBody ? undefined : 0}
       >
-        {showStarredMarker && !pollBody && !useStarredSideReserve ? (
-          <span aria-hidden="true" className="pointer-events-none float-right h-6 w-6" />
-        ) : null}
         {showStarredMarker && serverMessage != null ? (
           <WorkspaceMessageStarred
             messageUuid={serverMessage.uuid}
@@ -1047,6 +1037,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
             isJitsiCall={isJitsiCall}
             pollBody={pollBody}
             useInlineMeta={useInlineMeta}
+            reserveStarredSpace={showStarredMarker}
             metaRef={metaRef}
             time={time}
             createdAt={displayMessage.createdAt}

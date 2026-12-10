@@ -485,7 +485,6 @@ it("marks a mixed selection as read and reconciles the folder badge", async () =
   const archive = await screen.findByTitle("Archive");
   expect(within(archive).getByText("1")).toBeVisible();
   await screen.findByRole("button", { name: /Unread: Unread letter from/ });
-  await user.click(screen.getByRole("button", { name: "Select" }));
   await user.click(screen.getByRole("checkbox", { name: "Select Archive letter" }));
   await user.click(screen.getByRole("checkbox", { name: "Select Unread letter" }));
   const markRead = screen.getByRole("button", { name: "Mark as read" });

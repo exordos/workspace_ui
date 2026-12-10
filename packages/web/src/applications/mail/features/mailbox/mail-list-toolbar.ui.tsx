@@ -6,7 +6,6 @@ import { Checkbox, CheckboxIndicator } from "~/shared/ui/checkbox";
 import { DropdownMenu } from "~/shared/ui/dropdown-menu";
 import { Icon } from "~/shared/ui/icon";
 import { SearchInput } from "~/shared/ui/search-input";
-import type { RefObject } from "react";
 
 /** Search text and filters selected by the user. */
 export interface MailListFilters {
@@ -21,8 +20,6 @@ interface MailListToolbarProps {
   filters: MailListFilters;
   onFiltersChange: (filters: MailListFilters) => void;
   selecting: boolean;
-  onToggleSelectionMode: () => void;
-  selectModeButton: RefObject<HTMLButtonElement | null>; // Receives focus when selection is cancelled.
   allVisibleSelected: boolean;
   someVisibleSelected: boolean;
   visibleCount: number;
@@ -35,8 +32,6 @@ export function MailListToolbar({
   filters,
   onFiltersChange,
   selecting,
-  onToggleSelectionMode,
-  selectModeButton,
   allVisibleSelected,
   someVisibleSelected,
   visibleCount,
@@ -73,19 +68,6 @@ export function MailListToolbar({
               {t("mail.list.unread")}
             </button>
           </div>
-          <Button
-            ref={selectModeButton}
-            type="button"
-            variant="neutral"
-            appearance="outline"
-            size="lg"
-            aria-pressed={selecting}
-            onClick={onToggleSelectionMode}
-            leadingIcon={<Icon name="list_checks" size={28} />}
-            className="text-text-secondary! shrink-0"
-          >
-            {t(selecting ? "mail.list.done" : "mail.list.select")}
-          </Button>
           {selecting ? (
             <label className="flex shrink-0 items-center gap-2 text-sm text-text-secondary">
               <Checkbox

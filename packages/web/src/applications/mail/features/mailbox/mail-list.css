@@ -10,6 +10,19 @@
   box-shadow: none;
 }
 
+/* A row owns the divider above the next row, including across a loading boundary. */
+.mail-message-row:has(+ .mail-message-row[data-selected])::after,
+.mail-message-row:has(+ li:not(.mail-message-row) + .mail-message-row[data-selected])::after {
+  display: none;
+}
+
+@media (hover: hover) {
+  .mail-message-row:has(+ .mail-message-row:hover)::after,
+  .mail-message-row:has(+ li:not(.mail-message-row) + .mail-message-row:hover)::after {
+    display: none;
+  }
+}
+
 .mail-message-controls {
   /* The wide list shares one subject origin while allowing a narrower sender at tablet widths. */
   --mail-sender-width: clamp(5.5rem, 19cqw, 16rem);
@@ -21,6 +34,58 @@
   grid-template-columns: 0.5rem 2rem var(--mail-sender-width) minmax(0, 1fr) max-content;
   gap: var(--mail-column-gap);
   padding-block: 0.4375rem;
+}
+
+.mail-message-read {
+  position: absolute;
+  left: -0.375rem;
+  top: 50%;
+  display: grid;
+  width: 1.25rem;
+  height: 2rem;
+  place-items: center;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.mail-message-read:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+/* Overlay the avatar without nesting one interactive control inside another. */
+.mail-message-select {
+  position: absolute;
+  left: calc(0.5rem + var(--mail-column-gap));
+  top: 50%;
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  transform: translateY(-50%);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mail-message-row[data-selectable]:is(:hover, :focus-within, [data-selected]) .mail-message-select {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mail-message-row[data-selectable]:is(:hover, :focus-within, [data-selected]) .mail-message-avatar {
+  visibility: hidden;
+}
+
+@media (hover: none) {
+  .mail-message-select {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .mail-message-row[data-selectable] .mail-message-avatar {
+    visibility: hidden;
+  }
 }
 
 .mail-message-flags {

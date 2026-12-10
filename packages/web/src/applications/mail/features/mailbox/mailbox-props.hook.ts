@@ -283,6 +283,7 @@ export function useMailListProps(
         ? query != null && page == null && error == null
         : localSearch.status !== "ready",
     loadingMore: snapshot?.pending === "more",
+    refreshing: page != null && snapshot?.pending === "head",
     error: error == null ? undefined : t(errorKey),
     onRetry: error == null ? undefined : retry,
     gapBeforeId: page?.gapBeforeUuid,

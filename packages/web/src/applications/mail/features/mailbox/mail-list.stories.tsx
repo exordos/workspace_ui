@@ -18,9 +18,13 @@ const interactiveActions: ReadonlySet<MailActionId> = new Set([
 function FolderExample({
   initialIds,
   empty = false,
+  refreshing = false,
+  gap = false,
 }: Readonly<{
   initialIds?: readonly string[];
   empty?: boolean;
+  refreshing?: boolean;
+  gap?: boolean;
 }>) {
   const { locale, t } = useTranslation();
   const ru = locale === "ru";
@@ -89,6 +93,8 @@ function FolderExample({
         title={t("mail.sidebar.folders.archive")}
         now={screenDate}
         {...list}
+        refreshing={refreshing}
+        gapBeforeId={refreshing || gap ? "research" : undefined}
         selectedIds={selectedIds}
         onSelectionChange={setSelectedIds}
         onOpenMessage={(id) => {
@@ -117,6 +123,27 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Folder: Story = { render: () => <FolderExample /> };
-export const Selection: Story = { render: () => <FolderExample initialIds={["design"]} /> };
+export const Folder: Story = {
+  render: () => <FolderExample />,
+  parameters: {
+    docs: {
+      description: {
+        story: "Use the filled or empty circle to toggle a message's read status.",
+      },
+    },
+  },
+};
+export const Selection: Story = {
+  render: () => <FolderExample initialIds={["design"]} />,
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "A selected message keeps its checkbox visible. Hover or focus another row to select it; touch devices show the checkboxes without hover.",
+      },
+    },
+  },
+};
 export const Empty: Story = { render: () => <FolderExample empty /> };
+export const BackgroundLoading: Story = { render: () => <FolderExample refreshing /> };
+export const MissingMessages: Story = { render: () => <FolderExample gap /> };

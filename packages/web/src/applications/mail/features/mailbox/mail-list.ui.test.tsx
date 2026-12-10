@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -63,6 +63,74 @@ function ControlledList({
 
 describe("MailList", () => {
   beforeEach(() => setLocale("en"));
+
+  it("shows background progress over the message area while retaining the gap boundary", () => {
+    const list = (refreshing: boolean, loadingMore = false) => (
+      <TestList
+        title="Inbox"
+        messages={messages}
+        now={now}
+        selectedIds={new Set<string>()}
+        onSelectionChange={vi.fn()}
+        onOpenMessage={vi.fn()}
+        gapBeforeId="yesterday"
+        refreshing={refreshing}
+        loadingMore={loadingMore}
+      />
+    );
+    const { rerender } = render(list(true));
+    const area = screen.getByRole("region", { name: "Inbox" });
+    const scroll = screen.getByLabelText("Messages");
+    const overlay = within(area).getByRole("status");
+    expect(overlay).toHaveTextContent("Some messages have yet to be loaded.");
+    expect(overlay.parentElement).toHaveClass("absolute", "top-2", "right-2");
+    expect(overlay.parentElement?.parentElement).toBe(scroll.parentElement);
+    expect(scroll).toHaveAttribute("aria-busy", "true");
+    const gap = within(scroll).getByText("Some messages have yet to be loaded.");
+    expect(gap).toBeVisible();
+    expect(gap.parentElement).not.toHaveClass("h-0");
+    expect(gap.parentElement).not.toHaveClass("border-t");
+
+    rerender(list(false));
+    expect(within(area).queryByRole("status")).not.toBeInTheDocument();
+    expect(scroll).toHaveAttribute("aria-busy", "false");
+    expect(within(scroll).getByText("Some messages have yet to be loaded.")).toBeVisible();
+    rerender(list(false, true));
+    expect(within(area).getByRole("status")).toHaveTextContent(
+      "Some messages have yet to be loaded.",
+    );
+  });
+
+  it("toggles read status from the row without opening or selecting the message", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    const onAction = vi.fn();
+    const onSelectionChange = vi.fn();
+    const list = (unread: boolean, pending: boolean) => (
+      <TestList
+        title="Inbox"
+        messages={messages.map((message) => ({ ...message, unread }))}
+        selectedIds={new Set<string>()}
+        onSelectionChange={onSelectionChange}
+        onOpenMessage={open}
+        onAction={onAction}
+        pendingActionIds={pending ? new Set(["today"]) : undefined}
+      />
+    );
+    const { rerender } = render(list(true, false));
+    await user.click(screen.getByRole("button", { name: "Mark as read: Design notes" }));
+    expect(onAction).toHaveBeenLastCalledWith("toggleRead", ["today"]);
+    expect(open).not.toHaveBeenCalled();
+    expect(onSelectionChange).not.toHaveBeenCalled();
+
+    rerender(list(false, false));
+    const markUnread = screen.getByRole("button", { name: "Mark as unread: Design notes" });
+    await user.click(markUnread);
+    expect(onAction).toHaveBeenCalledTimes(2);
+    expect(onAction).toHaveBeenLastCalledWith("toggleRead", ["today"]);
+    rerender(list(false, true));
+    expect(markUnread).toBeDisabled();
+  });
 
   it("groups by calendar day, filters by unread and address, and opens from the keyboard", async () => {
     const user = userEvent.setup();
@@ -201,8 +269,12 @@ describe("MailList", () => {
     const open = vi.fn();
     const onAction = vi.fn();
     render(<ControlledList onOpenMessage={open} onAction={onAction} />);
-    await user.click(screen.getByRole("button", { name: "Select" }));
+    expect(
+      screen.queryByRole("checkbox", { name: "Select all visible messages" }),
+    ).not.toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Select Design notes" }));
+    await user.click(screen.getByRole("button", { name: "Unread: Design notes from Avery Green" }));
+    expect(open).toHaveBeenCalledExactlyOnceWith("today");
 
     const all = screen.getByRole("checkbox", { name: "Select all visible messages" });
     expect(all).toBePartiallyChecked();
@@ -218,11 +290,52 @@ describe("MailList", () => {
     expect(forward).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Archive" }));
     expect(onAction).toHaveBeenCalledExactlyOnceWith("archive", ["today", "week"]);
-    expect(open).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(1);
 
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", { name: "Select all visible messages" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select Design notes" })).not.toBeChecked();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("supports selecting with the keyboard and leaves drafts without selection controls", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ControlledList onOpenMessage={vi.fn()} onAction={vi.fn()} />);
+    const checkbox = screen.getByRole("checkbox", { name: "Select Design notes" });
+    checkbox.focus();
+    await user.keyboard(" ");
+    expect(checkbox).toBeChecked();
+    await user.keyboard("{Escape}");
+    expect(checkbox).not.toBeChecked();
+    expect(checkbox).toHaveFocus();
+
+    rerender(
+      <TestList
+        title="Drafts"
+        draftsView
+        messages={messages}
+        selectedIds={new Set<string>()}
+        onSelectionChange={vi.fn()}
+        onOpenMessage={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("checkbox", { name: /Select .*notes/ })).not.toBeInTheDocument();
+  });
+
+  it("returns focus to search when select-all clears the last selection", async () => {
+    const user = userEvent.setup();
+    render(<ControlledList onOpenMessage={vi.fn()} onAction={vi.fn()} />);
+    await user.click(screen.getByRole("checkbox", { name: "Select Design notes" }));
+    const all = screen.getByRole("checkbox", { name: "Select all visible messages" });
+    await user.click(all);
+    expect(all).toBeChecked();
+    await user.click(all);
+    expect(
+      screen.queryByRole("checkbox", { name: "Select all visible messages" }),
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("searchbox")).toHaveFocus());
   });
 
   it("chooses a destination and confirms permanent deletion separately", async () => {
@@ -261,7 +374,6 @@ describe("MailList", () => {
     const user = userEvent.setup();
     const onAction = vi.fn();
     render(<ControlledList onOpenMessage={vi.fn()} onAction={onAction} />);
-    await user.click(screen.getByRole("button", { name: "Select" }));
     const designNotes = screen.getByRole("checkbox", { name: "Select Design notes" });
     const releaseChecklist = screen.getByRole("checkbox", { name: "Select Release checklist" });
     await user.click(designNotes);
@@ -286,5 +398,18 @@ describe("MailList", () => {
     expect(screen.getByRole("checkbox", { name: "Select Release checklist" })).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Delete" }));
     expect(onAction).toHaveBeenCalledExactlyOnceWith("delete", ["today", "yesterday"]);
+  });
+
+  it("clears hidden selections using the visible Done action", async () => {
+    const user = userEvent.setup();
+    render(<ControlledList onOpenMessage={vi.fn()} onAction={vi.fn()} />);
+    await user.click(screen.getByRole("checkbox", { name: "Select Release checklist" }));
+    await user.type(screen.getByRole("searchbox"), "Design notes");
+    expect(screen.getByText(/Selected messages outside the visible list: 1/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByText(/Selected messages outside the visible list/)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("searchbox")).toHaveFocus());
+    await user.clear(screen.getByRole("searchbox"));
+    expect(screen.getByRole("checkbox", { name: "Select Release checklist" })).not.toBeChecked();
   });
 });

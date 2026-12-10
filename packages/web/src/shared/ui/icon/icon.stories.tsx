@@ -17,6 +17,14 @@ export const Default: Story = {};
 export const CalendarNavigation: Story = { args: { name: "calendar-next", size: 20 } };
 export const Repeat: Story = { args: { name: "repeat", size: 20 } };
 export const Poll: Story = { args: { name: "poll", size: 24 } };
+export const Stars: Story = {
+  render: () => (
+    <div className="flex items-center gap-6 text-text-primary">
+      <Icon name="star_outline" size={24} />
+      <Icon name="star" size={24} className="text-accent" />
+    </div>
+  ),
+};
 export const EncryptedSpoiler: Story = {
   args: { name: "encrypted_spoiler", size: 32 },
 };
