@@ -306,7 +306,7 @@ function MailListContinuation({
   return (
     <div
       ref={boundary}
-      className={`text-center text-sm text-text-secondary ${!gap && error == null && (observeBoundary || onLoadMore == null) ? "h-0" : ""}`}
+      className={`text-center text-sm text-text-secondary ${!gap && error == null && (observeBoundary || onLoadMore == null) ? "h-px" : ""}`}
     >
       {gap ? <p className="py-2">{t("mail.list.gap")}</p> : null}
       {error != null ? (
