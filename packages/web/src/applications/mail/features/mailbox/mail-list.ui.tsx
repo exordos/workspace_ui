@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "~/i18n/i18n";
 import { Button } from "~/shared/ui/button";
 import { FloatingLoadingOverlay, Spinner } from "~/shared/ui/loading";
@@ -103,10 +103,11 @@ function groupMessages(messages: readonly MailListItem[], today: number, preserv
 interface MailMessageGroupsProps {
   groups: Record<DayGroup, MailListItem[]>;
   selectedIds: ReadonlySet<string>;
-  selecting: boolean;
+  selectable: boolean;
   timeFormat: Intl.DateTimeFormat;
   onActivateMessage: (id: string) => void;
   onToggleSelection: (id: string) => void;
+  onToggleRead?: (id: string) => void;
   onToggleStar?: (id: string) => void;
   pendingActionIds?: ReadonlySet<string>;
   gapBeforeId?: string | null;
@@ -116,10 +117,11 @@ interface MailMessageGroupsProps {
 function MailMessageGroups({
   groups,
   selectedIds,
-  selecting,
+  selectable,
   timeFormat,
   onActivateMessage,
   onToggleSelection,
+  onToggleRead,
   onToggleStar,
   pendingActionIds,
   gapBeforeId,
@@ -140,7 +142,7 @@ function MailMessageGroups({
                   {message.id === gapBeforeId ? <li>{gap}</li> : null}
                   <MailMessageRow
                     message={message}
-                    selectMode={selecting}
+                    selectable={selectable}
                     selected={selectedIds.has(message.id)}
                     time={
                       Number.isFinite(message.sentAt.getTime())
@@ -149,6 +151,7 @@ function MailMessageGroups({
                     }
                     onActivate={() => onActivateMessage(message.id)}
                     onToggleSelected={() => onToggleSelection(message.id)}
+                    onToggleRead={onToggleRead == null ? undefined : () => onToggleRead(message.id)}
                     onToggleStar={onToggleStar == null ? undefined : () => onToggleStar(message.id)}
                     actionPending={pendingActionIds?.has(message.id)}
                   />
@@ -169,9 +172,7 @@ function useMailListSelection(
   onSelectionChange: MailListProps["onSelectionChange"],
   move: MailListProps["move"],
 ) {
-  const [selectMode, setSelectMode] = useState(false);
-  const selectModeButton = useRef<HTMLButtonElement>(null);
-  const selecting = selectMode || selectedIds.size > 0;
+  const selecting = selectedIds.size > 0;
   const visibleSelectionCount = visibleMessages.reduce(
     (count, message) => (selectedIds.has(message.id) ? count + 1 : count),
     0,
@@ -186,8 +187,6 @@ function useMailListSelection(
 
   const exitSelection = () => {
     onSelectionChange(new Set());
-    setSelectMode(false);
-    requestAnimationFrame(() => selectModeButton.current?.focus());
   };
 
   const toggleSelection = (id: string) => {
@@ -198,24 +197,36 @@ function useMailListSelection(
   };
 
   const toggleVisibleSelection = () => {
+    const activeElement = document.activeElement;
+    const region = activeElement?.closest(".mail-list-panel");
     const next = new Set(selectedIds);
     for (const { id } of visibleMessages) {
       if (allVisibleSelected) next.delete(id);
       else next.add(id);
     }
     onSelectionChange(next);
+    if (next.size === 0) {
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body)
+          region?.querySelector<HTMLInputElement>("input[type=search]")?.focus();
+      });
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Escape" || event.defaultPrevented || !selecting) return;
     event.preventDefault();
     event.stopPropagation();
+    const region = event.currentTarget;
     exitSelection();
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body)
+        region.querySelector<HTMLInputElement>("input[type=search]")?.focus();
+    });
   };
 
   return {
     selecting,
-    selectModeButton,
     hiddenSelectedCount,
     move: hiddenSelectedCount > 0 ? undefined : move,
     disabledBulkActions,
@@ -224,7 +235,6 @@ function useMailListSelection(
     toggleSelection,
     toggleVisibleSelection,
     onKeyDown,
-    toggleSelectionMode: selecting ? exitSelection : () => setSelectMode(true),
   };
 }
 
@@ -421,6 +431,10 @@ export function MailList({
 }: Readonly<MailListProps>) {
   const { t, locale } = useTranslation();
   const hasSelection = selectedIds.size > 0;
+  const toggleRead =
+    !draftsView && onAction != null && (enabledActions == null || enabledActions.has("toggleRead"))
+      ? (id: string) => onAction("toggleRead", [id])
+      : undefined;
   const toggleStar =
     onAction != null && (enabledActions == null || enabledActions.has("toggleStar"))
       ? (id: string) => onAction("toggleStar", [id])
@@ -457,8 +471,6 @@ export function MailList({
         filters={search.filters}
         onFiltersChange={search.onFiltersChange}
         selecting={selection.selecting}
-        onToggleSelectionMode={selection.toggleSelectionMode}
-        selectModeButton={selection.selectModeButton}
         allVisibleSelected={selection.allVisibleSelected}
         someVisibleSelected={selection.someVisibleSelected}
         visibleCount={messages.length}
@@ -507,10 +519,11 @@ export function MailList({
         onRetry={onRetry}
         groups={groupedMessages}
         selectedIds={selectedIds}
-        selecting={selection.selecting}
+        selectable={!draftsView}
         timeFormat={timeFormat}
-        onActivateMessage={selection.selecting ? selection.toggleSelection : onOpenMessage}
+        onActivateMessage={onOpenMessage}
         onToggleSelection={selection.toggleSelection}
+        onToggleRead={toggleRead}
         onToggleStar={toggleStar}
         pendingActionIds={pendingActionIds}
         gapBeforeId={gapBeforeId}

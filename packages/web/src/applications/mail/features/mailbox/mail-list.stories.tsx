@@ -121,7 +121,26 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Folder: Story = { render: () => <FolderExample /> };
-export const Selection: Story = { render: () => <FolderExample initialIds={["design"]} /> };
+export const Folder: Story = {
+  render: () => <FolderExample />,
+  parameters: {
+    docs: {
+      description: {
+        story: "Use the filled or empty circle to toggle a message's read status.",
+      },
+    },
+  },
+};
+export const Selection: Story = {
+  render: () => <FolderExample initialIds={["design"]} />,
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "A selected message keeps its checkbox visible. Hover or focus another row to select it; touch devices show the checkboxes without hover.",
+      },
+    },
+  },
+};
 export const Empty: Story = { render: () => <FolderExample empty /> };
 export const BackgroundLoading: Story = { render: () => <FolderExample refreshing /> };
