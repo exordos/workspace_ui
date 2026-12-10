@@ -14,6 +14,7 @@ concurrency:
 
 env:
   VITE_DEFAULT_LOGIN_ORGANIZATION_URL: ${{ vars.DEFAULT_LOGIN_ORGANIZATION_URL }}
+  VITE_MAIL_PRESETS: ${{ vars.VITE_MAIL_PRESETS }}
 
 jobs:
   build-heic-decoder:
