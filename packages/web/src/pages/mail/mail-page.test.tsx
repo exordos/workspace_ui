@@ -15,6 +15,23 @@ import { resetToastStateForTests, useToastStore } from "~/shared/lib/toast/toast
 import { ToastHost } from "~/shared/ui/toast";
 
 vi.mock("~/widgets/layout/layout.ui", () => ({ Layout: () => <Outlet /> }));
+vi.mock("~/shared/lib/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("~/shared/lib/env")>();
+  return {
+    ...actual,
+    env: {
+      ...actual.env,
+      MAIL_PRESETS: JSON.stringify([
+        {
+          id: "fixture",
+          name: "Fixture provider",
+          imap: { host: "imap.preset.example.test", port: 993, tls: "implicit" },
+          smtp: { host: "smtp.preset.example.test", port: 465, tls: "implicit" },
+        },
+      ]),
+    },
+  };
+});
 
 const owner = {
   accountId: "workspace",
@@ -208,6 +225,8 @@ it.each([false, true])("connects a mailbox with an existing catalog: %s", async 
   }
   await user.click(action);
   const dialog = within(screen.getByRole("dialog", { name: "Connect a mailbox" }));
+  await user.click(dialog.getByRole("combobox", { name: "Email service" }));
+  await user.click(dialog.getByRole("option", { name: "Custom" }));
   for (const [label, value] of [
     ["Email address", added.settings.email],
     ["Password", "fixture-password"],
