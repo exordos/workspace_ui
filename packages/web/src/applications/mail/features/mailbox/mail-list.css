@@ -10,6 +10,19 @@
   box-shadow: none;
 }
 
+/* A row owns the divider above the next row, including across a loading boundary. */
+.mail-message-row:has(+ .mail-message-row[data-selected])::after,
+.mail-message-row:has(+ li:not(.mail-message-row) + .mail-message-row[data-selected])::after {
+  display: none;
+}
+
+@media (hover: hover) {
+  .mail-message-row:has(+ .mail-message-row:hover)::after,
+  .mail-message-row:has(+ li:not(.mail-message-row) + .mail-message-row:hover)::after {
+    display: none;
+  }
+}
+
 .mail-message-controls {
   /* The wide list shares one subject origin while allowing a narrower sender at tablet widths. */
   --mail-sender-width: clamp(5.5rem, 19cqw, 16rem);

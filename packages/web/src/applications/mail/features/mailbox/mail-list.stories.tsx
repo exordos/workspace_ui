@@ -18,9 +18,11 @@ const interactiveActions: ReadonlySet<MailActionId> = new Set([
 function FolderExample({
   initialIds,
   empty = false,
+  refreshing = false,
 }: Readonly<{
   initialIds?: readonly string[];
   empty?: boolean;
+  refreshing?: boolean;
 }>) {
   const { locale, t } = useTranslation();
   const ru = locale === "ru";
@@ -89,6 +91,8 @@ function FolderExample({
         title={t("mail.sidebar.folders.archive")}
         now={screenDate}
         {...list}
+        refreshing={refreshing}
+        gapBeforeId={refreshing ? "research" : undefined}
         selectedIds={selectedIds}
         onSelectionChange={setSelectedIds}
         onOpenMessage={(id) => {
@@ -120,3 +124,4 @@ type Story = StoryObj<typeof meta>;
 export const Folder: Story = { render: () => <FolderExample /> };
 export const Selection: Story = { render: () => <FolderExample initialIds={["design"]} /> };
 export const Empty: Story = { render: () => <FolderExample empty /> };
+export const BackgroundLoading: Story = { render: () => <FolderExample refreshing /> };

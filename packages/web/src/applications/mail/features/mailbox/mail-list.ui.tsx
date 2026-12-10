@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "~/i18n/i18n";
 import { Button } from "~/shared/ui/button";
-import { Spinner } from "~/shared/ui/loading";
+import { FloatingLoadingOverlay, Spinner } from "~/shared/ui/loading";
 import { ScrollArea } from "~/shared/ui/scroll-area";
 import { MailActions } from "../actions/mail-actions.ui";
 import { MailListToolbar } from "./mail-list-toolbar.ui";
@@ -45,6 +45,7 @@ export interface MailListProps {
   batchNotice?: ReactNode;
   loading?: boolean;
   loadingMore?: boolean;
+  refreshing?: boolean;
   error?: string;
   onRetry?: () => void;
   gapBeforeId?: string | null;
@@ -291,15 +292,12 @@ function MailListContinuation({
   }, [observeBoundary, onLoadMore]);
 
   if (!gap && !loadingMore && error == null && onLoadMore == null) return null;
-  const status = loadingMore ? t("mail.list.loadingMore") : null;
-  const boundaryStatus = status ?? (gap ? t("mail.list.gap") : null);
   return (
-    <div ref={boundary} className="min-h-px text-center text-sm text-text-secondary">
-      {boundaryStatus != null ? (
-        <p className="p-2" role="status">
-          {boundaryStatus}
-        </p>
-      ) : null}
+    <div
+      ref={boundary}
+      className={`text-center text-sm text-text-secondary ${error == null && (observeBoundary || onLoadMore == null) ? "h-0" : ""}`}
+    >
+      {gap ? <span className="sr-only">{t("mail.list.gap")}</span> : null}
       {error != null ? (
         <div className="flex items-center justify-center gap-2 p-2">
           <p role="alert">{error}</p>
@@ -326,6 +324,7 @@ interface MailListBodyProps extends MailMessageGroupsProps {
   visibleMessages: readonly MailListItem[];
   loading: boolean;
   loadingMore?: boolean;
+  refreshing?: boolean;
   error?: string;
   onLoadMore?: () => void;
   onRetry?: () => void;
@@ -338,6 +337,7 @@ function MailListBody({
   visibleMessages,
   loading,
   loadingMore,
+  refreshing,
   error,
   onLoadMore,
   onRetry,
@@ -359,29 +359,36 @@ function MailListBody({
   );
 
   return (
-    <ScrollArea
-      className="mail-list-scroll min-h-0 flex-1"
-      aria-label={t("mail.list.messageList")}
-      aria-busy={loading || loadingMore}
-    >
-      {hasVisibleMessages ? (
-        <MailMessageGroups
-          {...groupProps}
-          gapBeforeId={gapBeforeId}
-          gap={hasVisibleGap ? continuation : undefined}
-        />
-      ) : (
-        <MailListEmptyState
-          hasMessages={hasMessages}
-          hasSearch={hasSearch}
-          draftsView={draftsView}
-          loading={loading}
-          error={error}
-          onRetry={onRetry}
-        />
-      )}
-      {hasVisibleGap ? null : continuation}
-    </ScrollArea>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <FloatingLoadingOverlay
+        visible={hasVisibleMessages && (refreshing === true || loadingMore === true)}
+        label={t(gapBeforeId != null ? "mail.list.gap" : "mail.list.loadingMore")}
+        position="top-right"
+      />
+      <ScrollArea
+        className="mail-list-scroll min-h-0 flex-1"
+        aria-label={t("mail.list.messageList")}
+        aria-busy={loading || loadingMore || refreshing}
+      >
+        {hasVisibleMessages ? (
+          <MailMessageGroups
+            {...groupProps}
+            gapBeforeId={gapBeforeId}
+            gap={hasVisibleGap ? continuation : undefined}
+          />
+        ) : (
+          <MailListEmptyState
+            hasMessages={hasMessages}
+            hasSearch={hasSearch}
+            draftsView={draftsView}
+            loading={loading}
+            error={error}
+            onRetry={onRetry}
+          />
+        )}
+        {hasVisibleGap ? null : continuation}
+      </ScrollArea>
+    </div>
   );
 }
 
@@ -403,6 +410,7 @@ export function MailList({
   batchNotice,
   loading = false,
   loadingMore,
+  refreshing,
   error,
   onRetry,
   gapBeforeId,
@@ -493,6 +501,7 @@ export function MailList({
         visibleMessages={messages}
         loading={loading}
         loadingMore={loadingMore}
+        refreshing={refreshing}
         error={error}
         onLoadMore={onLoadMore}
         onRetry={onRetry}

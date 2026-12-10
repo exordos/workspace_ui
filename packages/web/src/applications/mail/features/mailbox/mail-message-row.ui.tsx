@@ -52,7 +52,8 @@ export function MailMessageRow({
   return (
     <li
       data-mail-message-id={message.id}
-      className={`mail-message-row border-border-subtle/60 group flex min-h-12 min-w-0 items-center gap-3 border-b px-3 last:border-b-0 ${selected ? "rounded-lg border-b-transparent bg-card-bg" : "hover:rounded-lg hover:border-b-transparent hover:bg-card-bg"}`}
+      className={`mail-message-row after:bg-border-subtle/60 group relative flex min-h-12 min-w-0 items-center gap-3 border-b border-transparent px-3 after:pointer-events-none after:absolute after:inset-x-2 after:-bottom-px after:h-px last:border-b-0 last:after:hidden ${selected ? "rounded-lg bg-card-bg after:hidden" : "hover:rounded-lg hover:bg-card-bg hover:after:hidden"}`}
+      data-selected={selected || undefined}
     >
       {selectMode ? (
         <span className="flex w-4 shrink-0 items-center justify-center">

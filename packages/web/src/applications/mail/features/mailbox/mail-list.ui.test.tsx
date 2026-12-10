@@ -64,6 +64,42 @@ function ControlledList({
 describe("MailList", () => {
   beforeEach(() => setLocale("en"));
 
+  it("shows background progress over the message area while retaining the gap boundary", () => {
+    const list = (refreshing: boolean, loadingMore = false) => (
+      <TestList
+        title="Inbox"
+        messages={messages}
+        now={now}
+        selectedIds={new Set<string>()}
+        onSelectionChange={vi.fn()}
+        onOpenMessage={vi.fn()}
+        gapBeforeId="yesterday"
+        refreshing={refreshing}
+        loadingMore={loadingMore}
+      />
+    );
+    const { rerender } = render(list(true));
+    const area = screen.getByRole("region", { name: "Inbox" });
+    const scroll = screen.getByLabelText("Messages");
+    const overlay = within(area).getByRole("status");
+    expect(overlay).toHaveTextContent("Some messages have yet to be loaded.");
+    expect(overlay.parentElement).toHaveClass("absolute", "top-2", "right-2");
+    expect(overlay.parentElement?.parentElement).toBe(scroll.parentElement);
+    expect(scroll).toHaveAttribute("aria-busy", "true");
+    const gap = within(scroll).getByText("Some messages have yet to be loaded.");
+    expect(gap).toHaveClass("sr-only");
+    expect(gap.parentElement).toHaveClass("h-0");
+    expect(gap.parentElement).not.toHaveClass("border-t");
+
+    rerender(list(false));
+    expect(within(area).queryByRole("status")).not.toBeInTheDocument();
+    expect(scroll).toHaveAttribute("aria-busy", "false");
+    rerender(list(false, true));
+    expect(within(area).getByRole("status")).toHaveTextContent(
+      "Some messages have yet to be loaded.",
+    );
+  });
+
   it("groups by calendar day, filters by unread and address, and opens from the keyboard", async () => {
     const user = userEvent.setup();
     const open = vi.fn();
