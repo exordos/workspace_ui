@@ -14,6 +14,7 @@ export interface CalendarRange {
 export type CalendarAgendaMode = "upcoming" | "past";
 
 export const CALENDAR_AGENDA_RANGE_DAYS = 30;
+export const CALENDAR_WEEK_BUFFER = 2;
 
 export function getCalendarGridRange(view: CalendarView, date: Date): CalendarRange {
   const startOfDay = startOfCalendarDay(date);
@@ -28,6 +29,23 @@ export function getCalendarGridRange(view: CalendarView, date: Date): CalendarRa
   const end = startOfCalendarDay(moveCalendarDay(last, 1));
 
   return { from: first.toISOString(), to: end.toISOString() };
+}
+
+export function getCalendarGridRanges(
+  view: CalendarView,
+  date: Date,
+): readonly [active: CalendarRange, ...adjacent: CalendarRange[]] {
+  const active = getCalendarGridRange(view, date);
+  if (view !== "week") return [active];
+
+  const adjacent: CalendarRange[] = [];
+  for (let distance = 1; distance <= CALENDAR_WEEK_BUFFER; distance++) {
+    adjacent.push(
+      getCalendarGridRange(view, moveCalendarDay(date, -7 * distance)),
+      getCalendarGridRange(view, moveCalendarDay(date, 7 * distance)),
+    );
+  }
+  return [active, ...adjacent];
 }
 
 export function getCalendarAgendaRange(
