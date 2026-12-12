@@ -41,6 +41,7 @@ check-web:
   stage: check
   needs: [build-heic-decoder]
   script:
+    - npm run docs:check
     - npm install
     - npm run arch:check
     - npm run typecheck
