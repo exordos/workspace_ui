@@ -276,6 +276,7 @@ export interface WorkspaceMessengerMessageDto {
   stream_uuid: WorkspaceMessengerUuid;
   topic_uuid: WorkspaceMessengerUuid;
   author_uuid: WorkspaceMessengerUuid;
+  author_profile?: { display_name: string; avatar: string } | null;
   payload: WorkspaceMessengerMessagePayloadDto;
   poll_state?: WorkspaceMessengerPollStateDto | null;
   user_uuid: WorkspaceMessengerUuid;
@@ -1351,6 +1352,10 @@ export function isWorkspaceMessengerMessageDto(
     isUuid(value.stream_uuid) &&
     isUuid(value.topic_uuid) &&
     isUuid(value.author_uuid) &&
+    (value.author_profile == null ||
+      (isRecord(value.author_profile) &&
+        typeof value.author_profile.display_name === "string" &&
+        typeof value.author_profile.avatar === "string")) &&
     isWorkspaceMessengerMessagePayloadDto(value.payload) &&
     (value.payload.kind === "poll" ? isPollState(value.poll_state) : value.poll_state == null) &&
     isUuid(value.user_uuid) &&

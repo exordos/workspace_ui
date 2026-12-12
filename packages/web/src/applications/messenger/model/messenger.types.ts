@@ -118,9 +118,7 @@ export type MessengerE2eePayload =
   | MessengerKeyRejectPayload;
 // Encoded payloads are preserved in store/cache; decoding belongs at the crypto boundary.
 export type MessengerMessagePayload =
-  | MessengerMarkdownPayload
-  | MessengerPollPayload
-  | MessengerE2eePayload;
+  MessengerMarkdownPayload | MessengerPollPayload | MessengerE2eePayload;
 
 // Минимальная строка собственной реакции для обогащения message store из cache
 // или SWR. Store не зависит от IndexedDB-типа и принимает только доменные поля,
@@ -212,8 +210,7 @@ export interface MessengerConversation {
   readonly directUserUuid?: MessengerUuid | null;
   readonly lastMessageUuid?: MessengerUuid | null;
   readonly notificationMode?:
-    | WorkspaceMessengerStreamNotificationMode
-    | WorkspaceMessengerTopicNotificationMode;
+    WorkspaceMessengerStreamNotificationMode | WorkspaceMessengerTopicNotificationMode;
   readonly isDone?: boolean;
   readonly isDefaultTopic?: boolean;
 }
@@ -225,6 +222,7 @@ export interface MessengerMessage {
   readonly streamUuid: MessengerUuid;
   readonly topicUuid: MessengerUuid;
   readonly authorUuid: MessengerUuid;
+  readonly authorProfile?: Readonly<{ displayName: string; avatarUrl: string | null }>;
   readonly userUuid: MessengerUuid;
   readonly payload: MessengerMessagePayload;
   readonly pollState?: MessengerPollState | null;

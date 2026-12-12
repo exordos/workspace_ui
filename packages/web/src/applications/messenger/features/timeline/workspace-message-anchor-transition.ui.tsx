@@ -44,10 +44,14 @@ function WorkspaceMessageAnchorPreviewRow({
   const isOwn = item.isOwn || item.authorUuid === currentUserUuid;
   const author = usersById[item.authorUuid];
   const resolvedLabel = resolveAuthorLabel?.(item.authorUuid)?.trim();
+  const displayProfile = item.message.authorProfile;
   const authorLabel =
     resolvedLabel != null && resolvedLabel.length > 0
       ? resolvedLabel
-      : selectUserDisplayName(author, `#${item.authorUuid.trim().slice(0, 8)}`);
+      : selectUserDisplayName(
+          author,
+          displayProfile?.displayName ?? `#${item.authorUuid.trim().slice(0, 8)}`,
+        );
   const bubble = (
     <WorkspaceMessageBubble
       message={item}
@@ -55,7 +59,9 @@ function WorkspaceMessageAnchorPreviewRow({
       usersById={usersById}
       isFirstInGroup
       isLastInGroup
-      resolveAuthorLabel={resolveAuthorLabel}
+      resolveAuthorLabel={(uuid) =>
+        uuid === item.authorUuid ? authorLabel : resolveAuthorLabel?.(uuid)
+      }
       resolveMention={resolveMention}
       presentationMode="preview"
     />
@@ -83,7 +89,7 @@ function WorkspaceMessageAnchorPreviewRow({
         <WorkspaceAvatar
           size="lg"
           className="bg-bg-elevated text-accent-soft"
-          avatarUrn={author?.avatarUrl}
+          avatarUrn={author?.avatarUrl ?? displayProfile?.avatarUrl}
           imageLoading="lazy"
           presence={resolveUserPresenceVisual(author?.status)}
         >
