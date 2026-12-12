@@ -17,9 +17,11 @@ import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.
 import { computeFloatingPickerPosition } from "~/shared/lib/floating-panel-position.lib";
 import { HotkeysProvider, type HotkeyOverrides } from "~/shared/lib/hotkeys";
 import { renderWithProviders } from "~/test/render";
+import { ChatPageComposerSection } from "./chat-page-composer-section.ui";
 import { MEDIA_PICKER_TAB_STORAGE_KEY } from "./message-composer-constants.lib";
 import { resetComposerSavedSnippetsModelForTests } from "./message-composer-saved-snippets.model";
 import { MessageComposer } from "./message-composer.ui";
+import { buildWorkspaceReplyMarkdown } from "./reply/workspace-reply.lib";
 
 const isWebViewMock = vi.fn(() => false);
 const useViewportKeyboardMock = vi.fn(() => ({ isOpen: false, keyboardHeight: 0 }));
@@ -1386,6 +1388,76 @@ describe("MessageComposer saved snippets", () => {
 });
 
 describe("MessageComposer mention suggestions", () => {
+  it("serializes a selected mention when sending a Workspace reply with a quote", async () => {
+    const userUuid = "33333333-3333-4333-8333-333333333333";
+    const messageUuid = "44444444-4444-4444-8444-444444444444";
+    const selectedText = "Quoted @Отец";
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    useUsersStore
+      .getState()
+      .upsertUsers([
+        createWorkspaceUser({ uuid: userUuid, username: "parent", displayName: "Отец" }),
+      ]);
+
+    function QuotedReply() {
+      const [answer, setAnswer] = useState("");
+      const tab = {
+        id: "quote-tab",
+        createdAt: TEST_USER_TIMESTAMP,
+        messageUuid,
+        senderUuid: "55555555-5555-4555-8555-555555555555",
+        senderName: "Author",
+        quotedContent: selectedText,
+        selectedText,
+        answer,
+      };
+      return (
+        <ChatPageComposerSection
+          isDmView={false}
+          activeDmUserIds={null}
+          activeStream="General"
+          showTopicPrompt={false}
+          streamSlug={undefined}
+          onExpandStreamTopics={vi.fn()}
+          uploadProgress={null}
+          onSend={onSend}
+          onCreateCallLink={undefined}
+          onCancelUpload={vi.fn()}
+          activeTopic={null}
+          replyQuote={null}
+          onClearReply={vi.fn()}
+          workspaceReplySession={{ tabs: [tab], activeTabId: tab.id }}
+          outgoingBodyOverride={buildWorkspaceReplyMarkdown([tab])}
+          draftInitialValue={answer}
+          onComposerValueChange={setAnswer}
+          onEditLastMessage={vi.fn()}
+          editSession={null}
+          onSubmitEdit={vi.fn()}
+          onCancelEdit={vi.fn()}
+          composerCapabilities={{ mentions: { mode: "enabled" } }}
+          aiMessagesContext={[]}
+          aiChatContext={undefined}
+        />
+      );
+    }
+
+    renderWithProviders(<QuotedReply />);
+
+    const textbox = screen.getByRole("textbox");
+    fireEvent.change(textbox, { target: { value: "@Оте", selectionStart: 4 } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Отец/ }));
+    expect(textbox).toHaveValue("@Отец ");
+    fireEvent.click(screen.getByRole("button", { name: /write a message/i }));
+
+    await waitFor(() => {
+      expect(onSend).toHaveBeenCalledWith(
+        `[Author](urn:quote:${messageUuid}?text=${encodeURIComponent(selectedText)})\n\n[Отец](urn:user:${userUuid})`,
+        "",
+        undefined,
+      );
+    });
+  });
+
   it("does not open hash suggestions in the legacy composer", () => {
     renderWithProviders(<MessageComposer onSend={vi.fn()} />);
 
@@ -4080,8 +4152,7 @@ describe("MessageComposer emoji picker behavior", () => {
     await screen.findByRole("button", { name: /pick emoji/i });
 
     const props = emojiPickerMock.mock.calls.at(-1)?.[0] as
-      | { className?: string; emojiStyle?: string; width?: string; height?: string }
-      | undefined;
+      { className?: string; emojiStyle?: string; width?: string; height?: string } | undefined;
     expect(props?.className).toContain("composer-emoji-picker");
     expect(props?.emojiStyle).toBe("native");
     expect(props?.width).toBe("100%");
