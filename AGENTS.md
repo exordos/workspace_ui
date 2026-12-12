@@ -15,6 +15,7 @@ Workspace API is the source of truth for the messenger. Read [Project Facts](doc
 
 - Analysis and review requests are read-only unless the user also authorizes edits. Report findings before proposing implementation.
 - Preserve unrelated changes. Inspect `git status --short` before edits and before the final report. Stage only intended paths; commit or push only when requested.
+- When deleting or replacing a module, find its tests, including non-adjacent callers. Move useful behavior checks to the surviving implementation and remove obsolete tests with the old code. Review [unused files and deletion warnings](docs/PROJECT_FACTS.md#unused-files-and-deleted-modules). A test import alone does not establish application usage.
 - Extend existing flows before adding stores, helpers, or files. Create only the FSD segments the task needs.
 - Preserve the visible UI unless the task asks for a design change. Follow the user's latest visual requirements and report unperformed visual checks.
 - Whenever a task depends on the current Workspace design or calls for a mockup change, use the [Workspace Figma Bridge skill](.agents/skills/workspace-figma-bridge/SKILL.md) to consult the live file through Figma Bridge MCP. Apply this rule as soon as the need arises, even if the user did not mention Figma.

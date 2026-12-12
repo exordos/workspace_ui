@@ -20,6 +20,7 @@
     "lint": "npm run lint --workspace=web",
     "lint:cc": "node scripts/count-cognitive-complexity.mjs",
     "lint:smells": "node scripts/lint-code-smells-report.mjs",
+    "unused:report": "npm run knip --workspace=web -- --production --include files --no-exit-code",
     "knip": "npm run knip --workspace=web",
     "lint:fix": "npm run lint:fix --workspace=web",
     "format": "prettier --write \"packages/web/src/**/*.{ts,tsx,css}\"",

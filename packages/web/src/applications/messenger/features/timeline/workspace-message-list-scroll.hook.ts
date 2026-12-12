@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { openMessengerConversationPosition } from "~/applications/messenger/model/messages/history/messenger-conversation-position.lib";
 import type { MessengerConversationId } from "~/applications/messenger/model/messenger.types";
-import type { WorkspaceMessageAnchorFocusTarget } from "~/applications/messenger/pages/messenger/anchor-navigation/workspace-message-anchor-navigation.types";
 import { isWindowActive } from "~/shared/lib/visibility";
 import {
   computeWorkspaceScrollTopAfterPrepend,
@@ -16,6 +15,7 @@ import {
   type WorkspaceScrollAnchor,
   type WorkspaceScrollSnapshot,
 } from "./workspace-message-list-scroll-anchor.lib";
+import type { WorkspaceMessageAnchorFocusTarget } from "./workspace-message-list.types";
 import type React from "react";
 
 const SCROLL_AT_BOTTOM_THRESHOLD = 80;

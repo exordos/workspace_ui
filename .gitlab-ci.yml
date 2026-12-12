@@ -5,6 +5,14 @@
 ## Both pipelines use the same npm scripts.
 ##
 
+# Run validation once for an open MR, using its diff base instead of a branch-only pipeline.
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
+      when: never
+    - when: always
+
 stages:
   - prepare
   - check
@@ -26,6 +34,9 @@ default:
     policy: pull-push
 
 build-heic-decoder:
+  rules: &validation
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - when: on_success
   stage: prepare
   cache: []
   script:
@@ -38,12 +49,19 @@ build-heic-decoder:
     expire_in: 7 days
 
 check-web:
+  rules: *validation
   stage: check
   needs: [build-heic-decoder]
   script:
     - npm run docs:check
     - npm install
-    - npm run arch:check
+    - |
+      if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
+        export ARCH_BASE_SHA="${CI_MERGE_REQUEST_TARGET_BRANCH_SHA:-${CI_MERGE_REQUEST_DIFF_BASE_SHA:?Missing merge request base}}"
+        git cat-file -e "$ARCH_BASE_SHA^{commit}" || git fetch --no-tags --depth=1 origin "$ARCH_BASE_SHA"
+      fi
+      npm run arch:check
+    - npm run unused:report
     - npm run typecheck
     - npm run lint
     - npm run test
@@ -52,6 +70,7 @@ check-web:
     expire_in: 1 day
 
 e2e-web:
+  rules: *validation
   stage: e2e
   needs: [check-web, build-heic-decoder]
   script: |
@@ -67,10 +86,13 @@ e2e-web:
     expire_in: 7 days
 
 build-web:
+  rules: *validation
   stage: build
   needs: [check-web, build-heic-decoder]
   script: |
-    echo "$WEB_ENVS" | base64 -d > packages/web/.env.production
+    if [ "$CI_PIPELINE_SOURCE" != "merge_request_event" ]; then
+      echo "$WEB_ENVS" | base64 -d > packages/web/.env.production
+    fi
     npm install
     npm run build --workspace=web
   variables:

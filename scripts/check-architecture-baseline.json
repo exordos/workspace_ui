@@ -12,11 +12,7 @@
     "shared/lib/notification-sound-preset.lib.ts -> features/settings/settings.types.ts"
   ],
   "messenger-direction": [
-    "applications/messenger/features/composer/chat-page-composer-section.ui.tsx -> applications/messenger/pages/messenger/chat-topic-prompt-button.lib.ts",
-    "applications/messenger/features/timeline/chat-page-workspace-message-list-section.types.ts -> applications/messenger/pages/messenger/anchor-navigation/workspace-message-anchor-navigation.types.ts",
-    "applications/messenger/features/timeline/workspace-message-anchor-transition.ui.tsx -> applications/messenger/pages/messenger/anchor-navigation/workspace-message-anchor-navigation.types.ts",
-    "applications/messenger/features/timeline/workspace-message-list-scroll.hook.ts -> applications/messenger/pages/messenger/anchor-navigation/workspace-message-anchor-navigation.types.ts",
-    "applications/messenger/features/timeline/workspace-message-list.types.ts -> applications/messenger/pages/messenger/anchor-navigation/workspace-message-anchor-navigation.types.ts"
+    "applications/messenger/features/composer/chat-page-composer-section.ui.tsx -> applications/messenger/pages/messenger/chat-topic-prompt-button.lib.ts"
   ],
   "messenger-private": [
     "applications/messenger/features/composer/attachments/workspace-composer-attachments.ui.tsx -> applications/messenger/model/messages/outgoing/messenger-outbox.types.ts",

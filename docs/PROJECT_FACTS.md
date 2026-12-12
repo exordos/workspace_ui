@@ -149,6 +149,14 @@ After changing dependencies, run `npm ci` from the root. The React renderer and 
 
 Use the [component catalog](COMPONENT_CATALOG.md) to select UI before adding another implementation. Storybook configuration lives in [main.ts](../packages/web/.storybook/main.ts) and [preview.tsx](../packages/web/.storybook/preview.tsx); adjacent `*.stories.tsx` files demonstrate component states with application themes and synthetic fixtures. A static build does not run screenshot comparisons, accessibility audits or interaction tests, and does not validate backend integration. Report any browser/native visual checks separately.
 
+### Unused files and deleted modules
+
+Run `npm run unused:report` for a non-blocking list of web files outside the production graph. The [Knip configuration](../packages/web/knip.json) includes the app, Electron call window and Vite entrypoints. Test and story imports do not keep a file in this report's production graph. Check dynamic loading, tooling and fixtures before removing a candidate. The existing `npm run knip` still reports on the broader project.
+
+`npm run arch:check` compares imports with the checked-out exception list. For the PR or MR check locally, run `ARCH_BASE_SHA=$(git rev-parse origin/master) npm run arch:check` using the relevant fetched base revision. Review pipelines require a readable base. Push and manual runs without a base use the local list.
+
+When web sources are deleted, the same command warns about remaining web unit tests with the same filename stem or a direct relative or `~/` import. It scans deletions against the supplied revision or HEAD for local edits. Check indirect coverage and E2E tests separately. Port useful cases before deleting a module and its obsolete tests. Neither script deletes files.
+
 ## Git and releases
 
 The integration branch is `master`. Inspect the active checkout with `git branch --show-current`; do not assume a permanent migration branch. Follow the user's branch/PR target when specified.

@@ -56,6 +56,12 @@ For example, inside `button.tsx`, import types from `./button.types`; avoid impo
 
 Do not infer a performance defect from an index alone. Development loading and production tree-shaking depend on the dependency graph, side effects and tooling.
 
+### Application import checks
+
+Within each of Messenger, Mail and Calendar, [arch:check](../scripts/check-architecture.mjs) allows imports inside one layer, pages to features or model, and features or runtime to model. Mail and Calendar pages also consume the session host's runtime types through type-only imports. Value imports, dynamic imports and re-exports of runtime values from these pages are prohibited. The Messenger timeline owns its [focus and preview types](../packages/web/src/applications/messenger/features/timeline/workspace-message-list.types.ts). The page coordinates route changes.
+
+An entry in the [exception list](../scripts/check-architecture-baseline.json) covers one rule and one directed pair of files. Remove it when fixing the import. PR and MR checks reject additions, including substitutions with the same total count. Fix the dependency at its owner instead of replacing an exception. See [local verification](PROJECT_FACTS.md#verification).
+
 ### Messenger application imports
 
 The app router uses the lazy [Messenger route entry](../packages/web/src/applications/messenger/messenger.ts). Workspace shell slots and other consumers import the specific feature entry or model contract they use. Code inside Messenger imports the owning files directly. The route entry stays out of models, sync adapters, and eagerly loaded shell code.

@@ -77,7 +77,11 @@ import { useWorkspaceForwardMessageStore } from "~/applications/messenger/featur
 import { normalizeWorkspacePreviewBlob } from "~/applications/messenger/features/timeline/messenger-workspace-message-preview-blob.lib";
 import { useWorkspaceVisibleMessageRead } from "~/applications/messenger/features/timeline/read/workspace-visible-message-read.hook";
 import { WorkspaceMessageAnchorTransition } from "~/applications/messenger/features/timeline/workspace-message-anchor-transition.ui";
-import type { WorkspaceMessageConversationReference } from "~/applications/messenger/features/timeline/workspace-message-list.types";
+import type {
+  WorkspaceMessageAnchorFocusTarget,
+  WorkspaceMessageAnchorPreviewPresentation,
+  WorkspaceMessageConversationReference,
+} from "~/applications/messenger/features/timeline/workspace-message-list.types";
 import { recordWorkspaceMessageQuickReactionUse } from "~/applications/messenger/features/timeline/workspace-message-quick-reaction-history.lib";
 import {
   chatCommands,
@@ -225,9 +229,7 @@ import {
   useWorkspaceTopicResolution,
 } from "./conversation-opening/workspace-conversation-opening.hook";
 import type {
-  WorkspaceMessageAnchorFocusTarget,
   WorkspaceMessageAnchorNavigationIntent,
-  WorkspaceMessageAnchorPreviewPresentation,
   WorkspaceMessageAnchorRouteRequest,
 } from "./anchor-navigation/workspace-message-anchor-navigation.types";
 import type { WorkspaceChatMessagesLoadErrorKind } from "../../features/timeline/chat-page-workspace-message-list-section.types";

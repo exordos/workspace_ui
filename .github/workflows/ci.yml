@@ -28,6 +28,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Pull requests check out a merge commit. Include both parents.
+          fetch-depth: 2
 
       - name: Download HEIC decoder
         uses: actions/download-artifact@v8
@@ -47,7 +50,12 @@ jobs:
         run: npm ci --include=dev
 
       - name: Architecture imports
+        env:
+          ARCH_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: npm run arch:check
+
+      - name: Report files outside the application graph
+        run: npm run unused:report
 
       - name: TypeScript
         run: npm run typecheck
