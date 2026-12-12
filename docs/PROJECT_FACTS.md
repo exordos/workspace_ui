@@ -1,6 +1,6 @@
 # Project Facts
 
-Verified against the local source tree on 2026-09-28. This is a navigation map; package manifests, scripts, and source files own exact versions and signatures.
+Use this map for navigation. Check package manifests, scripts and source files for exact versions and signatures.
 
 ## Packages and versions
 
@@ -13,7 +13,15 @@ The release version is in [lerna.json](../lerna.json); use `npm run version:prin
 
 ## Runtime map
 
-All paths below are relative to `packages/web/src`.
+All paths below are relative to `packages/web/src`. Use the [scenario traces](plans/agent-workflow/scenarios.md) for callers and tests. The [Workspace session](../packages/web/src/app/workspace-session/workspace-session.lib.ts) connects the applications to session events.
+
+| Application | Screen entry                                                                                 | Domain state and operations                                                                                                                                                                                                                                                                                                                   | Session integration                                                                                                                                                                   |
+| ----------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Messenger   | [Route](../packages/web/src/applications/messenger/messenger.ts)                             | [Chats](../packages/web/src/applications/messenger/model/chats/chats.ts), [messages and delivery](../packages/web/src/applications/messenger/model/messages/messages.ts), [drafts](../packages/web/src/applications/messenger/model/drafts/composer-draft-actions.lib.ts), [crypto](../packages/web/src/applications/messenger/model/crypto/) | [Bootstrap and realtime](../packages/web/src/applications/messenger/runtime/sync/)                                                                                                    |
+| Mail        | [Session page](../packages/web/src/applications/mail/pages/mail-session-page.ui.tsx)         | [Mailboxes](../packages/web/src/applications/mail/model/mailboxes/), [messages](../packages/web/src/applications/mail/model/messages/), [drafts](../packages/web/src/applications/mail/model/drafts/), [cache](../packages/web/src/applications/mail/model/cache/)                                                                            | [Mail runtime](../packages/web/src/applications/mail/runtime/mail-runtime.lib.ts)                                                                                                     |
+| Calendar    | [Session page](../packages/web/src/applications/calendar/pages/calendar-session-page.ui.tsx) | [Accounts](../packages/web/src/applications/calendar/model/accounts/), [calendars](../packages/web/src/applications/calendar/model/calendars/), [events](../packages/web/src/applications/calendar/model/events/)                                                                                                                             | [Calendar runtime](../packages/web/src/applications/calendar/runtime/calendar-runtime.lib.ts), [realtime](../packages/web/src/applications/calendar/runtime/calendar-realtime.lib.ts) |
+
+### Shell, platform and detailed entrypoints
 
 | Concern                                 | Source                                                                                                                 |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |

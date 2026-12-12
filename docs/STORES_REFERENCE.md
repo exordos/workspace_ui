@@ -2,6 +2,8 @@
 
 This is a navigation guide to current Workspace state, not a copy of TypeScript interfaces. Read the linked implementation and its adjacent tests before changing behavior. Project structure and verification commands live in [PROJECT_FACTS.md](PROJECT_FACTS.md).
 
+See the [application map](PROJECT_FACTS.md#runtime-map) for Mail and Calendar state and runtime entrypoints.
+
 ## Workspace domain state
 
 | Responsibility                                   | Source                                                                                                                                                                                            | Boundary                                                                                                                              |

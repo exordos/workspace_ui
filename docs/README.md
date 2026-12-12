@@ -19,6 +19,8 @@ Start with [AGENTS.md](../AGENTS.md) and [Project Facts](PROJECT_FACTS.md). Read
 | [Presence and status](PRESENCE_AND_STATUS.md)     | Manual status versus measured activity                   |
 | [Power budget](POWER_BUDGET.md)                   | Background activity policy and measurement method        |
 
+[Карта сценариев](plans/agent-workflow/scenarios.md) ведёт к текущему коду и тестам. [План развития инструкций и проверок](plans/agent-workflow/README.md) описывает следующие этапы.
+
 ## Messenger features
 
 - [Шифрованные чаты](E2EE.md): реализованные сценарии, криптографический формат, хранение ключей и ограничения.

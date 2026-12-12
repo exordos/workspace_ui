@@ -4,19 +4,19 @@ The project uses Feature-Sliced Design with explicit module boundaries. Current 
 
 ## Ownership
 
-Workspace still uses the existing FSD layers for the shell and other applications. The Messenger application is organized as `applications/messenger/pages → features → model`. `runtime/sync` contains the domain implementations of bootstrap, realtime, and projection cleanup. Workspace shell hooks still decide when these operations start and stop.
+The shell uses the existing FSD layers. Messenger, Mail and Calendar each group their pages, features, models and runtime under `applications/`. See the [module map](PROJECT_FACTS.md#runtime-map) for concrete entrypoints. The Messenger application is organized as `applications/messenger/pages → features → model`. `runtime/sync` contains the domain implementations of bootstrap, realtime, and projection cleanup. Workspace shell hooks still decide when these operations start and stop.
 
-| Layer          | Owns                                                        |
-| -------------- | ----------------------------------------------------------- |
-| `app`          | App entry, router, global providers and composition         |
-| `applications` | Messenger routes, features, business models and domain sync |
-| `pages`        | Route-level composition and intent                          |
-| `widgets`      | Shell and composite UI, lifecycle wiring                    |
-| `features`     | User scenarios such as forwarding or downloading a file     |
-| `entities`     | Domain state, adapters, actions and domain lifecycle        |
-| `modules`      | Business domains shared across Workspace applications       |
-| `platform`     | Runtime capabilities such as clipboard access               |
-| `shared`       | Domain-independent UI, utilities and transport primitives   |
+| Layer          | Owns                                                         |
+| -------------- | ------------------------------------------------------------ |
+| `app`          | App entry, router, global providers and composition          |
+| `applications` | Messenger, Mail and Calendar screens, models and domain sync |
+| `pages`        | Route-level composition and intent                           |
+| `widgets`      | Shell and composite UI, lifecycle wiring                     |
+| `features`     | User scenarios such as forwarding or downloading a file      |
+| `entities`     | Domain state, adapters, actions and domain lifecycle         |
+| `modules`      | Business domains shared across Workspace applications        |
+| `platform`     | Runtime capabilities such as clipboard access                |
+| `shared`       | Domain-independent UI, utilities and transport primitives    |
 
 In the legacy tree, dependencies flow `app -> pages -> widgets -> features -> entities -> shared`. Shared code must not reach upward into domain stores; inject callbacks or data at the composition boundary.
 
