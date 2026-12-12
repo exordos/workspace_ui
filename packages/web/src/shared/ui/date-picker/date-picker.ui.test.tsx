@@ -142,4 +142,44 @@ describe("DatePicker", () => {
     await user.keyboard("{Enter}");
     expect(onValueChange).toHaveBeenCalledWith(new Date(2026, 3, 4));
   });
+  it("marks today inside the selected week without changing the week selection", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 3, 1, 12));
+      const onValueChange = vi.fn();
+      const { rerender } = render(
+        <DatePicker
+          density="compact"
+          selectionMode="week"
+          value={new Date(2026, 3, 4)}
+          onValueChange={onValueChange}
+        />,
+      );
+
+      const today = screen.getByRole("button", { current: "date" });
+      expect(today).toHaveAccessibleName("Wednesday, April 1, 2026");
+      const selected = screen.getAllByRole("gridcell", { selected: true });
+      expect(selected).toHaveLength(7);
+      const todayCell = today.closest("td");
+      expect(selected).toContain(todayCell);
+      expect(selected.every((cell) => cell.closest("tr") === todayCell?.closest("tr"))).toBe(true);
+      const invertedLabel = ".bg-bg-elevated.text-text-primary";
+      expect(selected.filter((cell) => cell.querySelector(invertedLabel))).toEqual([todayCell]);
+
+      rerender(
+        <DatePicker
+          density="compact"
+          selectionMode="week"
+          value={new Date(2026, 3, 8)}
+          onValueChange={onValueChange}
+        />,
+      );
+      const unselectedToday = screen.getByRole("button", { current: "date" });
+      expect(unselectedToday.closest("td")).toHaveAttribute("aria-selected", "false");
+      expect(unselectedToday).toHaveClass("ring-accent");
+      expect(unselectedToday.querySelector(invertedLabel)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

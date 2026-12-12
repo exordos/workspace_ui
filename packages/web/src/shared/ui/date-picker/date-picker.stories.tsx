@@ -63,7 +63,9 @@ export const Bounded: Story = {
 };
 export const SixWeekMonth: Story = { args: { value: new Date(2026, 2, 15) } };
 export const CompactDay: Story = { args: { density: "compact" } };
-export const CompactWeek: Story = { args: { density: "compact", selectionMode: "week" } };
+export const CompactWeek: Story = {
+  args: { density: "compact", selectionMode: "week", value: new Date() },
+};
 
 export const NarrowWidth: Story = {
   decorators: [

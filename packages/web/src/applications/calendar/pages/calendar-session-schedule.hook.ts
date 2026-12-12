@@ -7,7 +7,7 @@ import {
 import {
   CALENDAR_AGENDA_RANGE_DAYS,
   getCalendarAgendaRange,
-  getCalendarGridRange,
+  getCalendarGridRanges,
 } from "../model/calendar-ranges.lib";
 import { calendarEventRangeKey } from "../model/events/calendar-events.model";
 import type { CalendarAgendaMode, CalendarRange } from "../model/calendar-ranges.lib";
@@ -23,7 +23,7 @@ interface AgendaWindow {
   pages: number;
 }
 
-function combineAgendaRecords(batches: readonly (CalendarEventRangeState | undefined)[]) {
+function combineRangeRecords(batches: readonly (CalendarEventRangeState | undefined)[]) {
   const unique = new Map<string, CalendarEventRecord>();
   for (const batch of batches) {
     for (const event of batch?.events ?? []) unique.set(event.id, event);
@@ -47,7 +47,8 @@ export function useCalendarSessionSchedule(
     mode: "upcoming",
     pages: 1,
   });
-  const gridRange = useMemo(() => getCalendarGridRange(view, date), [view, date]);
+  const gridRanges = useMemo(() => getCalendarGridRanges(view, date), [view, date]);
+  const [gridRange] = gridRanges;
   const visibleAgenda = showAgenda && view !== "day";
   const { mode: agendaMode, pages: agendaPages } = agendaWindow;
   const dayStart = startOfCalendarDay(today);
@@ -63,8 +64,14 @@ export function useCalendarSessionSchedule(
   const grid = ranges.get(calendarEventRangeKey(gridRange));
   const agendaBatches = agendaRanges.map((range) => ranges.get(calendarEventRangeKey(range)));
   const failedRanges = agendaRanges.filter((_, index) => agendaBatches[index]?.status === "error");
-  const agendaRecords = combineAgendaRecords(agendaBatches);
-  const gridRecords = grid?.events ?? [];
+  const agendaRecords = combineRangeRecords(agendaBatches);
+  const gridRecords = useMemo(
+    () =>
+      view === "week"
+        ? combineRangeRecords(gridRanges.map((range) => ranges.get(calendarEventRangeKey(range))))
+        : (grid?.events ?? []),
+    [view, gridRanges, ranges, grid],
+  );
 
   useEffect(() => {
     const timer = setInterval(() => setToday(new Date()), 60_000);
@@ -92,7 +99,7 @@ export function useCalendarSessionSchedule(
     today,
     view,
     showAgenda,
-    gridRange,
+    gridRanges,
     agendaRanges,
     gridRecords,
     agendaRecords,

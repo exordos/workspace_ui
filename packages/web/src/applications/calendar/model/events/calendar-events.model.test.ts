@@ -408,6 +408,74 @@ describe("calendar event reading", () => {
     expect(rangeState(later)).toBeUndefined();
   });
 
+  it.each([
+    ["page", () => page([event(firstId, iso(7), iso(9))], "stale-third-page")],
+    ["error", () => Response.json({ type: "Forbidden" }, { status: 403 })],
+  ] as const)(
+    "aborts only the released range and ignores a late pagination %s after re-entry",
+    async (_, lateResponse) => {
+      const { model, fetchImpl, rangeState } = fixture();
+      const evicted = range(1, 8);
+      const retained = range(8, 15);
+      const entering = range(15, 22);
+      const oldPage = Promise.withResolvers<Response>();
+      const retainedPage = Promise.withResolvers<Response>();
+      const onAbort = vi.fn();
+      fetchImpl
+        .mockResolvedValueOnce(page([event(thirdId)], "second-page"))
+        .mockImplementationOnce((_, options) => {
+          options?.signal?.addEventListener("abort", onAbort, { once: true });
+          return oldPage.promise;
+        })
+        .mockReturnValueOnce(retainedPage.promise)
+        .mockResolvedValueOnce(page([]))
+        .mockResolvedValueOnce(page([event(secondId)]));
+
+      const closeEvicted = model.openRange(evicted);
+      const closeShared = model.openRange(evicted);
+      const oldLoad = model.retryRange(evicted);
+      await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(2));
+      expect(requestQuery(fetchImpl.mock.calls[1]?.[0]).get("page_marker")).toBe("second-page");
+      expect(rangeState(evicted)?.events).toEqual([]);
+
+      model.openRange(retained);
+      const retainedLoad = model.retryRange(retained);
+      await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(3));
+      closeEvicted();
+      expect(onAbort).not.toHaveBeenCalled();
+      closeShared();
+      expect(onAbort).toHaveBeenCalledOnce();
+      expect(fetchImpl.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
+      expect(fetchImpl.mock.calls[2]?.[1]?.signal?.aborted).toBe(false);
+
+      const closeEntering = model.openRange(entering);
+      await model.retryRange(entering);
+      closeEntering();
+      model.openRange(evicted);
+      await model.retryRange(evicted);
+      expect(requestQuery(fetchImpl.mock.calls[4]?.[0]).has("page_marker")).toBe(false);
+
+      // Simulate a transport that still completes after receiving the abort signal.
+      oldPage.resolve(lateResponse());
+      await oldLoad;
+      expect(rangeState(evicted)).toMatchObject({
+        status: "ready",
+        complete: true,
+        events: [{ id: secondId }],
+      });
+      expect(rangeState(retained)).toMatchObject({ status: "loading", events: [] });
+
+      retainedPage.resolve(page([event(thirdId, iso(10), iso(11))]));
+      await retainedLoad;
+      expect(rangeState(retained)).toMatchObject({
+        status: "ready",
+        complete: true,
+        events: [{ id: thirdId }],
+      });
+      expect(fetchImpl).toHaveBeenCalledTimes(5);
+    },
+  );
+
   it("revalidates a closed range on reopening after invalidating the event cache", async () => {
     const { model, fetchImpl, rangeState } = fixture();
     const earlier = range(2, 5);

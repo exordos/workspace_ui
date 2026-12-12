@@ -23,6 +23,15 @@ function dayShapeClass(column: number, wholeWeek: boolean): string {
   return "h-[25px] w-full";
 }
 
+function dayLabel(dayNumber: number, todayInWeek: boolean) {
+  if (!todayInWeek) return <>{dayNumber}</>;
+  return (
+    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-bg-elevated font-semibold text-text-primary">
+      {dayNumber}
+    </span>
+  );
+}
+
 export function DatePicker({
   value,
   onValueChange,
@@ -237,6 +246,7 @@ export function DatePicker({
                   else if (!readOnly) fillClassName = "hover:bg-card-bg-active";
                   const shapeClass = dayShapeClass(column, wholeWeek);
                   const dayClassName = `inline-flex items-center justify-center tabular-nums ${shapeClass} ${fillClassName} ${today && !wholeWeek ? "ring-1 ring-inset ring-accent" : ""} ${today && !selected ? "font-semibold text-accent" : ""} ${muted ? "text-text-muted" : ""}`;
+                  const label = dayLabel(day.getDate(), today && wholeWeek);
                   return (
                     <td
                       key={key}
@@ -250,7 +260,7 @@ export function DatePicker({
                           aria-current={today ? "date" : undefined}
                           className={dayClassName}
                         >
-                          {day.getDate()}
+                          {label}
                         </span>
                       ) : (
                         <button
@@ -270,7 +280,7 @@ export function DatePicker({
                             }
                           }}
                         >
-                          {day.getDate()}
+                          {label}
                         </button>
                       )}
                     </td>
