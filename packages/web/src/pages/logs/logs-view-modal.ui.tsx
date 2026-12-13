@@ -15,6 +15,7 @@ export interface LogsViewModalProps {
   onOpenChange: (open: boolean) => void;
   entries: readonly LogEntry[];
   recentErrors: readonly LogEntry[];
+  countsByLevel: Record<LogEntry["level"], number>;
   levelFilter: LogEntry["level"] | "all";
   sourceFilter: LogSourceFilter;
   scopeFilter: string;
@@ -37,6 +38,7 @@ export const LogsViewModal: React.FC<LogsViewModalProps> = ({
   onOpenChange,
   entries,
   recentErrors,
+  countsByLevel,
   levelFilter,
   sourceFilter,
   scopeFilter,
@@ -66,6 +68,17 @@ export const LogsViewModal: React.FC<LogsViewModalProps> = ({
           {t("settings.logs")}
         </Dialog.Title>
         <p className="mt-0.5 text-[11px] text-text-muted">{t("settings.logsHint")}</p>
+        <div
+          role="group"
+          aria-label={t("settings.diagnosticsLogCounts")}
+          className="mt-1 flex flex-wrap gap-1.5 text-[11px] text-text-muted"
+        >
+          {(["error", "warn", "info", "debug"] as const).map((level) => (
+            <span key={level} className="rounded bg-bg px-1.5 py-0.5 font-mono uppercase">
+              {level}: {countsByLevel[level]}
+            </span>
+          ))}
+        </div>
       </div>
       <div className="flex items-center gap-1">
         <button
