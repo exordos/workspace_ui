@@ -121,7 +121,7 @@ test("creates and manages a poll without changing the draft @mock", async ({
   });
   const optionBounds = await poll.getByText("Office", { exact: true }).boundingBox();
   const pollBounds = await poll.boundingBox();
-  await expect(bubble).toHaveCSS("padding-right", "36px");
+  await expect(bubble).toHaveCSS("padding-right", "12px");
   if (!markerBounds || !questionBounds || !optionBounds || !pollBounds)
     throw new Error("Poll bounds are missing");
   expect(pollBounds.y).toBeLessThan(markerBounds.y + markerBounds.height);
