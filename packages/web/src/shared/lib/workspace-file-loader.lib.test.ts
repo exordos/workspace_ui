@@ -325,6 +325,27 @@ describe("loadWorkspaceFile", () => {
     cache.clear();
   });
 
+  it("isolates no-store downloads and keeps the browser refresh pending after invalidation", async () => {
+    const cache = createWorkspaceFileResourceCache();
+    const normal = options({ ownerKey: "no-store-test" });
+    const isolated = {
+      ...normal,
+      requestOptions: { ...normal.requestOptions, binaryCache: "no-store" as const },
+    };
+    downloadMock.mockResolvedValue(result());
+    await Promise.all([cache.load(normal), cache.load(isolated)]);
+    invalidateWorkspaceFileResourceCache(normal.ownerKey, FILE_UUID);
+    await cache.load(isolated);
+    await cache.load(normal);
+    expect(downloadMock.mock.calls.map(([request]) => request.binaryCache)).toEqual([
+      undefined,
+      "no-store",
+      "no-store",
+      "reload",
+    ]);
+    cache.clear();
+  });
+
   it("reloads the browser cache after invalidation until one fresh download succeeds", async () => {
     const resourceCache = createWorkspaceFileResourceCache();
     const scopedOptions = options({ ownerKey: "browser-cache-policy-owner" });

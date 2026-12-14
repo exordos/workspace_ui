@@ -45,7 +45,7 @@ describe("Mail reader inline images", () => {
       expect(result.current.get("logo@example.test")).toBe("blob:mail-inline-image"),
     );
     expect(load).toHaveBeenCalledTimes(2);
-    expect(result.current.has("document@example.test")).toBe(false);
+    expect(result.current.get("document@example.test")).toBeNull();
     expect(create).toHaveBeenCalledExactlyOnceWith(image);
 
     rerender({ active: false });
@@ -71,7 +71,7 @@ describe("Mail reader inline images", () => {
       pending.resolve(image);
       await pending.promise;
     });
-    expect(result.current.size).toBe(0);
+    expect(result.current.get("logo@example.test")).toBeNull();
     expect(create).not.toHaveBeenCalled();
   });
 });

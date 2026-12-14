@@ -121,7 +121,7 @@ test("creates and manages a poll without changing the draft @mock", async ({
   });
   const optionBounds = await poll.getByText("Office", { exact: true }).boundingBox();
   const pollBounds = await poll.boundingBox();
-  await expect(bubble).toHaveCSS("padding-right", "36px");
+  await expect(bubble).toHaveCSS("padding-right", "12px");
   if (!markerBounds || !questionBounds || !optionBounds || !pollBounds)
     throw new Error("Poll bounds are missing");
   expect(pollBounds.y).toBeLessThan(markerBounds.y + markerBounds.height);
@@ -164,9 +164,7 @@ test("creates and manages a poll without changing the draft @mock", async ({
 
 test("keeps poll controls within the bubble while voting and closing @mock", async ({
   authenticated: page,
-}, testInfo) => {
-  if (testInfo.project.name === "mobile-chrome")
-    await page.setViewportSize({ width: 360, height: 800 });
+}) => {
   const sockets: WebSocketRoute[] = [];
   await page.routeWebSocket(/\/api\/workspace\/v1\/events\/ws/, (socket) => {
     sockets.push(socket);

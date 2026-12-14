@@ -253,7 +253,7 @@ export async function setMessengerMessageStarred({
 
   const pendingToken = store
     .getState()
-    .beginStarredMessageAction(messageUuid, runtimeContext.runtimeGeneration);
+    .beginStarredMessageAction(messageUuid, runtimeContext.runtimeGeneration, starred);
   if (pendingToken == null) return { status: "skipped", ownerKey, reason: "already-pending" };
 
   try {

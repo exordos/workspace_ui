@@ -1,4 +1,4 @@
-import { useMessageStarPending } from "~/applications/messenger/model/messages/messages-consumers";
+import { usePendingMessageStarred } from "~/applications/messenger/model/messages/messages-consumers";
 import type { MessengerUuid } from "~/applications/messenger/model/messenger.types";
 import { t } from "~/i18n/i18n";
 import { Icon } from "~/shared/ui/icon";
@@ -11,12 +11,17 @@ interface WorkspaceMessageStarredProps {
 
 export function WorkspaceMessageStarred({
   messageUuid,
-  starred,
+  starred: confirmedStarred,
   onSetMessageStarred,
-}: WorkspaceMessageStarredProps) {
-  const pending = useMessageStarPending(messageUuid);
+}: Readonly<WorkspaceMessageStarredProps>) {
+  const pendingStarred = usePendingMessageStarred(messageUuid);
+  const pending = pendingStarred !== undefined;
+  const starred = pendingStarred ?? confirmedStarred;
   return (
-    <div className="absolute right-2 top-3 z-10" data-message-starred={starred ? "true" : "false"}>
+    <div
+      className="pointer-events-none absolute right-2 top-3 z-10 size-5"
+      data-message-starred={starred ? "true" : "false"}
+    >
       {starred ? (
         <Icon
           name="selected_bookmark_icon"

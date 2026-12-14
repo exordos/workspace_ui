@@ -470,7 +470,7 @@ const messageStores = createWorkspaceSessionStore((ownerKey) => {
       });
     },
 
-    beginStarredMessageAction(messageUuid, generation) {
+    beginStarredMessageAction(messageUuid, generation, starred) {
       let token: symbol | null = null;
       set((state) => {
         if (state.starredPendingByMessageId[messageUuid]?.generation === generation) return state;
@@ -478,7 +478,7 @@ const messageStores = createWorkspaceSessionStore((ownerKey) => {
         return {
           starredPendingByMessageId: {
             ...state.starredPendingByMessageId,
-            [messageUuid]: { generation, token },
+            [messageUuid]: { generation, token, starred },
           },
         };
       });

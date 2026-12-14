@@ -6,8 +6,7 @@ import type { RefObject } from "react";
 interface MailReaderHtmlProps {
   document: string;
   images: readonly MailReaderImage[];
-  inlineImageUrls: ReadonlyMap<string, string>;
-  allowExternalImages: boolean;
+  inlineImageUrls: ReadonlyMap<string, string | null>;
   title: string;
   frameRef: RefObject<HTMLIFrameElement | null>;
   onUnavailable: () => void;
@@ -71,14 +70,16 @@ function connectFrame(frame: HTMLIFrameElement, canvas: HTMLElement): () => void
 function applyImageSources(
   canvas: HTMLElement,
   images: readonly MailReaderImage[],
-  inlineImageUrls: ReadonlyMap<string, string>,
-  allowExternalImages: boolean,
+  inlineImageUrls: ReadonlyMap<string, string | null>,
 ): void {
   for (const image of canvas.querySelectorAll<HTMLImageElement>("img[data-mail-image]")) {
     const source = images[Number(image.dataset.mailImage)];
     if (source == null) continue;
     const url = source.kind === "inline" ? inlineImageUrls.get(source.contentId) : source.url;
-    if (url == null || (source.kind === "external" && !allowExternalImages)) {
+    if (source.kind === "inline") {
+      image.nextElementSibling?.toggleAttribute("data-mail-pending", url === undefined);
+    }
+    if (url == null) {
       image.removeAttribute("src");
       continue;
     }
@@ -92,7 +93,6 @@ export function MailReaderHtml({
   document,
   images,
   inlineImageUrls,
-  allowExternalImages,
   title,
   frameRef,
   onUnavailable,
@@ -102,9 +102,9 @@ export function MailReaderHtml({
   useEffect(() => () => disconnect.current?.(), []);
   useEffect(() => {
     if (connected.current?.document === document) {
-      applyImageSources(connected.current.canvas, images, inlineImageUrls, allowExternalImages);
+      applyImageSources(connected.current.canvas, images, inlineImageUrls);
     }
-  }, [document, images, inlineImageUrls, allowExternalImages]);
+  }, [document, images, inlineImageUrls]);
 
   return (
     <iframe
@@ -124,7 +124,7 @@ export function MailReaderHtml({
         }
         connected.current = { document, canvas };
         disconnect.current = connectFrame(frame, canvas);
-        applyImageSources(canvas, images, inlineImageUrls, allowExternalImages);
+        applyImageSources(canvas, images, inlineImageUrls);
       }}
     />
   );

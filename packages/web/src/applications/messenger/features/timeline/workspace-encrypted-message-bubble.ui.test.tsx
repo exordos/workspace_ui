@@ -857,10 +857,15 @@ describe("real encrypted message presentation", () => {
         actions={{
           jitsiServerBaseUrl: "https://meet.workspace.example.com/",
           onOpenJitsiCall: openCall,
+          onSetMessageStarred: vi.fn(),
         }}
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Join call" }));
+    const call = await screen.findByRole("button", { name: "Join call" });
+    expect(
+      call.closest('[data-bookmark-position="block"]')?.querySelector("[data-message-starred]"),
+    ).toBeInTheDocument();
+    fireEvent.click(call);
     expect(openCall).toHaveBeenCalledWith(url, "");
   });
 
@@ -1001,6 +1006,7 @@ describe("real encrypted message presentation", () => {
           isLastInGroup
           actions={{
             onReplyMessage: reply,
+            onSetMessageStarred: vi.fn(),
             onToggleMessageReaction: react,
             onRequestMessageKey: requestKey,
           }}
@@ -1008,6 +1014,9 @@ describe("real encrypted message presentation", () => {
       );
       expect(container.querySelector("[data-workspace-message-quick-actions]")).toBeNull();
       expect(await screen.findByText("Readable encrypted quick actions")).toBeInTheDocument();
+      expect(
+        container.querySelector("[data-bookmark-position] [data-message-starred]"),
+      ).toBeTruthy();
       const replyButton = screen.getByRole("button", { name: "Reply" });
       expect(replyButton.closest("[data-workspace-message-quick-actions]")).toHaveAttribute(
         "data-visibility",
@@ -1044,6 +1053,9 @@ describe("real encrypted message presentation", () => {
       expect(
         await screen.findByRole("button", { name: "Request key for this message" }),
       ).toBeInTheDocument();
+      expect(
+        container.querySelector('[data-bookmark-position="block"] [data-message-starred]'),
+      ).toBeTruthy();
       expect(useWorkspaceMessageStore.getState().messagesById[stored.uuid]?.payload).toEqual(
         stored.payload,
       );

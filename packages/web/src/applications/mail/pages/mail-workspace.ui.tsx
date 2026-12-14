@@ -167,7 +167,6 @@ export function MailWorkspace({
     >
       <MailSidebar
         {...sidebar}
-        className="mail-workspace__sidebar"
         onCompose={
           sidebar.onCompose &&
           (() => {

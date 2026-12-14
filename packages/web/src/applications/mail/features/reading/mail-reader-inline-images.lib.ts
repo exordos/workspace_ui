@@ -42,3 +42,9 @@ export function getMailInlineImageFiles(
   }
   return files;
 }
+
+const RASTER_TYPES = new Set(["image/avif", "image/gif", "image/jpeg", "image/png", "image/webp"]);
+
+export function isInlineRaster(blob: Blob): boolean {
+  return blob.size > 0 && RASTER_TYPES.has(blob.type);
+}

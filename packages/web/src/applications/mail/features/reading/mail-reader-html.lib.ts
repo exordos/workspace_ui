@@ -147,31 +147,37 @@ export type MailReaderImage =
 
 interface PreparedMailDocument {
   document: string;
-  documentWithExternalImages?: () => string;
   images: readonly MailReaderImage[];
   inlineImageIds: readonly string[];
 }
 const DOCUMENT_STYLES = `
-  html { color-scheme: light; }
+  html { color-scheme: light; background: white; }
   body { margin: 0; font: 14px/1.4 system-ui, sans-serif; }
   #mail-content {
     display: flow-root;
     box-sizing: border-box;
     overflow: auto;
     overflow-wrap: anywhere;
-    padding: 8px;
-    background: white;
     color: #1b1b1b;
   }
   #mail-content > :first-child { margin-block-start: 0; }
   #mail-content > :last-child { margin-block-end: 0; }
-  table, pre { max-width: 100% !important; }
+  table, pre { max-width: 100%; }
   pre { white-space: pre-wrap; }
   a[role="link"] { color: inherit; text-decoration: underline; cursor: pointer; }
   a[role="link"]:focus-visible { outline: 2px solid currentColor; }
   #mail-content img[data-mail-image] { max-width: 100% !important; height: auto !important; }
   #mail-content img[data-mail-image]:not([src]),
   #mail-content img[data-mail-image][src] + [data-mail-image-fallback] { display: none !important; }
+  #mail-content [data-mail-pending] {
+    background: color-mix(in srgb, currentColor 9%, transparent);
+    border-radius: 4px;
+    min-height: 1.5em;
+    min-width: min(6em, 100%);
+    overflow: hidden;
+    text-indent: -9999px;
+    white-space: nowrap;
+  }
   [data-mail-image-fallback] { display: inline-block; max-width: 100%; vertical-align: middle; }
 `;
 
@@ -311,6 +317,7 @@ function normalizeImage(
 
   const fallback = image.ownerDocument.createElement("span");
   fallback.dataset.mailImageFallback = "";
+  if (contentId != null) fallback.dataset.mailPending = "";
   fallback.textContent = image.alt || fallbackLabel;
   if (width != null) fallback.style.width = `${width}px`;
   if (width != null && height != null) fallback.style.aspectRatio = `${width} / ${height}`;
@@ -405,18 +412,11 @@ export function prepareMailReaderHtml(
   const imageOrigins = new Set(
     images.flatMap((image) => (image.kind === "external" ? [new URL(image.url).origin] : [])),
   );
-  const buildDocument = (allowExternalImages: boolean) => {
-    const imageSources = inlineImageIds.length > 0 ? ["blob:"] : [];
-    if (allowExternalImages) {
-      for (const origin of imageOrigins) imageSources.push(origin);
-    }
-    const csp =
-      imageSources.length > 0 ? `${MAIL_CSP}; img-src ${imageSources.join(" ")}` : MAIL_CSP;
-    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><style>${DOCUMENT_STYLES}${authorStyles}</style></head>${markup}</html>`;
-  };
+  const imageSources = [...imageOrigins];
+  if (inlineImageIds.length) imageSources.push("blob:");
+  const csp = imageSources.length ? `${MAIL_CSP}; img-src ${imageSources.join(" ")}` : MAIL_CSP;
   return {
-    document: buildDocument(false),
-    documentWithExternalImages: imageOrigins.size > 0 ? () => buildDocument(true) : undefined,
+    document: `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><style>${DOCUMENT_STYLES}${authorStyles}</style></head>${markup}</html>`,
     images,
     inlineImageIds,
   };
