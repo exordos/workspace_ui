@@ -151,7 +151,7 @@ describe("Connected MailReader", () => {
       "sandbox",
       "allow-same-origin",
     );
-    fireEvent.click(within(article).getByRole("button", { name: "Plain text" }));
+    fireEvent.click(within(article).getByRole("button", { name: "Show plain text" }));
     expect(within(article).getByText("Hello & welcome Second line").textContent).toBe(
       "Hello & welcome\nSecond\nline",
     );
@@ -189,7 +189,7 @@ describe("Connected MailReader", () => {
     );
     expect(screen.queryByText("Plain <br> text")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Plain text" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show plain text" }));
     expect(screen.getByText("Plain <br> text")).toBeVisible();
     expect(screen.queryByText("Alternate HTML body")).not.toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
@@ -222,7 +222,7 @@ describe("Connected MailReader", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Plain text" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show plain text" }));
     const article = within(screen.getByRole("article"));
     const invoice = article.getByRole("link", { name: "open invoice" });
     expect(invoice).toHaveAttribute("href", "https://example.test/invoice?a=1&b=2");
@@ -473,7 +473,7 @@ describe("Connected MailReader", () => {
     const before = useWorkspaceAuthStore.getState().getCurrentRuntimeContext();
     if (before == null) throw new Error("Expected a Workspace session");
     const claims = { user_uuid: before.userUuid, project_id: before.projectId };
-    const refreshedToken = `header.${btoa(JSON.stringify(claims)).replace(/=+$/, "")}.rotated`;
+    const refreshedToken = `header.${btoa(JSON.stringify(claims)).replaceAll("=", "")}.rotated`;
     const fetchImpl = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({}, { status: 401 }))

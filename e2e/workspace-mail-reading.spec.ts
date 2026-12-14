@@ -64,7 +64,7 @@ async function stubCatalog(page: Page) {
 
 test.use({ viewport: { width: 1080, height: 600 } });
 
-test("renders HTML mail and loads external images only with consent", async ({
+test("renders HTML mail and loads external images by default without an image toggle", async ({
   authenticatedPage: page,
 }) => {
   await stubCatalog(page);
@@ -170,7 +170,19 @@ test("renders HTML mail and loads external images only with consent", async ({
     subject: "Image-only fixture",
     payload: {
       kind: "multipart",
-      parts: [{ kind: "html", content: `<img src="${remoteOrigin}/image-only.png">` }],
+      parts: [
+        {
+          kind: "html",
+          content: `
+            <table width="100%" style="max-width: 480px"><tr><td bgcolor="#ffffff">
+              <div style="background-color: black; border-radius: 12px">
+                <img src="${remoteOrigin}/image-only.png">
+              </div>
+            </td></tr></table>
+            <div><img src="${remoteOrigin}/image-only.png"></div>
+          `,
+        },
+      ],
     },
   };
   const letters = [newsletter, htmlOnly, imageOnly];
@@ -190,10 +202,10 @@ test("renders HTML mail and loads external images only with consent", async ({
   const viewer = page.getByTitle(/formatted email|форматированное письмо/i);
   const frame = viewer.contentFrame();
   const plainText = page.getByRole("button", {
-    name: /^(plain text|обычный текст)$/i,
+    name: /^(show plain text|показать обычный текст)$/i,
   });
-  const showImages = page.getByRole("button", {
-    name: /^(show images|показать изображения)$/i,
+  const imageToggle = page.getByRole("button", {
+    name: /^(show images|hide images|показать изображения|скрыть изображения)$/i,
   });
   await page.goto(`/org/${E2E_ORGANIZATION_ID}/mail?account=${account}&folder=${inbox}`);
   await page.getByRole("button", { name: /^Newsletter fixture\b/ }).click();
@@ -224,22 +236,17 @@ test("renders HTML mail and loads external images only with consent", async ({
   await expect(firstColumn).toHaveCSS("display", "block");
 
   const canvas = frame.locator("main");
-  await expect(canvas).toHaveCSS("padding-top", "8px");
+  await expect(canvas).toHaveCSS("padding", "0px");
   await expect(canvas).toHaveCSS("background-color", "rgb(0, 0, 128)");
   await expect(canvas).toHaveCSS("color", "rgb(255, 255, 255)");
   expect(await canvas.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
   expect((await viewer.boundingBox())?.width).toBeLessThan(420);
-  await expect(frame.getByText("Logo text")).toBeVisible();
   await expect(frame.getByRole("img", { name: "Inline logo" })).toHaveJSProperty("naturalWidth", 1);
   expect(fileRequests.length).toBeGreaterThan(0);
-  expect(remoteRequests).toEqual([]);
-
-  await showImages.click();
-  await expect(
-    page.getByRole("button", { name: /^(hide images|скрыть изображения)$/i }),
-  ).toBeFocused();
   await expect(frame.getByRole("img", { name: "Logo text" })).toHaveJSProperty("naturalWidth", 1);
   expect(remoteRequests).toEqual([`${remoteOrigin}/logo.png`]);
+
+  await expect(imageToggle).toHaveCount(0);
 
   const externalTab = page.context().waitForEvent("page");
   await frame.getByRole("link", { name: "Read details" }).press("Enter");
@@ -258,11 +265,12 @@ test("renders HTML mail and loads external images only with consent", async ({
     .last()
     .click();
   await page.getByRole("button", { name: /^Image-only fixture\b/ }).click();
-  await expect(showImages).toBeVisible();
-  await expect(frame.locator("img[data-mail-image]")).not.toHaveAttribute("src", /.+/);
-  expect(remoteRequests).toEqual([`${remoteOrigin}/logo.png`]);
-  await showImages.click();
-  await expect(frame.locator("img[data-mail-image]")).toHaveJSProperty("naturalWidth", 1);
+  await expect(frame.locator("td img[data-mail-image]")).toHaveJSProperty("naturalWidth", 1);
+  await expect(canvas.locator(":scope > div img")).toBeVisible();
+  await expect(frame.locator("td")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(frame.locator("table")).toHaveCSS("max-width", "480px");
+  await expect(viewer).toHaveCSS("max-width", "none");
+  await expect(imageToggle).toHaveCount(0);
   await plainText.click();
   await expect(
     page.getByText(/This email has no plain-text content|В этом письме нет текстовой версии/i),
@@ -274,6 +282,8 @@ test("renders HTML mail and loads external images only with consent", async ({
 
   await page.getByRole("button", { name: /^HTML-only fixture\b/ }).click();
   await expect(frame.getByText("Selected quote", { exact: true })).toBeVisible();
+  await expect(canvas).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(frame.locator("html")).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(frame.getByText("Unavailable logo", { exact: true })).toBeVisible();
   await plainText.click();
   await expect(
@@ -297,7 +307,11 @@ test("renders HTML mail and loads external images only with consent", async ({
   const compose = page.getByRole("dialog");
   await expect(compose.getByText("Selected quote", { exact: true })).toBeVisible();
   await expect(compose.getByText("Unselected paragraph", { exact: true })).toHaveCount(0);
-  expect(remoteRequests).toEqual([`${remoteOrigin}/logo.png`, `${remoteOrigin}/image-only.png`]);
+  expect([...new Set(remoteRequests)]).toEqual([
+    `${remoteOrigin}/logo.png`,
+    `${remoteOrigin}/image-only.png`,
+    `${remoteOrigin}/only.png`,
+  ]);
   for (const headers of remoteHeaders) {
     expect(headers).not.toHaveProperty("referer");
     expect(headers).not.toHaveProperty("authorization");

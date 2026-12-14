@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "~/i18n/i18n";
 import { formatDateJoined } from "~/shared/lib/datetime.lib";
+import { AppTooltip } from "~/shared/ui/app-tooltip";
 import { AttachmentCard, AttachmentCardList } from "~/shared/ui/attachment-card";
 import { Avatar } from "~/shared/ui/avatar";
 import { Button } from "~/shared/ui/button";
@@ -156,8 +157,6 @@ function useReaderBody(
 ) {
   const [plainText, setPlainText] = useState(false);
   const [unavailableHtml, setUnavailableHtml] = useState<string>();
-  const [externalImagesFor, setExternalImagesFor] = useState<string>();
-  const allowExternalImages = bodyHtml != null && externalImagesFor === bodyHtml;
   const includeInlineImages = loadInlineImage != null;
   const prepared = useMemo(
     () => prepareMailReaderHtml(bodyHtml ?? "", { fallbackLabel, includeInlineImages }),
@@ -166,22 +165,12 @@ function useReaderBody(
   const formatted = prepared && "document" in prepared ? prepared : undefined;
   const hasHtml = formatted != null && unavailableHtml !== bodyHtml;
   const showHtml = hasHtml && !plainText;
-  const mailDocument = useMemo(
-    () =>
-      allowExternalImages && formatted?.documentWithExternalImages
-        ? formatted.documentWithExternalImages()
-        : formatted?.document,
-    [formatted, allowExternalImages],
-  );
   const inlineImageUrls = useMailReaderInlineImages(
     formatted?.inlineImageIds ?? NO_INLINE_IMAGES,
     loadInlineImage,
     showHtml,
   );
-  const visibleHtml =
-    showHtml && formatted != null && mailDocument != null
-      ? { document: mailDocument, images: formatted.images }
-      : undefined;
+  const visibleHtml = showHtml ? formatted : undefined;
   const plainTextFallback = formatted?.images.length ? "mail.reader.noPlainText" : undefined;
   return {
     visibleHtml,
@@ -189,16 +178,54 @@ function useReaderBody(
       prepared && "imagesOnly" in prepared ? "mail.reader.imagesOnly" : plainTextFallback,
     hasHtml,
     showHtml,
-    canToggleExternalImages: showHtml && formatted?.documentWithExternalImages != null,
     inlineImageUrls,
-    allowExternalImages,
     togglePlainText: () => setPlainText((current) => !current),
-    toggleExternalImages: () => setExternalImagesFor(allowExternalImages ? undefined : bodyHtml),
     markHtmlUnavailable: () => setUnavailableHtml(bodyHtml),
   };
 }
 
 // Keeps author metadata, body, attachments, and response controls together.
+function MessageFormatToggle({
+  showHtml,
+  onToggle,
+}: Readonly<{ showHtml: boolean; onToggle: () => void }>) {
+  const { t } = useTranslation();
+  const formatLabel = t(showHtml ? "mail.reader.plainText" : "mail.reader.showHtml");
+  return (
+    <AppTooltip content={formatLabel} size="compact">
+      <Button
+        type="button"
+        size="sm"
+        variant="neutral"
+        appearance="ghost"
+        aria-label={formatLabel}
+        className="size-7! p-0! bg-bg-elevated! hover:bg-card-bg-active! text-text-primary! shrink-0"
+        onClick={onToggle}
+      >
+        {showHtml ? (
+          <span aria-hidden="true" className="text-sm font-semibold leading-none">
+            Tx
+          </span>
+        ) : (
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M4 5 1 8l3 3m8-6 3 3-3 3M9.5 2l-3 12" />
+          </svg>
+        )}
+      </Button>
+    </AppTooltip>
+  );
+}
+
 function ReaderMessage({
   message,
   disclosure,
@@ -217,11 +244,8 @@ function ReaderMessage({
     imageFallback,
     hasHtml,
     showHtml,
-    canToggleExternalImages,
     inlineImageUrls,
-    allowExternalImages,
     togglePlainText,
-    toggleExternalImages,
     markHtmlUnavailable,
   } = useReaderBody(bodyHtml, message.loadInlineImage, t("mail.reader.imagePlaceholder"));
   const senderName = sender.name || sender.email;
@@ -257,7 +281,6 @@ function ReaderMessage({
         document={visibleHtml.document}
         images={visibleHtml.images}
         inlineImageUrls={inlineImageUrls}
-        allowExternalImages={allowExternalImages}
         title={t("mail.reader.htmlBody")}
         frameRef={htmlFrameRef}
         onUnavailable={markHtmlUnavailable}
@@ -292,10 +315,17 @@ function ReaderMessage({
             </span>
           ) : null}
         </div>
-        {hasDate ? (
-          <time className="mail-reader-message__date" dateTime={timestamp}>
-            {sentAt == null ? t("mail.reader.recordedAt", { date }) : date}
-          </time>
+        {hasDate || hasHtml ? (
+          <div className="mail-reader-message__date">
+            {hasHtml ? (
+              <MessageFormatToggle showHtml={showHtml} onToggle={togglePlainText} />
+            ) : null}
+            {hasDate ? (
+              <time dateTime={timestamp}>
+                {sentAt == null ? t("mail.reader.recordedAt", { date }) : date}
+              </time>
+            ) : null}
+          </div>
         ) : null}
       </div>
       <div className="mail-reader-message__content">
@@ -305,30 +335,6 @@ function ReaderMessage({
             onOpenCalendar={onOpenCalendar && (() => onOpenCalendar(invitation, message))}
             onRsvp={onRsvp && ((response) => onRsvp(response, invitation, message))}
           />
-        ) : null}
-        {hasHtml ? (
-          <div className="mail-reader-message__body-actions">
-            <Button
-              type="button"
-              size="sm"
-              variant="neutral"
-              appearance="outline"
-              onClick={togglePlainText}
-            >
-              {t(showHtml ? "mail.reader.plainText" : "mail.reader.showHtml")}
-            </Button>
-            {canToggleExternalImages ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="neutral"
-                appearance="outline"
-                onClick={toggleExternalImages}
-              >
-                {t(allowExternalImages ? "mail.reader.hideImages" : "mail.reader.showImages")}
-              </Button>
-            ) : null}
-          </div>
         ) : null}
         {content}
         {attachments?.length ? (

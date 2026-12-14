@@ -107,9 +107,13 @@
 
 .mail-reader-message__date {
   grid-area: date;
+  height: 1lh;
+  display: flex;
+  align-items: center;
+  align-self: start;
+  gap: 8px;
   color: var(--color-text-secondary);
   font-size: 14px;
-  text-align: end;
   white-space: nowrap;
 }
 
@@ -129,13 +133,6 @@
 
 .mail-reader-message__body > p {
   margin: 0;
-}
-
-.mail-reader-message__body-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-self: start;
 }
 
 .mail-reader-message__html {
