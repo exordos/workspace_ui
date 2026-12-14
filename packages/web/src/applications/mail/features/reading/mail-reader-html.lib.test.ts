@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { prepareMailReaderHtml } from "./mail-reader-html.lib";
 
 describe("prepareMailReaderHtml", () => {
-  it("keeps stacking styles without allowing the sender to hide a column", () => {
+  it("keeps stacking and visibility styles on message content", () => {
     const prepared = prepareMailReaderHtml(`
       <table><tr>
         <td class="stacked" style="display: block; box-sizing: border-box; width: 100%">First</td>
-        <td class="hidden" style="display: none">Still readable</td>
+        <td class="hidden" style="display: none">Alternate column</td>
       </tr></table>
     `);
     if (prepared == null || !("document" in prepared)) throw new Error("Expected formatted body");
@@ -16,14 +16,14 @@ describe("prepareMailReaderHtml", () => {
     expect(stacked?.style.display).toBe("block");
     expect(stacked?.style.boxSizing).toBe("border-box");
     expect(stacked?.style.width).toBe("100%");
-    expect(hidden?.style.display).toBe("");
-    expect(hidden?.textContent).toBe("Still readable");
+    expect(hidden?.style.display).toBe("none");
+    expect(hidden?.textContent).toBe("Alternate column");
   });
 
   it("keeps styles and safe destinations without mounting author resource URLs", () => {
     const prepared = prepareMailReaderHtml(`
       <html><head><style>p {font-size: 30px}</style><base href="https://example.test/"></head>
-      <body style="width: 800px; height: 50px; color: white; background-color: navy">
+      <body style="width: 800px; height: 50px; display: none; color: white; background-color: navy">
         <style>.copy {font-size: 15px}</style>
         <p class="copy" style="font-weight: bold; position: fixed; padding-top: 20vh; background-image: url(test.png)">
           <a href="https://example.test/">Website</a>
@@ -43,6 +43,7 @@ describe("prepareMailReaderHtml", () => {
     expect(canvas?.style.backgroundColor).toBe("navy");
     expect(canvas?.style.width).toBe("");
     expect(canvas?.style.height).toBe("");
+    expect(canvas?.style.display).toBe("");
     expect(paragraph?.className).toBe("copy");
     expect(paragraph?.style.cssText).toBe("font-weight: bold;");
     expect(canvas?.textContent).not.toContain("font-size: 15px");

@@ -2275,6 +2275,7 @@
       "hideImages": "Hide images",
       "imagePlaceholder": "Image",
       "imagesOnly": "This email contains only images, which are blocked.",
+      "noPlainText": "This email has no plain-text content.",
       "recipients": "To: {{names}}",
       "reply": "Reply",
       "replyAll": "Reply to all",

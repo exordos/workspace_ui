@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { isMailInlineImageBlob } from "./mail-reader-inline-images.lib";
 import type { MailReaderMessage } from "./mail-reader.types";
 
 const EMPTY_INLINE_IMAGES: ReadonlyMap<string, string> = new Map();
+const RASTER_TYPES = new Set(["image/avif", "image/gif", "image/jpeg", "image/png", "image/webp"]);
 
 interface InlineImageRequest {
   contentIds: readonly string[];
@@ -32,7 +32,7 @@ export function useMailReaderInlineImages(
       void (async () => {
         try {
           const blob = await request.load(contentId, controller.signal);
-          if (controller.signal.aborted || blob == null || !isMailInlineImageBlob(blob)) return;
+          if (controller.signal.aborted || !blob?.size || !RASTER_TYPES.has(blob.type)) return;
           urls.set(contentId, URL.createObjectURL(blob));
           setResults({ request, urls: new Map(urls) });
         } catch {

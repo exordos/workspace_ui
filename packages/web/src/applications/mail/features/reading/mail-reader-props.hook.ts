@@ -20,7 +20,7 @@ import {
   readMailMessageBody,
   readMailMessageHtml,
 } from "../../model/messages/mail-message-text.lib";
-import { getMailInlineImageFiles, isMailInlineImageBlob } from "./mail-reader-inline-images.lib";
+import { getMailInlineImageFiles } from "./mail-reader-inline-images.lib";
 import type { MailReaderProps, MailReaderThread } from "./mail-reader.types";
 import type { MailDraftResponseMode } from "../../model/drafts/mail-draft-response.lib";
 import type { MailMessageRecord } from "../../model/messages/mail-messages.model";
@@ -73,7 +73,7 @@ export function useMailReaderProps(
   const messageUuid = message?.uuid;
   const parts = message?.payload.parts;
   const attachmentUrns = message?.attachment_urns;
-  const inlineAttachments = message?.inline_attachments;
+  const inlineImages = message?.payload.inline_images;
   const { text: body, links: bodyLinks } = useMemo(
     () => (parts == null ? { text: "" } : readMailMessageBody(parts)),
     [parts],
@@ -90,8 +90,8 @@ export function useMailReaderProps(
   }, [isAvailable]);
 
   const loadInlineImage = useMemo(() => {
-    if (messageUuid == null || inlineAttachments == null || attachmentUrns == null) return;
-    const files = getMailInlineImageFiles(inlineAttachments, attachmentUrns);
+    if (messageUuid == null || inlineImages == null || attachmentUrns == null) return;
+    const files = getMailInlineImageFiles(inlineImages, attachmentUrns);
     if (files.size === 0) return;
 
     return async (contentId: string, signal: AbortSignal) => {
@@ -107,12 +107,12 @@ export function useMailReaderProps(
           { ...request.messengerOptions, binaryCache: "no-store" },
           fileUuid,
         );
-        if (request.isCurrent() && isMailInlineImageBlob(blob)) return blob;
+        if (request.isCurrent()) return blob;
       } catch {
         // A missing or unreadable inline attachment keeps its alternative text.
       }
     };
-  }, [attachmentUrns, getRuntimeContext, inlineAttachments, messageUuid]);
+  }, [attachmentUrns, getRuntimeContext, inlineImages, messageUuid]);
 
   useEffect(() => {
     const downloads = pending.current;

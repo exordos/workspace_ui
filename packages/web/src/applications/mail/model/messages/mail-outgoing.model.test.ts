@@ -316,12 +316,17 @@ it("drops a draft confirmation after leaving and returning to the same owner", a
   expect(createMailOutgoing(options).getAttempts().size).toBe(0);
 });
 
-it("reconciles an accepted send after reopening without dispatching a second POST", async () => {
+it("reconciles an accepted send with malformed image metadata without a second POST", async () => {
   const fetchImpl = vi.fn<typeof fetch>();
   const { drafts, reopenDrafts, outgoing, options, messages } = await install(fetchImpl);
   const draft = drafts.create(mailboxUuid, { subject: "Sent revision" })!;
   const saved = serverDraft(draft.uuid, draft.fields.subject);
-  const queued = { ...saved, draft: false, delivery_status: "queued" } as const;
+  const queued = {
+    ...saved,
+    payload: { ...saved.payload, inline_images: { "logo@example.test": "broken-urn" } },
+    draft: false,
+    delivery_status: "queued",
+  } as const;
   const lostPost = Promise.withResolvers<Response>();
   fetchImpl
     .mockResolvedValueOnce(Response.json(saved, { status: 201 }))

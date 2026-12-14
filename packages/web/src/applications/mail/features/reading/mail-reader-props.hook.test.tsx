@@ -19,9 +19,8 @@ import type { MailMessageRecord } from "../../model/messages/mail-messages.model
 const createdAt = "2026-11-30T12:00:00Z";
 const fileUuid = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const filePath = `/api/workspace/v1/messenger/files/${fileUuid}`;
-const inlineAttachment = {
-  content_id: "<logo@example.test>",
-  file_urn: `urn:file:${fileUuid}`,
+const logoInlineImages = {
+  "logo@example.test": `urn:file:${fileUuid}`,
 };
 const record: MailMessageRecord = {
   createdAtKey: "2026-11-30T12:00:00.000000Z",
@@ -72,10 +71,16 @@ function openAttachment() {
   fireEvent.click(screen.getByRole("button", { name: "Open Attachment 1" }));
 }
 
-function renderInlineImageLoader(inlineAttachments = [inlineAttachment], isAvailable = () => true) {
+function renderInlineImageLoader(
+  inlineImages: unknown = logoInlineImages,
+  isAvailable = () => true,
+) {
   const letter = {
     ...record,
-    message: { ...record.message, inline_attachments: inlineAttachments },
+    message: {
+      ...record.message,
+      payload: { ...record.message.payload, inline_images: inlineImages },
+    },
   };
   const { result } = renderHook(() =>
     useMailReaderProps(letter, {
@@ -317,24 +322,25 @@ describe("Connected MailReader", () => {
     expect(new Headers(request?.[1]?.headers).get("Authorization")).toBe("Bearer fixture-token");
   });
 
-  it("accepts only mapped files that belong to the letter and return a raster type", async () => {
+  it("keeps valid mappings and skips malformed or unrelated entries", async () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
-        new Response("synthetic document", { headers: { "Content-Type": "text/html" } }),
+        new Response("synthetic image", { headers: { "Content-Type": "image/png" } }),
       );
     vi.stubGlobal("fetch", fetchImpl);
-    const unrelated = {
-      ...inlineAttachment,
-      file_urn: "urn:file:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-    };
-    expect(renderInlineImageLoader([unrelated])).toBeUndefined();
-    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(renderInlineImageLoader([logoInlineImages])).toBeUndefined();
 
-    const load = renderInlineImageLoader();
-    await expect(
-      load?.("logo@example.test", new AbortController().signal),
-    ).resolves.toBeUndefined();
+    const load = renderInlineImageLoader({
+      ...logoInlineImages,
+      "malformed@example.test": 7,
+      "unrelated@example.test": "urn:file:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    });
+    const signal = new AbortController().signal;
+    await expect(load?.("malformed@example.test", signal)).resolves.toBeUndefined();
+    await expect(load?.("unrelated@example.test", signal)).resolves.toBeUndefined();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    await expect(load?.("logo@example.test", signal)).resolves.toMatchObject({ type: "image/png" });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
@@ -343,7 +349,7 @@ describe("Connected MailReader", () => {
     const fetchImpl = vi.fn<typeof fetch>().mockReturnValueOnce(response.promise);
     vi.stubGlobal("fetch", fetchImpl);
     let allowed = true;
-    const load = renderInlineImageLoader([inlineAttachment], () => allowed);
+    const load = renderInlineImageLoader(logoInlineImages, () => allowed);
     const pending = load?.("logo@example.test", new AbortController().signal);
     await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
 

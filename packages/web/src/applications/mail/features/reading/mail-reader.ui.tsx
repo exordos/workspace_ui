@@ -182,9 +182,11 @@ function useReaderBody(
     showHtml && formatted != null && mailDocument != null
       ? { document: mailDocument, images: formatted.images }
       : undefined;
+  const plainTextFallback = formatted?.images.length ? "mail.reader.noPlainText" : undefined;
   return {
     visibleHtml,
-    imagesOnly: prepared && "imagesOnly" in prepared,
+    imageFallback:
+      prepared && "imagesOnly" in prepared ? "mail.reader.imagesOnly" : plainTextFallback,
     hasHtml,
     showHtml,
     canToggleExternalImages: showHtml && formatted?.documentWithExternalImages != null,
@@ -212,7 +214,7 @@ function ReaderMessage({
   const { sender, recipients, invitation, attachments, sentAt, createdAt, bodyHtml } = message;
   const {
     visibleHtml,
-    imagesOnly,
+    imageFallback,
     hasHtml,
     showHtml,
     canToggleExternalImages,
@@ -267,8 +269,8 @@ function ReaderMessage({
         {renderBodyParagraphs(message.body, message.bodyLinks)}
       </div>
     );
-  } else if (imagesOnly) {
-    content = <p className="mail-reader-message__body">{t("mail.reader.imagesOnly")}</p>;
+  } else if (imageFallback) {
+    content = <p className="mail-reader-message__body">{t(imageFallback)}</p>;
   }
 
   return (

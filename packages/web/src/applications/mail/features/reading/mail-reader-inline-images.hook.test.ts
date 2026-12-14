@@ -30,19 +30,23 @@ describe("Mail reader inline images", () => {
     expect(readMailInlineImageContentId("https://example.test/logo.png")).toBeUndefined();
   });
 
-  it("loads repeated CIDs once and revokes their URL when the HTML view closes", async () => {
+  it("loads repeated CIDs once and creates object URLs only for raster images", async () => {
     const { create, revoke } = stubObjectUrls();
-    const load = vi.fn().mockResolvedValue(image);
+    const mixedContentIds = [...contentIds, "document@example.test"];
+    const load = vi.fn((id: string) =>
+      Promise.resolve(id === contentIds[0] ? image : new Blob(["text"], { type: "text/html" })),
+    );
     const { result, rerender } = renderHook(
-      ({ active }) => useMailReaderInlineImages(contentIds, load, active),
+      ({ active }) => useMailReaderInlineImages(mixedContentIds, load, active),
       { initialProps: { active: true } },
     );
 
     await waitFor(() =>
       expect(result.current.get("logo@example.test")).toBe("blob:mail-inline-image"),
     );
-    expect(load).toHaveBeenCalledTimes(1);
-    expect(create).toHaveBeenCalledWith(image);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(result.current.has("document@example.test")).toBe(false);
+    expect(create).toHaveBeenCalledExactlyOnceWith(image);
 
     rerender({ active: false });
     expect(result.current.size).toBe(0);

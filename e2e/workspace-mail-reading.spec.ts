@@ -109,14 +109,21 @@ test("renders HTML mail and loads external images only with consent", async ({
         @media only screen and (max-width: 500px) {
           h3.newsletter-title { font-size: 16px !important; }
           .responsive-column { display: block; width: 100%; box-sizing: border-box; }
+          .desktop-copy { display: none; }
+          .mobile-copy { display: block !important; }
         }
         @media (max-height: 10000px) { .newsletter-title { font-size: 8px !important; } }
         #mail-content { padding: 300px; }
       </style>
-    </head><body style="width: 800px; height: 24px; color: white; background-color: navy">
-      <style>.newsletter-title { color: gold; }</style>
+    </head><body class="newsletter-theme" style="width: 800px; height: 24px; color: white; background-color: navy">
+      <style>
+        body.newsletter-theme .newsletter-title { color: gold; }
+        .newsletter-theme { display: none; }
+      </style>
       <style media="print">.newsletter-title { color: red !important; }</style>
       <h3 class="newsletter-title" style="font-size: 24px">Formatted newsletter</h3>
+      <p class="desktop-copy">Desktop copy</p>
+      <p class="mobile-copy" style="display: none">Mobile copy</p>
       <table style="width: 720px">
         <tr><td style="white-space: nowrap; background-image: url(${remoteOrigin}/background.png)">
           ${"Wide newsletter column ".repeat(6)}
@@ -136,9 +143,9 @@ test("renders HTML mail and loads external images only with consent", async ({
     ...letter(1),
     subject: "Newsletter fixture",
     attachment_urns: [inlineImageUrn],
-    inline_attachments: [{ content_id: "<logo@example.test>", file_urn: inlineImageUrn }],
     payload: {
       kind: "multipart",
+      inline_images: { "logo@example.test": inlineImageUrn },
       parts: [
         { kind: "text", content: "Newsletter text alternative" },
         { kind: "html", content: html },
@@ -153,7 +160,7 @@ test("renders HTML mail and loads external images only with consent", async ({
       parts: [
         {
           kind: "html",
-          content: `<p><strong>Selected quote</strong></p><p>Unselected paragraph</p><img src="${remoteOrigin}/only.png">`,
+          content: `<p><strong>Selected quote</strong></p><p>Unselected paragraph</p><img src="${remoteOrigin}/only.png"><p><img src="cid:missing@example.test" alt="Unavailable logo"></p>`,
         },
       ],
     },
@@ -199,13 +206,19 @@ test("renders HTML mail and loads external images only with consent", async ({
   expect(await frame.locator("head style").textContent()).not.toContain(remoteOrigin);
   const firstColumn = frame.getByRole("cell", { name: "First column" });
   const secondColumn = frame.getByRole("cell", { name: "Second column" });
+  const desktopCopy = frame.getByText("Desktop copy", { exact: true });
+  const mobileCopy = frame.getByText("Mobile copy", { exact: true });
   await expect(firstColumn).toHaveCSS("display", "block");
   expect((await secondColumn.boundingBox())!.y).toBeGreaterThan(
     (await firstColumn.boundingBox())!.y,
   );
+  await expect(desktopCopy).toHaveCSS("display", "none");
+  await expect(mobileCopy).toBeVisible();
   await page.setViewportSize({ width: 1080, height: 700 });
   await expect(heading).toHaveCSS("font-size", "24px");
   await expect(firstColumn).toHaveCSS("display", "table-cell");
+  await expect(desktopCopy).toBeVisible();
+  await expect(mobileCopy).toHaveCSS("display", "none");
   await page.setViewportSize({ width: 420, height: 700 });
   await expect(heading).toHaveCSS("font-size", "16px");
   await expect(firstColumn).toHaveCSS("display", "block");
@@ -250,6 +263,10 @@ test("renders HTML mail and loads external images only with consent", async ({
   expect(remoteRequests).toEqual([`${remoteOrigin}/logo.png`]);
   await showImages.click();
   await expect(frame.locator("img[data-mail-image]")).toHaveJSProperty("naturalWidth", 1);
+  await plainText.click();
+  await expect(
+    page.getByText(/This email has no plain-text content|В этом письме нет текстовой версии/i),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: /back to messages|к списку писем/i })
     .last()
@@ -257,6 +274,7 @@ test("renders HTML mail and loads external images only with consent", async ({
 
   await page.getByRole("button", { name: /^HTML-only fixture\b/ }).click();
   await expect(frame.getByText("Selected quote", { exact: true })).toBeVisible();
+  await expect(frame.getByText("Unavailable logo", { exact: true })).toBeVisible();
   await plainText.click();
   await expect(
     page.getByRole("article").getByText(/Selected quote\s+Unselected paragraph/),

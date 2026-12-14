@@ -59,12 +59,13 @@ function mailEvent(
 
 describe("Workspace Mail realtime journal", () => {
   it("normalizes the nine Mail changes identically from REST and WebSocket", async () => {
+    const updated = { ...message, payload: { ...message.payload, inline_images: [null] } };
     const events = [
       mailEvent("folder", "created", folder),
       mailEvent("folder", "updated", folder),
       mailEvent("folder", "deleted", { uuid: folder.uuid }),
       mailEvent("message", "created", message),
-      mailEvent("message", "updated", message),
+      mailEvent("message", "updated", updated),
       mailEvent("message", "deleted", { uuid: message.uuid, folder_uuid: folder.uuid }),
       mailEvent("draft", "created", draft),
       mailEvent("draft", "updated", draft),

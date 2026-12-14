@@ -129,6 +129,7 @@ const ALLOWED_DISPLAY = new Set([
   "block",
   "inline",
   "inline-block",
+  "none",
   "table",
   "table-cell",
   "table-row",
@@ -211,7 +212,8 @@ function scopeStyleRule(rule: CSSStyleRule, declaration: CSSStyleDeclaration): s
           .split(/\s+/)
           .every((part) => COMPOUND_SELECTOR.test(part)),
     )
-    .map((selector) => `:where(#mail-content) ${selector}`);
+    // Match message ancestors but only style descendants of the content canvas.
+    .map((selector) => `${selector}:where(#mail-content *)`);
 
   if (scopedSelectors.length === 0) return "";
   declaration.cssText = "";
@@ -393,9 +395,12 @@ export function prepareMailReaderHtml(
   }
   while (sourceBody.firstChild != null) canvas.appendChild(sourceBody.firstChild);
 
-  const markup = canvas.outerHTML;
-  const inlineImageIds = Array.from(
-    new Set(images.flatMap((image) => (image.kind === "inline" ? [image.contentId] : []))),
+  const frameBody = ownerDocument.createElement("body");
+  frameBody.className = sourceBody.className;
+  frameBody.append(canvas);
+  const markup = frameBody.outerHTML;
+  const inlineImageIds = images.flatMap((image) =>
+    image.kind === "inline" ? [image.contentId] : [],
   );
   const imageOrigins = new Set(
     images.flatMap((image) => (image.kind === "external" ? [new URL(image.url).origin] : [])),
@@ -407,7 +412,7 @@ export function prepareMailReaderHtml(
     }
     const csp =
       imageSources.length > 0 ? `${MAIL_CSP}; img-src ${imageSources.join(" ")}` : MAIL_CSP;
-    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><style>${DOCUMENT_STYLES}${authorStyles}</style></head><body>${markup}</body></html>`;
+    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><style>${DOCUMENT_STYLES}${authorStyles}</style></head>${markup}</html>`;
   };
   return {
     document: buildDocument(false),
