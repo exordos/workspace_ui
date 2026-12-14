@@ -1,0 +1,144 @@
+@layer utilities {
+  [data-bookmarks]:not([data-bookmarks="current"])
+    [data-workspace-message-bubble]:has(> [data-message-starred]) {
+    padding-right: 12px !important;
+  }
+
+  [data-bookmarks="edge"] [data-message-starred] {
+    top: -6px;
+    right: 7px;
+  }
+
+  [data-bookmarks="overlay"] [role="feed"],
+  [data-bookmarks="outside"] [role="feed"] {
+    padding-right: 28px;
+  }
+
+  [data-bookmarks="overlay"] [data-message-starred],
+  [data-bookmarks="outside"] [data-message-starred] {
+    top: 5px;
+    right: 4px;
+  }
+
+  [data-bookmarks="overlay"]
+    [data-workspace-message-bubble]:is(:hover, :focus-within)
+    > [data-message-starred],
+  [data-bookmarks="outside"] [data-message-starred] {
+    transform: translateX(24px);
+  }
+
+  [data-bookmarks="header"]
+    [data-workspace-message-bubble]:not(:has([data-workspace-quote])):has(
+      > [data-message-starred]
+    ) {
+    padding-right: 32px !important;
+  }
+  [data-bookmarks="header"] [data-workspace-quote-open] {
+    padding-right: 18px;
+  }
+  [data-bookmarks="header"] [data-message-starred] {
+    top: 8px;
+    right: 5px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-bookmarks="overlay"] [data-message-starred] {
+      transition: transform 140ms ease-out;
+    }
+  }
+}
+[data-bookmarks]:not([data-bookmarks="current"])
+  [data-workspace-message-quick-actions]
+  > :first-child {
+  left: auto;
+  right: 30px;
+}
+
+@layer utilities {
+  [data-bookmarks="fixed"] [data-message-starred],
+  :is([data-bookmarks="adaptive"], [data-bookmarks="smooth"]) [data-message-starred] {
+    top: 8px;
+    right: 6px;
+  }
+  /* Only the first header needs room. Keep the quote body at full width. */
+  :is([data-bookmarks="adaptive"], [data-bookmarks="smooth"])
+    [data-workspace-message-bubble]
+    > div:has(> [data-peer-author-label]),
+  :is([data-bookmarks="adaptive"], [data-bookmarks="smooth"])
+    [data-workspace-message-bubble]:not(:has([data-peer-author-label]))
+    [data-workspace-quote-open] {
+    padding-right: 16px;
+  }
+  :is([data-bookmarks="adaptive"], [data-bookmarks="smooth"])
+    [data-workspace-message-bubble]:has([data-workspace-quote]):not(:has([data-peer-author-label]))
+    > [data-message-starred] {
+    top: 14px;
+    right: 12px;
+  }
+  [data-bookmarks="adaptive"]
+    [data-workspace-message-bubble]:not(:has([data-peer-author-label], [data-workspace-quote]))
+    > [data-message-starred] {
+    top: -6px;
+    right: 7px;
+  }
+}
+
+:is([data-bookmarks="adaptive"], [data-bookmarks="smooth"])
+  [data-message-owner="own"]
+  [data-workspace-message-quick-reactions] {
+  left: -12px;
+}
+:is([data-bookmarks="adaptive"], [data-bookmarks="smooth"])
+  [data-message-owner="peer"]
+  [data-workspace-message-quick-reactions] {
+  left: 12px;
+}
+:is([data-bookmarks="adaptive"], [data-bookmarks="smooth"])
+  [data-message-owner="own"]
+  [data-workspace-message-quick-actions]
+  > :first-child {
+  right: 24px;
+}
+/* Keep the expanded emoji picker clear of the reply button. */
+:is([data-bookmarks="adaptive"], [data-bookmarks="smooth"])
+  [data-workspace-message-quick-actions]:has(
+    [data-workspace-message-quick-reactions][data-expanded="true"]
+  )
+  > :first-child:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-bookmarks="smooth"] [data-bookmark-slot="inline"] {
+  --slot: 0px;
+  --duration: 180ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.25, 1);
+  &:is(:hover, :focus-visible, :has(:focus-visible), :has(> [data-message-starred="true"])) {
+    --slot: 28px;
+  }
+  & > [data-message-starred] {
+    top: auto;
+    bottom: 6px;
+    right: calc(20px + var(--clock-width));
+    transition:
+      opacity var(--duration) ease,
+      transform var(--duration) var(--ease);
+  }
+  &:not(:hover, :focus-visible, :has(:focus-visible)) > [data-message-starred="false"] {
+    opacity: 0;
+    transform: translateX(7px) scale(0.75);
+  }
+  & [data-workspace-message-meta-anchor]::after {
+    margin-right: var(--slot);
+    transition: margin-right var(--duration) var(--ease);
+  }
+  @media (hover: none) {
+    --slot: 28px;
+    & > [data-message-starred="false"] {
+      opacity: 1 !important;
+      transform: none !important;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --duration: 0ms;
+  }
+}

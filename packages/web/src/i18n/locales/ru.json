@@ -737,6 +737,7 @@
     "sending": "Отправляется…",
     "retrySend": "Повторить отправку",
     "removeFailedSend": "Удалить сообщение",
+    "acceptedByServer": "Принято сервером",
     "notDelivered": "Не доставлено",
     "deleteSelectedConfirm": "Удалить {{count}} сообщений?",
     "deleteSelected": "Удалить выбранные",

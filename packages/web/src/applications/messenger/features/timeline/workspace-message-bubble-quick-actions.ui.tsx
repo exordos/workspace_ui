@@ -1,8 +1,46 @@
 import React from "react";
+import type { MessengerMessage } from "~/applications/messenger/model/messenger.types";
+import { t } from "~/i18n/i18n";
 import { Button } from "~/shared/ui/button";
 import { Icon } from "~/shared/ui/icon";
 import type { IconName } from "~/shared/ui/icon";
 import { WorkspaceMessageBubbleReaction } from "./workspace-message-bubble-reaction.ui";
+import { subscribeWorkspaceMessageQuickReactionUsage } from "./workspace-message-quick-reaction-history.lib";
+import {
+  getWorkspaceMessageQuickReactions,
+  getWorkspaceMessageQuickReactionsServerSnapshot,
+} from "./workspace-message-quick-reactions.lib";
+import type { WorkspaceMessageListActions } from "./workspace-message-list.types";
+
+interface ReactionPanelProps {
+  readonly message: MessengerMessage;
+  readonly onToggle: NonNullable<WorkspaceMessageListActions["onToggleMessageReaction"]>;
+}
+
+function ReactionPanel({ message, onToggle }: ReactionPanelProps) {
+  const quickReactions = React.useSyncExternalStore(
+    subscribeWorkspaceMessageQuickReactionUsage,
+    getWorkspaceMessageQuickReactions,
+    getWorkspaceMessageQuickReactionsServerSnapshot,
+  );
+  const reactions = quickReactions.map(({ emojiName, labelKey, glyph }) => {
+    const pending = message.pendingOwnReactionsByEmojiName?.[glyph];
+    return {
+      key: emojiName,
+      label: t(labelKey, { emoji: glyph }),
+      glyph,
+      pressed:
+        pending?.operation === "add" ||
+        (pending?.operation !== "remove" && message.ownReactionUuidsByEmojiName[glyph] != null),
+      pending: pending != null,
+      onSelect: () => {
+        void onToggle(message.uuid, glyph);
+      },
+    };
+  });
+  const first = reactions[0];
+  return first ? <WorkspaceMessageBubbleReaction action={{ ...first, reactions }} /> : null;
+}
 
 export type WorkspaceMessageBubbleQuickActionsVisibility = "disabled" | "hover" | "always";
 
@@ -26,6 +64,7 @@ export interface WorkspaceMessageBubbleQuickAction {
 }
 
 export interface WorkspaceMessageBubbleQuickActionsProps {
+  readonly reactionPanel?: ReactionPanelProps;
   readonly actions: readonly WorkspaceMessageBubbleQuickAction[];
   readonly visibility?: WorkspaceMessageBubbleQuickActionsVisibility;
   readonly condition?: boolean;
@@ -41,18 +80,17 @@ const HOVER_INTERACTIVITY =
 
 export function WorkspaceMessageBubbleQuickActions({
   actions,
+  reactionPanel,
   visibility = "hover",
   condition = true,
   isOwn = false,
   hoverRetained = false,
 }: Readonly<WorkspaceMessageBubbleQuickActionsProps>): React.ReactElement | null {
-  if (visibility === "disabled" || !condition || actions.length === 0) return null;
+  if (visibility === "disabled" || !condition || (actions.length === 0 && reactionPanel == null))
+    return null;
   const waitingForHover = visibility === "hover" && !hoverRetained;
 
   const renderAction = (action: WorkspaceMessageBubbleQuickAction) => {
-    if (action.placement === "corner" && action.reactions != null) {
-      return <WorkspaceMessageBubbleReaction key={action.key} action={action} />;
-    }
     return (
       <Button
         key={action.key}
@@ -99,6 +137,7 @@ export function WorkspaceMessageBubbleQuickActions({
         className={`absolute -bottom-1 h-0 w-0 ${isOwn ? "left-0" : "right-0"} ${waitingForHover ? HOVER_INTERACTIVITY : "pointer-events-auto"}`}
       >
         {actions.filter((action) => action.placement === "corner").map(renderAction)}
+        {reactionPanel && <ReactionPanel {...reactionPanel} />}
       </div>
     </div>
   );

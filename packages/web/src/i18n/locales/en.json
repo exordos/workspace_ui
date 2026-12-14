@@ -735,6 +735,7 @@
     "sending": "Sending…",
     "retrySend": "Retry send",
     "removeFailedSend": "Remove message",
+    "acceptedByServer": "Accepted by server",
     "notDelivered": "Not delivered",
     "deleteSelectedConfirm": "Delete {{count}} messages?",
     "deleteSelected": "Delete selected",

@@ -3,6 +3,21 @@ import type { OutgoingMessageView } from "~/applications/messenger/model/message
 import { t } from "~/i18n/i18n";
 import { Icon } from "~/shared/ui/icon";
 
+export function WorkspaceMessageAcceptedIndicator() {
+  const label = t("message.acceptedByServer");
+  return (
+    <span
+      role="img"
+      title={label}
+      aria-label={label}
+      data-outgoing-delivery-status="accepted"
+      className="inline-flex shrink-0 items-center"
+    >
+      <Icon name="check" size={12} className="text-current" />
+    </span>
+  );
+}
+
 interface WorkspaceMessageOutgoingDeliveryIndicatorProps {
   message: OutgoingMessageView;
   onRetry?: (placementUuid: OutgoingMessageView["placementUuid"]) => void;
