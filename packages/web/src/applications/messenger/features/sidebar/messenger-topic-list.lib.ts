@@ -102,7 +102,7 @@ export interface MessengerTopicUnreadMentionIndex {
   topicUuids: ReadonlySet<MessengerUuid>;
 }
 
-function compareNullableStringsDesc(a: string | null, b: string | null): number {
+export function compareNullableStringsDesc(a: string | null, b: string | null): number {
   if (a == null && b == null) return 0;
   if (a == null) return 1;
   if (b == null) return -1;

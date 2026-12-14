@@ -142,7 +142,7 @@ export function installDevTools(): void {
 Log scopes: app, api, realtime, connection-health, action, store:<name>, trace:*, perf, console
 
   __dev__.setLogLevel("debug")       — show debug in console (store, API, traces)
-  __dev__.setPipelineTrace("all")    — pipeline traces: messages | chat-list | sidebar-unread | folders | link-preview
+  __dev__.setPipelineTrace("all")    — pipeline traces: messages | chat-list | sidebar-unread | folders
   __dev__.getPipelineTrace()         — current trace channels
   __dev__.logs() / __dev__.logs("error")
   __dev__.clearLogs()

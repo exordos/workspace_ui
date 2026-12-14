@@ -2,8 +2,7 @@
 description: "Use when changing domain stores, selectors, persistence, or async store actions."
 alwaysApply: false
 globs:
-  - "packages/web/src/entities/**/*.model.ts"
-  - "packages/web/src/features/**/*.model.ts"
+  - "packages/web/src/**/*.model.ts"
 ---
 
 # Zustand stores

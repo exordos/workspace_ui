@@ -31,6 +31,7 @@ import {
 } from "~/modules/users/users-runtime";
 import { selectUserDisplayName } from "~/modules/users/users-selectors";
 import type { UsersById } from "~/modules/users/users-types";
+import { publishWorkspaceConnection } from "~/platform/realtime/workspace-connection.model";
 import { composeWorkspaceRealtimeAppliers } from "~/platform/realtime/workspace-realtime-applier.lib";
 import type { WorkspaceRealtimeDurableCursorStorage } from "~/platform/realtime/workspace-realtime-cursor.lib";
 import {
@@ -206,7 +207,15 @@ export function createWorkspaceSessionRuntimeManager(
       createWorkspaceRealtimeTransportCore({
         clientOptions: buildWorkspaceRequestOptions(runtimeContext),
         cursorStorage,
-        applier,
+        applier: {
+          ...applier,
+          onTransportStateChange(state, context) {
+            if (context.signal != null && isOwnerCurrent(state.owner)) {
+              publishWorkspaceConnection(state, context.signal);
+            }
+            return applier.onTransportStateChange(state, context);
+          },
+        },
         isOwnerCurrent,
         webSocketBaseUrl: runtimeContext.organizationOrigin,
         refreshSession: (accountId, options) => ensureFreshWorkspaceSession(accountId, options),

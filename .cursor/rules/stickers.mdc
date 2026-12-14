@@ -2,16 +2,17 @@
 description: "Use when changing sticker selection, wire formats, rendering, or catalog integration."
 alwaysApply: false
 globs:
-  - "packages/web/src/entities/sticker/**"
-  - "packages/web/src/features/sticker-picker/**"
-  - "packages/web/src/shared/ui/sticker-message*"
+  - "packages/web/src/applications/messenger/features/composer/message-composer-media-picker-popover.ui.tsx"
+  - "packages/web/src/applications/messenger/model/stickers/**"
+  - "packages/web/src/applications/messenger/features/sticker-picker/**"
+  - "packages/web/src/applications/messenger/features/sticker-message/**"
 ---
 
 # Stickers
 
-Sources: `packages/web/src/entities/sticker/`, `packages/web/src/features/sticker-picker/`, and the active message sender/renderer.
+Sources: [Catalog](../../packages/web/src/applications/messenger/model/stickers/), [picker](../../packages/web/src/applications/messenger/features/sticker-picker/), and [renderer](../../packages/web/src/applications/messenger/features/sticker-message/).
 
-- Trace the active Workspace send path and backend contract before choosing the wire format. A legacy markdown helper in `sticker.api.ts` does not prove it is the Workspace contract.
+- Trace the active Workspace send path and backend contract before choosing the wire format. The [composer picker](../../packages/web/src/applications/messenger/features/composer/message-composer-media-picker-popover.ui.tsx) calls [buildStickerMarkdown](../../packages/web/src/applications/messenger/model/stickers/sticker.api.ts) for selected stickers.
 - Separate catalog loading, local recent/favorite preferences, and message content. Verify which API/loader is actually connected before claiming packs are stubbed or implemented.
 - Preserve URL/media validation, accessible alt text, and the existing sanitization/rendering path.
 - Store identifiers/metadata in preferences, not image blobs. New private catalog caches need explicit owner scope.

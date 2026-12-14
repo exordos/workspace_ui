@@ -5,7 +5,6 @@ import type {
   MessengerMessage,
   MessengerUuid,
 } from "~/applications/messenger/model/messenger.types";
-import type { WorkspaceMessageAnchorFocusTarget } from "~/applications/messenger/pages/messenger/anchor-navigation/workspace-message-anchor-navigation.types";
 import type {
   WorkspaceMessageFileReference,
   WorkspaceMessageMentionResolver,
@@ -16,6 +15,19 @@ import type {
 } from "~/shared/lib/workspace-reference-urn.lib";
 import type { WorkspaceMessageBubbleQuickActionsConfig } from "./workspace-message-bubble-quick-actions.ui";
 import type { WorkspaceQuoteRenderMode } from "./workspace-message-quote.types";
+
+export interface WorkspaceMessageAnchorFocusTarget {
+  intentId: number;
+  messageUuid: MessengerUuid;
+  focusAttempt: number;
+}
+
+export interface WorkspaceMessageAnchorPreviewPresentation {
+  intentId: number;
+  messageUuid: MessengerUuid;
+  phase: "staged" | "loading-window" | "awaiting-dom" | "failed";
+  previewMessage: MessengerMessage | null;
+}
 
 export type WorkspaceMessageConversationReference = Extract<
   WorkspaceUrnReference,

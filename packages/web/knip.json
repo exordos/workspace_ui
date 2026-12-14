@@ -1,12 +1,17 @@
 {
-  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "src/main.tsx",
+    "src/main.tsx!",
+    "src/jitsi-call-window.tsx!",
     "src/test/setup.ts",
-    "vite.config.ts",
-    "vite-dev-workspace-org-proxy.ts"
+    "vite.config.ts!",
+    "vite-dev-workspace-org-proxy.ts!"
   ],
-  "project": ["src/**/*.{ts,tsx}"],
+  "project": [
+    "src/**/*.{ts,tsx}!",
+    "!src/**/*.{test,spec,stories}.{ts,tsx}!",
+    "!src/**/__tests__/**!"
+  ],
   "ignore": ["src/generated/**", "src/test/**", "src/shared/lib/deeplinks.ts"],
   "ignoreDependencies": [
     "tailwind-scrollbar",

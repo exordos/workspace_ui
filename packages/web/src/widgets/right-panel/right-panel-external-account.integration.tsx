@@ -184,14 +184,13 @@ export const RightPanelExternalAccountsList: React.FC<{
   }, [runtimeContext]);
 
   const accountLoadFailed = accountOwnerKey === runtimeOwnerKey && accountLoadStatus === "error";
-  const emptyState =
-    accountLoadFailed && !accountsLoading ? null : (
-      <p className="text-xs leading-4 text-text-muted">
-        {accountsLoading
-          ? t("connectExternalAccount.checking")
-          : t("connectExternalAccount.noAccounts")}
-      </p>
-    );
+  const emptyState = accountLoadFailed ? null : (
+    <p className="text-xs leading-4 text-text-muted">
+      {accountsLoading
+        ? t("connectExternalAccount.checking")
+        : t("connectExternalAccount.noAccounts")}
+    </p>
+  );
 
   return (
     <section

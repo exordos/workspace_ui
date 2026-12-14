@@ -4,18 +4,7 @@ import { renderWithProviders } from "~/test/render";
 import { ChatDirectHeader } from "./chat-header-direct.ui";
 
 describe("ChatDirectHeader", () => {
-  it("shows typing status for the partner when the typing flag is set", () => {
-    renderWithProviders(
-      <ChatDirectHeader
-        partner={{ name: "Alice", avatarUrl: null, presenceState: "active", isTyping: true }}
-      />,
-    );
-
-    expect(screen.getByText(/typing|печатает/i)).toBeInTheDocument();
-    expect(screen.queryByText(/^typing$/)).not.toBeInTheDocument();
-  });
-
-  it("falls back to presence status when the typing flag is absent", () => {
+  it("shows the partner presence status", () => {
     renderWithProviders(
       <ChatDirectHeader partner={{ name: "Alice", avatarUrl: null, presenceState: "active" }} />,
     );

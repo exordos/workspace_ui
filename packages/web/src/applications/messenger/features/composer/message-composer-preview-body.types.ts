@@ -6,6 +6,7 @@ import type {
 import type { MessageComposerAttachmentView } from "./message-composer.types";
 
 export interface MessageComposerPreviewBodyProps {
+  fillAvailableHeight?: boolean;
   outgoingBodyTrim: string;
   previewLoading: boolean;
   previewError: string | null;

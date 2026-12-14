@@ -1,14 +1,11 @@
 /**
  * Outgoing message body and attachment label helpers for the composer.
  */
-import { t } from "~/i18n/i18n";
 import { isHeicAttachment } from "~/shared/lib/heic-preview.lib";
-import { buildZulipQuoteBlock } from "~/shared/lib/message-zulip-quote.lib";
 import {
   buildWorkspaceQuoteReference,
   buildWorkspaceUserMention,
 } from "~/shared/lib/workspace-message-quote.lib";
-import { buildZulipQuoteHeader } from "~/shared/lib/zulip-quote-header.lib";
 import type { ReplyQuote } from "./message-composer.types";
 
 export interface WorkspaceComposerMention {
@@ -185,33 +182,19 @@ export function buildOutgoingMessageBody(
   mentions: readonly WorkspaceComposerMention[] = [],
   imageAliases: readonly WorkspaceComposerImageAlias[] = [],
 ): string {
-  let body = serializeWorkspaceComposerImageAliases(
+  const body = serializeWorkspaceComposerImageAliases(
     serializeWorkspaceComposerMentions(value, mentions),
     imageAliases,
   ).trim();
   if (replyQuote) {
-    if (replyQuote.quoteFormat === "workspace") {
-      const quoteReference = buildWorkspaceQuoteReference({
-        senderName: replyQuote.sender_full_name,
-        messageUuid: replyQuote.id,
-      });
-      if (quoteReference == null || body.length === 0) {
-        return quoteReference ?? body;
-      }
-      return `${quoteReference}\n\n${body}`;
-    }
-
-    if (replyQuote.sender_id == null) {
-      return body;
-    }
-
-    const header = buildZulipQuoteHeader({
+    const quoteReference = buildWorkspaceQuoteReference({
       senderName: replyQuote.sender_full_name,
-      senderId: replyQuote.sender_id,
-      wroteLabel: t("message.replyQuoteWrote"),
-      permalinkUrl: replyQuote.permalinkUrl,
+      messageUuid: replyQuote.id,
     });
-    body = buildZulipQuoteBlock(header, replyQuote.content) + body;
+    if (quoteReference == null || body.length === 0) {
+      return quoteReference ?? body;
+    }
+    return `${quoteReference}\n\n${body}`;
   }
   return body;
 }

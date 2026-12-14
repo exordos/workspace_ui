@@ -785,8 +785,7 @@ function applySentMessage(request: TestSendMessengerMessageRequest): MessengerMe
 
 function applyLastRequestedSentMessage(): MessengerMessage {
   const request = captured.sendMessengerMessage.mock.calls.at(-1)?.[0] as
-    | TestSendMessengerMessageRequest
-    | undefined;
+    TestSendMessengerMessageRequest | undefined;
   if (request == null) throw new Error("Expected a captured send request");
   return applySentMessage(request);
 }
@@ -6227,8 +6226,7 @@ describe("ChatPage Workspace route", () => {
     });
     const outgoing = captured.messageListProps?.outgoingMessages?.[0];
     const capturedRequest = captured.sendMessengerMessage.mock.calls[0]?.[0] as
-      | TestSendMessengerMessageRequest
-      | undefined;
+      TestSendMessengerMessageRequest | undefined;
     if (outgoing == null || capturedRequest == null) {
       throw new Error("Expected an outgoing message and its send request");
     }
@@ -6289,8 +6287,7 @@ describe("ChatPage Workspace route", () => {
     await waitFor(() => expect(captured.messageListProps?.outgoingMessages).toHaveLength(1));
     const outgoing = captured.messageListProps?.outgoingMessages?.[0];
     const request = captured.sendMessengerMessage.mock.calls[0]?.[0] as
-      | TestSendMessengerMessageRequest
-      | undefined;
+      TestSendMessengerMessageRequest | undefined;
     if (outgoing == null || request == null) {
       throw new Error("Expected an outgoing message and its send request");
     }
@@ -7728,8 +7725,6 @@ describe("ChatPage Workspace route", () => {
       id: captured.composerProps?.workspaceReplySession?.activeTabId,
       content: "  selected excerpt  ",
       sender_full_name: "Bob Reed",
-      sender_uuid: USER_B_UUID,
-      quoteFormat: "workspace",
     });
     expect(captured.composerProps?.draftInitialValue).toBe("draft before reply");
     expect(captured.composerProps?.focusKey).toBe(

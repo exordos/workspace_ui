@@ -21,8 +21,5 @@ export function resolveDmStatusText(dmPartner: ChatHeaderDmPartner): string {
   if (dmPartner.isAccountDeactivated) {
     return t("dm.partnerBlocked");
   }
-  if (dmPartner.isTyping === true) {
-    return t("chat.typing");
-  }
   return dmPartner.customStatus ?? resolveDmPresenceText(dmPartner);
 }

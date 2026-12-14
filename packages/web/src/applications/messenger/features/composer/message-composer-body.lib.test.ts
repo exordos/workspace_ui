@@ -25,68 +25,11 @@ describe("message-composer-body.lib", () => {
       expect(buildOutgoingMessageBody("  hello  ")).toBe("hello");
     });
 
-    it("prepends legacy reply quote with silent mention, link, and quote fence", () => {
-      const body = buildOutgoingMessageBody("text", {
-        id: 1,
-        content: "q",
-        sender_full_name: "Alice",
-        sender_id: 42,
-        permalinkUrl: "https://z.example.com/#narrow/dm/1,2-dm/near/99",
-      });
-      expect(body).toContain("@_**Alice|42**");
-      expect(body).toContain("[wrote](");
-      expect(body).toContain("https://z.example.com/#narrow/dm/1,2-dm/near/99");
-      expect(body).toContain("```quote");
-      expect(body).toContain("q");
-      expect(body.endsWith("text")).toBe(true);
-    });
-
-    it("omits wrote link when permalink is null", () => {
-      const body = buildOutgoingMessageBody("x", {
-        id: 1,
-        content: "c",
-        sender_full_name: "Bob",
-        sender_id: 7,
-        permalinkUrl: null,
-      });
-      expect(body).toContain("@_**Bob|7**:");
-      expect(body).not.toContain("[wrote]");
-      expect(body).toContain("```quote");
-    });
-
-    it("uses longer quote fences when quoted content already contains fences", () => {
-      const body = buildOutgoingMessageBody("reply", {
-        id: 1,
-        content: "@_**Bob|3**:\n```quote\ninner\n```",
-        sender_full_name: "Alice",
-        sender_id: 42,
-        permalinkUrl: null,
-      });
-      expect(body).toContain("````quote");
-      expect(body).toContain("````\n\nreply");
-      expect(body).toMatch(/^@_\*\*Alice\|42\*\*:\n````quote\n/s);
-    });
-
-    it("keeps multiline content inside the quote fence", () => {
-      const body = buildOutgoingMessageBody("reply", {
-        id: 1,
-        content: "line one\n\nline two",
-        sender_full_name: "Bob",
-        sender_id: 3,
-        permalinkUrl: null,
-      });
-      expect(body).toContain("```quote\nline one\n\nline two\n```");
-      expect(body.endsWith("reply")).toBe(true);
-    });
-
     it("prepends a Workspace quote reference without copying the source body", () => {
       const body = buildOutgoingMessageBody("clean reply", {
         id: "55555555-5555-4555-8555-555555555555",
         content: "quoted workspace text",
         sender_full_name: "Bob Reed",
-        sender_uuid: "44444444-4444-4444-8444-444444444444",
-        permalinkUrl: null,
-        quoteFormat: "workspace",
       });
 
       expect(body).toBe(
@@ -101,9 +44,6 @@ describe("message-composer-body.lib", () => {
         id: "55555555-5555-4555-8555-555555555555",
         content: "quoted",
         sender_full_name: "A]lice * Smith",
-        sender_uuid: "44444444-4444-4444-8444-444444444444",
-        permalinkUrl: null,
-        quoteFormat: "workspace",
       });
 
       expect(body).toContain(

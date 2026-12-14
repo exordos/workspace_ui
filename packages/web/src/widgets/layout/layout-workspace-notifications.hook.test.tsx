@@ -1477,7 +1477,7 @@ describe("useLayoutWorkspaceNotifications suppression", () => {
   });
 
   // The hook's job here is to state the viewport truthfully; the decision itself is
-  // the policy's, and is covered in notifications-policy.test.ts.
+  // the policy's, and is covered in workspace-desktop-notifications.lib.test.ts.
   it.each([true, false])(
     "tells the policy which conversation is on screen when conversationVisible is %s",
     async (conversationVisible) => {

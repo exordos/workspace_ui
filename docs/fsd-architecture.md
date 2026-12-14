@@ -4,19 +4,19 @@ The project uses Feature-Sliced Design with explicit module boundaries. Current 
 
 ## Ownership
 
-Workspace still uses the existing FSD layers for the shell and other applications. The Messenger application is organized as `applications/messenger/pages → features → model`. `runtime/sync` contains the domain implementations of bootstrap, realtime, and projection cleanup. Workspace shell hooks still decide when these operations start and stop.
+The shell uses the existing FSD layers. Messenger, Mail and Calendar each group their pages, features, models and runtime under `applications/`. See the [module map](PROJECT_FACTS.md#runtime-map) for concrete entrypoints. The Messenger application is organized as `applications/messenger/pages → features → model`. `runtime/sync` contains the domain implementations of bootstrap, realtime, and projection cleanup. Workspace shell hooks still decide when these operations start and stop.
 
-| Layer          | Owns                                                        |
-| -------------- | ----------------------------------------------------------- |
-| `app`          | App entry, router, global providers and composition         |
-| `applications` | Messenger routes, features, business models and domain sync |
-| `pages`        | Route-level composition and intent                          |
-| `widgets`      | Shell and composite UI, lifecycle wiring                    |
-| `features`     | User scenarios such as forwarding or downloading a file     |
-| `entities`     | Domain state, adapters, actions and domain lifecycle        |
-| `modules`      | Business domains shared across Workspace applications       |
-| `platform`     | Runtime capabilities such as clipboard access               |
-| `shared`       | Domain-independent UI, utilities and transport primitives   |
+| Layer          | Owns                                                         |
+| -------------- | ------------------------------------------------------------ |
+| `app`          | App entry, router, global providers and composition          |
+| `applications` | Messenger, Mail and Calendar screens, models and domain sync |
+| `pages`        | Route-level composition and intent                           |
+| `widgets`      | Shell and composite UI, lifecycle wiring                     |
+| `features`     | User scenarios such as forwarding or downloading a file      |
+| `entities`     | Domain state, adapters, actions and domain lifecycle         |
+| `modules`      | Business domains shared across Workspace applications        |
+| `platform`     | Runtime capabilities such as clipboard access                |
+| `shared`       | Domain-independent UI, utilities and transport primitives    |
 
 In the legacy tree, dependencies flow `app -> pages -> widgets -> features -> entities -> shared`. Shared code must not reach upward into domain stores; inject callbacks or data at the composition boundary.
 
@@ -55,6 +55,12 @@ import { useKnownMessage } from "~/applications/messenger/model/messages/message
 For example, inside `button.tsx`, import types from `./button.types`; avoid importing them from `.` if that resolves to the index exporting `Button`. Outside the module, use its public index when one exists. A global `shared/ui/index.ts` collecting every component is not a substitute for these module boundaries.
 
 Do not infer a performance defect from an index alone. Development loading and production tree-shaking depend on the dependency graph, side effects and tooling.
+
+### Application import checks
+
+Within each of Messenger, Mail and Calendar, [arch:check](../scripts/check-architecture.mjs) allows imports inside one layer, pages to features or model, and features or runtime to model. Mail and Calendar pages also consume the session host's runtime types through type-only imports. Value imports, dynamic imports and re-exports of runtime values from these pages are prohibited. The Messenger timeline owns its [focus and preview types](../packages/web/src/applications/messenger/features/timeline/workspace-message-list.types.ts). The page coordinates route changes.
+
+An entry in the [exception list](../scripts/check-architecture-baseline.json) covers one rule and one directed pair of files. Remove it when fixing the import. PR and MR checks reject additions, including substitutions with the same total count. Fix the dependency at its owner instead of replacing an exception. See [local verification](PROJECT_FACTS.md#verification).
 
 ### Messenger application imports
 

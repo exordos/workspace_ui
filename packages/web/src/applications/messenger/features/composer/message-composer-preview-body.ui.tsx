@@ -13,6 +13,7 @@ import { MessageComposerControlledAttachmentCards } from "./message-composer-con
 import type { MessageComposerPreviewBodyProps } from "./message-composer-preview-body.types";
 
 export const MessageComposerPreviewBody = React.memo(function MessageComposerPreviewBody({
+  fillAvailableHeight = false,
   outgoingBodyTrim,
   previewLoading,
   previewError,
@@ -71,7 +72,7 @@ export const MessageComposerPreviewBody = React.memo(function MessageComposerPre
 
   return (
     <div
-      className={`max-h-32 min-h-10 w-full min-w-0 overflow-y-auto px-3 py-2 text-sm text-text-primary ${SCROLL_AREA_CLASS}`}
+      className={`${fillAvailableHeight ? "min-h-0 self-stretch" : "max-h-32 min-h-10"} w-full min-w-0 overflow-y-auto px-3 py-2 text-sm text-text-primary ${SCROLL_AREA_CLASS}`}
       role="region"
       aria-label={t("composer.preview")}
     >

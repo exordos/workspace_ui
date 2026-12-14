@@ -9,7 +9,9 @@ Use explicit business modules that own application behavior. Views receive data 
 
 ## Read the relevant project context
 
-Start with the [architecture notes map](../../../docs/plans/messenger-architecture/README.md) and [refactoring principles](../../../docs/plans/messenger-architecture/principles.md). Read the scenario relevant to the task. Current detailed scenarios cover sending, history loading, bootstrap and realtime. Read [module responsibilities](../../../docs/plans/messenger-architecture/modules.md) when choosing a boundary.
+Trace current behavior in the [module map](../../../docs/PROJECT_FACTS.md#runtime-map) and [scenario traces](../../../docs/plans/agent-workflow/scenarios.md). Verify the caller and test in this checkout before using proposed contracts.
+
+For design rationale read the [architecture notes map](../../../docs/plans/messenger-architecture/README.md) and [refactoring principles](../../../docs/plans/messenger-architecture/principles.md). Read the scenario relevant to the task. Current detailed scenarios cover sending, history loading, bootstrap and realtime. Read [module responsibilities](../../../docs/plans/messenger-architecture/modules.md) when choosing a boundary.
 
 Follow [Project Facts](../../../docs/PROJECT_FACTS.md) for current entrypoints and checks, and [module and import policy](../../../docs/fsd-architecture.md#files-and-imports) when changing production boundaries. Verify current behavior in source and tests. Identify which details are implemented, proposed, or still open.
 

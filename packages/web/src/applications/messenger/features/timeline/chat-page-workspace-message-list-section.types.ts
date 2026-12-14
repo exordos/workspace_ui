@@ -5,12 +5,12 @@ import type {
   MessengerMessage,
   MessengerUuid,
 } from "~/applications/messenger/model/messenger.types";
-import type { WorkspaceMessageAnchorFocusTarget } from "~/applications/messenger/pages/messenger/anchor-navigation/workspace-message-anchor-navigation.types";
 import type {
   WorkspaceMessageFileReference,
   WorkspaceMessageMentionResolver,
 } from "~/shared/lib/workspace-message-render/workspace-message-document.types";
 import type {
+  WorkspaceMessageAnchorFocusTarget,
   WorkspaceMessageListActions,
   WorkspaceMessageConversationReference,
   WorkspaceMessageMediaGalleryOpenRequest,

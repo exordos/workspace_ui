@@ -4,7 +4,10 @@ import {
   useWorkspaceAuthStore,
   type WorkspaceAuthSession,
 } from "~/entities/workspace-auth/workspace-auth.model";
+import * as clipboard from "~/platform/desktop/clipboard";
+import { publishWorkspaceConnection } from "~/platform/realtime/workspace-connection.model";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
+import * as diagnosticsMemory from "~/shared/lib/diagnostics-memory.lib";
 import { clearLogHistory, createLogger, setMinLevel } from "~/shared/lib/logger";
 import {
   readWorkspaceMessengerCacheDiagnostics,
@@ -25,8 +28,29 @@ vi.mock("./logs-export.lib", () => ({
   downloadLogsAsFile: (...args: unknown[]) => downloadLogsAsFileMock(...args),
 }));
 
+function session(accountId: string): WorkspaceAuthSession {
+  return {
+    accountId,
+    instanceId: accountId,
+    organizationId: accountId,
+    organizationOrigin: `https://${accountId}.example.invalid`,
+    projectId: accountId,
+    userUuid: accountId,
+    accessToken: "test-token",
+    runtimeGeneration: 1,
+    login: accountId,
+    profile: {
+      uuid: accountId,
+      username: accountId,
+      firstName: null,
+      lastName: null,
+      email: null,
+    },
+  };
+}
+
 function openLogsModal() {
-  fireEvent.click(screen.getAllByRole("button", { name: /view logs/i })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: /view logs/i }));
 }
 
 describe("LogsPage", () => {
@@ -34,7 +58,7 @@ describe("LogsPage", () => {
     clearLogHistory();
     setMinLevel("debug");
     downloadLogsAsFileMock.mockReset();
-    vi.mocked(readWorkspaceMessengerCacheDiagnostics).mockResolvedValue(null);
+    vi.mocked(readWorkspaceMessengerCacheDiagnostics).mockReset().mockResolvedValue(null);
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
@@ -42,30 +66,11 @@ describe("LogsPage", () => {
   afterEach(() => {
     useWorkspaceAuthStore.setState({ sessions: [], currentAccountId: null });
     clearLogHistory();
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
   it("discards a late cache snapshot for the previously selected account", async () => {
-    function session(accountId: string): WorkspaceAuthSession {
-      return {
-        accountId,
-        instanceId: accountId,
-        organizationId: accountId,
-        organizationOrigin: `https://${accountId}.example.invalid`,
-        projectId: accountId,
-        userUuid: accountId,
-        accessToken: "test-token",
-        runtimeGeneration: 1,
-        login: accountId,
-        profile: {
-          uuid: accountId,
-          username: accountId,
-          firstName: null,
-          lastName: null,
-          email: null,
-        },
-      };
-    }
     const first = session("first");
     const second = session("second");
     const firstKey = workspaceRuntimeOwnerKey(first);
@@ -89,22 +94,21 @@ describe("LogsPage", () => {
       sessions: [first, second],
       currentAccountId: first.accountId,
     });
-    const { container } = renderWithProviders(<LogsPage />);
+    renderWithProviders(<LogsPage />);
     expect(readWorkspaceMessengerCacheDiagnostics).toHaveBeenCalledWith(firstKey);
 
     act(() => {
       useWorkspaceAuthStore.getState().setCurrentAccountId(second.accountId);
     });
-    const readCache = () => {
-      const displayed = container.querySelector("details pre")?.textContent ?? "{}";
-      return (JSON.parse(displayed) as { cache?: WorkspaceMessengerCacheDiagnostics }).cache;
-    };
-    await waitFor(() => expect(readCache()).toEqual(snapshot(secondKey, 222)));
+    const cache = await screen.findByText("222 cached messages");
+    expect(cache).not.toBeVisible();
+    fireEvent.click(screen.getByText("Local cache"));
+    expect(cache).toBeVisible();
     await act(() => {
       previous.resolve(snapshot(firstKey, 111));
       return previous.promise.then(() => undefined);
     });
-    expect(readCache()).toEqual(snapshot(secondKey, 222));
+    expect(screen.getByText("222 cached messages")).toBeVisible();
   });
 
   it("renders in-memory log entries in the logs modal", () => {
@@ -258,26 +262,95 @@ describe("LogsPage", () => {
     expect(entryMessage).toHaveClass("text-xs");
   });
 
-  it("opens logs modal from overview log counts card", () => {
+  it("shows log counts only inside the modal", () => {
+    createLogger("logs-test").warn("Count me");
     renderWithProviders(<LogsPage />);
+    expect(screen.queryByRole("group", { name: "Log counts" })).not.toBeInTheDocument();
 
-    const viewLogButtons = screen.getAllByRole("button", { name: /view logs/i });
-    fireEvent.click(viewLogButtons[1]!);
-
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /^logs$/i })).toBeInTheDocument();
+    openLogsModal();
+    const counts = within(screen.getByRole("dialog")).getByRole("group", { name: "Log counts" });
+    expect(counts).toHaveTextContent("warn: 1");
   });
 
-  it("renders memory section summary", () => {
+  it("updates connection status live and drops it on account change", () => {
+    const owner = session("first");
+    const second = session("second");
+    useWorkspaceAuthStore.setState({
+      sessions: [owner, second],
+      currentAccountId: owner.accountId,
+    });
+    const controller = new AbortController();
     renderWithProviders(<LogsPage />);
-    expect(screen.getByText(/^memory$/i)).toBeInTheDocument();
+    expect(screen.getByText("Unavailable")).toBeInTheDocument();
+    act(() => {
+      publishWorkspaceConnection(
+        {
+          owner,
+          ownerKey: workspaceRuntimeOwnerKey(owner),
+          mode: "connected",
+          reconnectAttempt: 0,
+        },
+        controller.signal,
+      );
+    });
+    expect(screen.getByText("Healthy")).toBeInTheDocument();
+    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId(second.accountId));
+    expect(screen.getByText("Unavailable")).toBeInTheDocument();
+    controller.abort();
   });
 
-  it("renders diagnostics overview cards", () => {
+  it.each([
+    ["Connection report", true, "Connection report copied"],
+    ["Full snapshot", true, "Snapshot copied"],
+    ["Connection report", false, "Copy failed"],
+  ] as const)("copies %s (success = %s) from the keyboard menu", async (name, success, label) => {
+    const write = vi.spyOn(clipboard, "writeText").mockResolvedValue(success);
     renderWithProviders(<LogsPage />);
-    expect(screen.getByText(/^connection$/i)).toBeInTheDocument();
-    expect(screen.getByText(/^realtime$/i)).toBeInTheDocument();
-    expect(screen.getByText(/^session$/i)).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Copy" }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("menuitem", { name }));
+
+    expect(await screen.findByRole("button", { name: label })).toBeVisible();
+    const text = await write.mock.calls[0]?.[0];
+    if (text == null) throw new Error("Missing clipboard payload");
+    const payload = JSON.parse(text) as Record<string, unknown>;
+    expect(payload).toHaveProperty("connection");
+    expect("performance" in payload).toBe(name === "Full snapshot");
+  });
+
+  it("does not re-read memory or cache when logs arrive", async () => {
+    const owner = session("first");
+    useWorkspaceAuthStore.setState({ sessions: [owner], currentAccountId: owner.accountId });
+    vi.useFakeTimers();
+    const collect = vi.spyOn(diagnosticsMemory, "collectDiagnosticsMemorySnapshot");
+    renderWithProviders(<LogsPage />);
+    expect(collect).toHaveBeenCalledTimes(1);
+    expect(readWorkspaceMessengerCacheDiagnostics).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      createLogger("logs-test").info("Live entry");
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(collect).toHaveBeenCalledTimes(1);
+    expect(readWorkspaceMessengerCacheDiagnostics).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /^refresh$/i }));
+    expect(collect).toHaveBeenCalledTimes(2);
+    expect(readWorkspaceMessengerCacheDiagnostics).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the version beside status and keeps performance in the advanced snapshot", async () => {
+    renderWithProviders(<LogsPage />);
+    const overview = within(screen.getByRole("region", { name: "Overview" }));
+    expect(overview.getByText(/^connection$/i)).toBeInTheDocument();
+    expect(overview.getByText(/^session$/i)).toBeInTheDocument();
+    const version = overview.getByText(`v${import.meta.env.VITE_APP_VERSION ?? "dev"}`);
+    expect(version.parentElement).toHaveTextContent(/unavailable/i);
+    expect(
+      overview.queryByText(/^(realtime|stores|runtime|performance)$/i),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Advanced snapshot"));
+    expect(await screen.findByText(/"performance":/)).toBeVisible();
   });
 
   it("shows recent errors section when errors exist", () => {
@@ -291,7 +364,7 @@ describe("LogsPage", () => {
     expect(screen.getAllByText(/recent failure/i).length).toBeGreaterThan(0);
   });
 
-  it("shows js heap metrics in Chromium without expanding a section", async () => {
+  it("keeps Chromium heap metrics hidden until memory is expanded", async () => {
     vi.stubGlobal("performance", {
       memory: {
         usedJSHeapSize: 20 * 1024 * 1024,
@@ -302,9 +375,10 @@ describe("LogsPage", () => {
 
     renderWithProviders(<LogsPage />);
 
-    await waitFor(() => {
-      expect(screen.getByText(/20\.0 MB/i)).toBeInTheDocument();
-    });
+    const heap = await screen.findByText(/20\.0 MB/i);
+    expect(heap).not.toBeVisible();
+    fireEvent.click(screen.getByText(/^memory$/i));
+    expect(heap).toBeVisible();
 
     vi.unstubAllGlobals();
   });
@@ -344,6 +418,7 @@ describe("LogsPage", () => {
 
     renderWithProviders(<LogsPage />);
 
+    fireEvent.click(screen.getByText(/^memory$/i));
     await waitFor(() => {
       expect(screen.getByText("Browser")).toBeInTheDocument();
       expect(screen.getByText("42")).toBeInTheDocument();
