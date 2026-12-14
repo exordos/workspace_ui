@@ -77,7 +77,11 @@ import { useWorkspaceForwardMessageStore } from "~/applications/messenger/featur
 import { normalizeWorkspacePreviewBlob } from "~/applications/messenger/features/timeline/messenger-workspace-message-preview-blob.lib";
 import { useWorkspaceVisibleMessageRead } from "~/applications/messenger/features/timeline/read/workspace-visible-message-read.hook";
 import { WorkspaceMessageAnchorTransition } from "~/applications/messenger/features/timeline/workspace-message-anchor-transition.ui";
-import type { WorkspaceMessageConversationReference } from "~/applications/messenger/features/timeline/workspace-message-list.types";
+import type {
+  WorkspaceMessageAnchorFocusTarget,
+  WorkspaceMessageAnchorPreviewPresentation,
+  WorkspaceMessageConversationReference,
+} from "~/applications/messenger/features/timeline/workspace-message-list.types";
 import { recordWorkspaceMessageQuickReactionUse } from "~/applications/messenger/features/timeline/workspace-message-quick-reaction-history.lib";
 import {
   chatCommands,
@@ -225,9 +229,7 @@ import {
   useWorkspaceTopicResolution,
 } from "./conversation-opening/workspace-conversation-opening.hook";
 import type {
-  WorkspaceMessageAnchorFocusTarget,
   WorkspaceMessageAnchorNavigationIntent,
-  WorkspaceMessageAnchorPreviewPresentation,
   WorkspaceMessageAnchorRouteRequest,
 } from "./anchor-navigation/workspace-message-anchor-navigation.types";
 import type { WorkspaceChatMessagesLoadErrorKind } from "../../features/timeline/chat-page-workspace-message-list-section.types";
@@ -3951,9 +3953,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
             id: activeWorkspaceReplyTab.id,
             content: activeWorkspaceReplyTab.selectedText ?? activeWorkspaceReplyTab.quotedContent,
             sender_full_name: activeWorkspaceReplyTab.senderName,
-            sender_uuid: activeWorkspaceReplyTab.senderUuid,
-            quoteFormat: "workspace",
-            permalinkUrl: null,
           },
     [activeWorkspaceReplyTab],
   );
@@ -4261,9 +4260,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
           id: encryptedReplyTab.messageUuid,
           content: encryptedReplyTab.selectedText ?? encryptedReplyTab.quotedContent,
           sender_full_name: encryptedReplyTab.senderName,
-          sender_uuid: encryptedReplyTab.senderUuid,
-          quoteFormat: "workspace",
-          permalinkUrl: null,
         };
   const handleEncryptedComposerValueChange = useCallback(
     (text: string) => {

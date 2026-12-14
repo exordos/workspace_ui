@@ -504,9 +504,6 @@ describe("MessageComposer async send behavior", () => {
           id: "reply-a",
           content: "quoted message",
           sender_full_name: "Bob Reed",
-          sender_uuid: "user-b",
-          permalinkUrl: "/messages/reply-a",
-          quoteFormat: "workspace",
         }}
         onClearReply={onClearReply}
         onValueChange={onValueChange}
@@ -537,9 +534,6 @@ describe("MessageComposer async send behavior", () => {
           id: "reply-a",
           content: "quoted message",
           sender_full_name: "Bob Reed",
-          sender_uuid: "user-b",
-          permalinkUrl: "/messages/reply-a",
-          quoteFormat: "workspace",
         }}
         onClearReply={onClearReply}
       />,
@@ -694,10 +688,9 @@ describe("MessageComposer textarea autosize", () => {
       <MessageComposer
         onSend={vi.fn()}
         replyQuote={{
-          id: 1,
+          id: "55555555-5555-4555-8555-555555555555",
           content: "quoted",
           sender_full_name: "Alice",
-          permalinkUrl: null,
         }}
         leadingContent={<div data-testid="reply-tabs">Tabs</div>}
       />,
@@ -3414,11 +3407,9 @@ describe("MessageComposer edit-last shortcut", () => {
 
 describe("MessageComposer reply quote", () => {
   const sampleReplyQuote = {
-    id: 101,
+    id: "55555555-5555-4555-8555-555555555555",
     content: "Original message",
     sender_full_name: "Alice",
-    sender_id: 42,
-    permalinkUrl: null,
   };
 
   it("focuses the textarea when replyQuote is set", () => {
@@ -3908,9 +3899,6 @@ describe("MessageComposer edit session", () => {
       id: "reply-a",
       content: "quoted message",
       sender_full_name: "Alice",
-      sender_uuid: "11111111-1111-4111-8111-111111111111",
-      quoteFormat: "workspace" as const,
-      permalinkUrl: null,
     };
     const { rerender } = renderWithProviders(
       <MessageComposer
@@ -3963,9 +3951,6 @@ describe("MessageComposer edit session", () => {
       id: "reply-a",
       content: "quoted message",
       sender_full_name: "Alice",
-      sender_uuid: "11111111-1111-4111-8111-111111111111",
-      quoteFormat: "workspace" as const,
-      permalinkUrl: null,
     };
     renderWithProviders(
       <MessageComposer

@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -9,7 +10,7 @@ const baselinePath = resolve(dirname(scriptPath), "check-architecture-baseline.j
 const legacyLayers = ["shared", "entities", "features", "widgets", "pages", "app"];
 const messenger = "applications/messenger/";
 const model = messenger + "model/";
-const messengerDirections = {
+const applicationDirections = {
   pages: ["features", "model"],
   features: ["model"],
   model: [],
@@ -38,10 +39,13 @@ const rules = {
   "legacy-direction": "Legacy layers depend on lower layers.",
   "application-direction":
     "Shared and entities stay below applications, and applications stay below app.",
-  "messenger-direction":
-    "Messenger pages and runtime compose the public model and feature operations.",
+  "messenger-direction": "Use pages -> features -> model and runtime -> model within Messenger.",
+  "mail-direction":
+    "Use pages -> features -> model and runtime -> model. Pages can import runtime types only.",
+  "calendar-direction":
+    "Use pages -> features -> model and runtime -> model. Pages can import runtime types only.",
   "messenger-private":
-    "Consume Messenger stores and workflows through their owning model's public operations.",
+    "Use the owning model API (chats.ts, messages.ts or composer-draft-actions.lib.ts).",
   "messenger-lazy-entry": "Load the Messenger route entry dynamically from app.",
   "users-direction": "The users module cannot depend on applications.",
   "users-public-entry": "Consume the users module through its public entries.",
@@ -136,17 +140,22 @@ function boundaryRules(from, to, kind, files) {
     violations.push("application-direction");
   }
 
-  if (from.startsWith(messenger) && to.startsWith(messenger)) {
-    const fromRole = from.slice(messenger.length).split("/", 1)[0];
-    const toRole = to.slice(messenger.length).split("/", 1)[0];
-    const allowed = messengerDirections[fromRole];
+  if (fromLayer === "applications" && toLayer === "applications") {
+    const [, app, fromRole] = from.split("/");
+    const [, targetApp, toRole] = to.split("/");
+    // Mail and Calendar screens receive their runtime from the session host.
+    const runtimeType =
+      app !== "messenger" && fromRole === "pages" && toRole === "runtime" && kind === "type";
     if (
-      allowed &&
-      Object.hasOwn(messengerDirections, toRole) &&
+      app === targetApp &&
+      ["messenger", "mail", "calendar"].includes(app) &&
+      Object.hasOwn(applicationDirections, fromRole) &&
+      Object.hasOwn(applicationDirections, toRole) &&
       fromRole !== toRole &&
-      !allowed.includes(toRole)
+      !runtimeType &&
+      !applicationDirections[fromRole].includes(toRole)
     ) {
-      violations.push("messenger-direction");
+      violations.push(`${app}-direction`);
     }
   }
   if (
@@ -214,8 +223,55 @@ function violationKey(violation) {
   return `${violation.rule}: ${edgeKey(violation)}`;
 }
 
+// A test can cover a replacement implementation. Flag surviving tests for review, never delete them.
+export function retainedTests(root, files, deleted) {
+  const stem = (path) => path.replace(/\.[jt]sx?$/, "");
+  const missing = new Map(deleted.map((file) => [stem(resolve(root, file)), file]));
+  const matches = [];
+  for (const path of files) {
+    if (!/\.(?:test|spec)\.tsx?$/.test(path)) continue;
+    const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest);
+    const candidates = new Set([stem(path).replace(/\.(?:test|spec)$/, "")]);
+    for (const { specifier } of readModuleReferences(source)) {
+      const id = specifier.text;
+      if (!id.startsWith(".") && !id.startsWith("~/")) continue;
+      const target = id.startsWith("~/") ? resolve(root, id.slice(2)) : resolve(dirname(path), id);
+      candidates.add(stem(target));
+      candidates.add(resolve(target, "index"));
+    }
+    for (const candidate of candidates) {
+      const module = missing.get(candidate);
+      if (module) matches.push({ module, test: relative(root, path).split(sep).join("/") });
+    }
+  }
+  return matches;
+}
+
+function removedSources(base) {
+  const cwd = resolve(dirname(scriptPath), "..");
+  if (!base && !existsSync(resolve(cwd, ".git"))) return [];
+  const changes = execFileSync(
+    "git",
+    [
+      "diff",
+      "--no-renames",
+      "--diff-filter=D",
+      "--name-only",
+      "-z",
+      base || "HEAD",
+      "--",
+      "packages/web/src",
+    ],
+    { cwd, encoding: "utf8" },
+  );
+  return changes
+    .split("\0")
+    .map((file) => file.slice("packages/web/src/".length))
+    .filter(isProductionSource);
+}
+
 // Load production sources using the web project's real aliases and TypeScript module resolution.
-export function collectArchitectureViolations(configPath) {
+export function collectArchitectureViolations(configPath, deleted = []) {
   const config = ts.readConfigFile(configPath, ts.sys.readFile);
   if (config.error)
     throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, "\n"));
@@ -248,6 +304,13 @@ export function collectArchitectureViolations(configPath) {
     (path) => (ts.sys.useCaseSensitiveFileNames ? path : path.toLowerCase()),
     parsed.options,
   );
+  if (deleted.length) {
+    for (const { module, test } of retainedTests(sourceRoot, parsed.fileNames, deleted)) {
+      console.warn(
+        `Review test after removing ${module}: packages/web/src/${test}. Move useful coverage or remove obsolete tests.`,
+      );
+    }
+  }
   const graph = new Map(Array.from(files.values(), (file) => [file, new Map()]));
   const violations = new Map();
   function record(rule, edge) {
@@ -323,7 +386,7 @@ export function collectArchitectureViolations(configPath) {
 }
 
 // Match known violations by rule and directed file pair so exceptions cannot cover new edges.
-export function compareArchitectureBaseline(violations, baseline) {
+function baselineKeys(baseline) {
   const known = new Set();
   for (const [rule, edges] of Object.entries(baseline)) {
     if (!Object.hasOwn(rules, rule) || !Array.isArray(edges))
@@ -336,20 +399,65 @@ export function compareArchitectureBaseline(violations, baseline) {
       known.add(key);
     }
   }
-  const unexpected = violations.filter((violation) => !known.delete(violationKey(violation)));
+  return known;
+}
+
+export function compareArchitectureBaseline(violations, baseline, base) {
+  const known = baselineKeys(baseline);
+  const allowed = base == null ? known : baselineKeys(base);
+  // A local exception must match a real violation and already exist in the review base.
+  const unexpected = violations.filter((violation) => {
+    const key = violationKey(violation);
+    const permitted = allowed.has(key);
+    return !known.delete(key) || !permitted;
+  });
   return { unexpected, obsolete: [...known] };
 }
 
+export function readReviewBaseline(env) {
+  const sha = env.ARCH_BASE_SHA;
+  const review =
+    env.GITHUB_EVENT_NAME === "pull_request" || env.CI_PIPELINE_SOURCE === "merge_request_event";
+  if (!review && !sha) return;
+  if (!/^[a-f0-9]{40}$/i.test(sha ?? ""))
+    throw new Error("Expected a full review base commit SHA in ARCH_BASE_SHA.");
+  try {
+    const content = execFileSync(
+      "git",
+      ["show", `${sha}:scripts/check-architecture-baseline.json`],
+      {
+        cwd: dirname(scriptPath),
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    const baseline = JSON.parse(content);
+    if (!baseline || typeof baseline !== "object" || Array.isArray(baseline))
+      throw new Error("Invalid baseline");
+    return baseline;
+  } catch {
+    throw new Error(
+      `Cannot read scripts/check-architecture-baseline.json at ${sha}. Fetch the review base commit and check its JSON.`,
+    );
+  }
+}
+
 function main() {
-  const { checked, violations } = collectArchitectureViolations(webConfig);
+  const base = readReviewBaseline(process.env);
+  const { checked, violations } = collectArchitectureViolations(
+    webConfig,
+    removedSources(process.env.ARCH_BASE_SHA),
+  );
   const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
-  const { unexpected, obsolete } = compareArchitectureBaseline(violations, baseline);
+  const { unexpected, obsolete } = compareArchitectureBaseline(violations, baseline, base);
 
   for (const { rule, from, to, line } of unexpected) {
     console.error(
       `packages/web/src/${from}:${line}: [${rule}] ${rules[rule]} -> packages/web/src/${to}`,
     );
   }
+  if (unexpected.length)
+    console.error("Fix the imports. New architecture exceptions are not allowed.");
   for (const key of obsolete) console.error(`Remove obsolete architecture baseline entry: ${key}`);
   if (unexpected.length || obsolete.length) {
     process.exitCode = 1;
@@ -360,4 +468,11 @@ function main() {
   );
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === scriptPath) main();
+if (process.argv[1] && resolve(process.argv[1]) === scriptPath) {
+  try {
+    main();
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

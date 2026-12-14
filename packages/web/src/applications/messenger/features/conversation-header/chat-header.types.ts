@@ -12,8 +12,6 @@ export interface ChatHeaderDmPartner {
   status?: string | null;
   /** Whether the user directory reports a deactivated account. */
   isAccountDeactivated?: boolean;
-  /** Shows a temporary typing state instead of presence. */
-  isTyping?: boolean;
 }
 
 /** Actions shared by channel and direct chat headers. */

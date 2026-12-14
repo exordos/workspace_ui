@@ -6,6 +6,8 @@ import test from "node:test";
 import {
   collectArchitectureViolations,
   compareArchitectureBaseline,
+  readReviewBaseline,
+  retainedTests,
 } from "./check-architecture.mjs";
 
 // Use a real miniature TypeScript project so alias, index, and relative resolution are exercised.
@@ -354,4 +356,106 @@ test("rejects a new directed edge within an existing cycle and reports fixed exc
     "static-value-cycle: shared/lib/b.ts -> shared/lib/c.ts",
     "static-value-cycle: shared/lib/c.ts -> shared/lib/a.ts",
   ]);
+});
+
+test("review exceptions can shrink but cannot be added or swapped for another edge", (t) => {
+  const { scan, write } = fixture(t, {
+    "shared/a.ts": 'import "../features/a";',
+    "features/a.ts": "export {};",
+    "features/b.ts": "export {};",
+  });
+  const a = "shared/a.ts -> features/a.ts";
+  const b = "shared/a.ts -> features/b.ts";
+  const original = { "legacy-direction": [a] };
+  const clean = { unexpected: [], obsolete: [] };
+  assert.deepEqual(compareArchitectureBaseline(scan().violations, original, original), clean);
+  assert.deepEqual(
+    compareArchitectureBaseline(scan().violations, original, {}).unexpected,
+    scan().violations,
+  );
+  write("shared/a.ts", 'import "../features/b";');
+  const swapped = { "legacy-direction": [b] };
+  const { violations } = scan();
+  assert.deepEqual(compareArchitectureBaseline(violations, swapped, original).unexpected, [
+    { rule: "legacy-direction", from: "shared/a.ts", to: "features/b.ts", line: 1 },
+  ]);
+  assert.deepEqual(
+    compareArchitectureBaseline(violations, swapped, { "application-direction": [b] }).unexpected,
+    violations,
+  );
+  write("shared/a.ts", "export {};");
+  assert.deepEqual(compareArchitectureBaseline(scan().violations, {}, original), clean);
+  assert.deepEqual(compareArchitectureBaseline([], original, original).obsolete, [
+    "legacy-direction: " + a,
+  ]);
+});
+
+test("missing and unavailable review bases fail closed, ordinary runs stay local", () => {
+  assert.equal(readReviewBaseline({ GITHUB_EVENT_NAME: "push" }), undefined);
+  assert.throws(() => readReviewBaseline({ GITHUB_EVENT_NAME: "pull_request" }), /ARCH_BASE_SHA/);
+  assert.throws(
+    () => readReviewBaseline({ CI_PIPELINE_SOURCE: "merge_request_event" }),
+    /ARCH_BASE_SHA/,
+  );
+  assert.throws(() => readReviewBaseline({ ARCH_BASE_SHA: "0".repeat(40) }), /Cannot read/);
+});
+
+for (const app of ["mail", "calendar"]) {
+  test(app + " keeps the model independent and limits page runtime imports to types", (t) => {
+    const dir = "applications/" + app;
+    const { scan } = fixture(t, {
+      [dir + "/pages/page.ts"]: [
+        'import "../features/view";',
+        'import "../model/state";',
+        'import type { Runtime } from "../runtime/session";',
+        'export type Session = typeof import("../runtime/session");',
+        'export const start = () => import("../runtime/start");',
+        'import { type Other } from "../runtime/other";',
+      ].join("\n"),
+      [dir + "/runtime/session.ts"]: 'import "../model/state"; export type Runtime = string;',
+      [dir + "/runtime/start.ts"]: 'export * from "../features/view";',
+      [dir + "/runtime/other.ts"]: "export type Other = string;",
+      [dir + "/features/view.ts"]:
+        'import "../model/state"; export type { Runtime } from "../runtime/session";',
+      [dir + "/model/state.ts"]: `import type { Session } from "~/${dir}/pages/page";`,
+    });
+    const violations = scan().violations;
+    assert.ok(violations.every(({ rule }) => rule === app + "-direction"));
+    assert.deepEqual(
+      violations.map(({ from, line }) => [from.slice(dir.length + 1), line]),
+      [
+        ["features/view.ts", 1],
+        ["model/state.ts", 1],
+        ["pages/page.ts", 6],
+        ["pages/page.ts", 5],
+        ["runtime/start.ts", 1],
+      ],
+    );
+  });
+}
+
+test("locates tests left behind by a removal without treating them as production consumers", (t) => {
+  const { root, scan } = fixture(t, {
+    "features/old.test.ts": "export {};",
+    "features/screen.spec.tsx": 'import "./old";',
+    "other/flow.test.ts": 'import "~/features/old";',
+    "other/old.test.ts": "export {};",
+  });
+  const dir = join(root, "src");
+  const files = [
+    "features/old.test.ts",
+    "features/screen.spec.tsx",
+    "other/flow.test.ts",
+    "other/old.test.ts",
+  ];
+  const matches = retainedTests(
+    dir,
+    files.map((file) => join(dir, file)),
+    ["features/old.ts"],
+  );
+  assert.deepEqual(
+    matches,
+    files.slice(0, 3).map((test) => ({ module: "features/old.ts", test })),
+  );
+  assert.equal(scan().checked, 0);
 });

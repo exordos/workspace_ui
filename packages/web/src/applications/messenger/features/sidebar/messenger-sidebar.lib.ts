@@ -15,6 +15,7 @@ import {
 } from "../../model/chats/messenger-notification-mode.lib";
 import { isWorkspaceSelfChat } from "../../model/chats/messenger-self-chat.lib";
 import {
+  compareNullableStringsDesc,
   createMessengerTopicMessagePreview,
   createMessengerTopicUnreadMentionIndex,
   hasMessengerTopicListItemActiveUnread,
@@ -162,15 +163,6 @@ function reuseStreamRows(
   return rows.length === previous.length && rows.every((row, index) => row === previous[index])
     ? previous
     : rows;
-}
-
-// The sidebar recalculates often, so keep a simple cache keyed by store references.
-// If streams/topics/folders did not change, React receives the same array and avoids redundant rerenders.
-function compareNullableStringsDesc(a: string | null, b: string | null): number {
-  if (a == null && b == null) return 0;
-  if (a == null) return 1;
-  if (b == null) return -1;
-  return b.localeCompare(a);
 }
 
 export interface MessengerSidebarStreamSortActivity {
