@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getSelectedWorkspaceMessageStore } from "~/applications/messenger/model/messages/message.model";
 import type { MessengerMessage } from "~/applications/messenger/model/messenger.types";
 import { WorkspaceMessageListWithPreparation } from "./workspace-message-list-with-preparation.ui";
+import type { WorkspaceMessageListActions } from "./workspace-message-list.types";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import "./workspace-message-bookmark.stories.css";
 
@@ -16,6 +17,10 @@ const names: Record<string, string> = {
   [peer]: "Марина Орлова",
   [designer]: "Александра Константинопольская-Воскресенская",
 };
+
+function resolveAuthorLabel(uuid: string) {
+  return names[uuid];
+}
 
 function message(
   index: number,
@@ -163,6 +168,11 @@ function measureSlots(root: HTMLElement, target?: HTMLElement) {
   }
 }
 
+function updateExample(uuid: string, update: (item: MessengerMessage) => MessengerMessage) {
+  return (items: MessengerMessage[]) =>
+    items.map((item) => (item.uuid === uuid ? update(item) : item));
+}
+
 function BookmarkExamples({
   list,
   smooth,
@@ -233,39 +243,37 @@ function BookmarkExamples({
       { id: "bookmark-move", duration: 180, easing: "cubic-bezier(.2,.7,.25,1)" },
     );
   }, [messages, smooth]);
+  const actions = useMemo<WorkspaceMessageListActions>(
+    () => ({
+      onSetMessageStarred: (uuid, starred) =>
+        setMessages(updateExample(uuid, (item) => ({ ...item, starred }))),
+      onToggleMessageReaction: (uuid, glyph) => {
+        const bubble = smooth
+          ? rootRef.current?.querySelector<HTMLElement>(
+              `[data-server-message-uuid="${CSS.escape(uuid)}"] [data-workspace-message-bubble]`,
+            )
+          : null;
+        const marker = bubble?.querySelector("[data-message-starred]");
+        if (bubble && marker) {
+          pendingMove.current = {
+            bubble,
+            before: marker.getBoundingClientRect(),
+            hadReactions: Boolean(bubble.querySelector("[data-workspace-message-reaction-chip]")),
+          };
+        }
+        setMessages(updateExample(uuid, (item) => toggleReaction(item, glyph)));
+      },
+    }),
+    [smooth],
+  );
   return (
     <div ref={rootRef} className="flex h-full min-w-0 flex-col bg-bg">
       <WorkspaceMessageListWithPreparation
         messages={messages}
         currentUserUuid={viewer}
         conversationId={conversationId}
-        resolveAuthorLabel={(uuid) => names[uuid]}
-        actions={{
-          onSetMessageStarred: (uuid, starred) =>
-            setMessages((items) =>
-              items.map((item) => (item.uuid === uuid ? { ...item, starred } : item)),
-            ),
-          onToggleMessageReaction: (uuid, glyph) => {
-            const bubble = smooth
-              ? rootRef.current?.querySelector<HTMLElement>(
-                  `[data-server-message-uuid="${CSS.escape(uuid)}"] [data-workspace-message-bubble]`,
-                )
-              : null;
-            const marker = bubble?.querySelector("[data-message-starred]");
-            if (bubble && marker) {
-              pendingMove.current = {
-                bubble,
-                before: marker.getBoundingClientRect(),
-                hadReactions: Boolean(
-                  bubble.querySelector("[data-workspace-message-reaction-chip]"),
-                ),
-              };
-            }
-            setMessages((items) =>
-              items.map((item) => (item.uuid === uuid ? toggleReaction(item, glyph) : item)),
-            );
-          },
-        }}
+        resolveAuthorLabel={resolveAuthorLabel}
+        actions={actions}
       />
     </div>
   );

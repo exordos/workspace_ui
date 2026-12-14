@@ -1,4 +1,8 @@
 @layer utilities {
+  [data-bookmarks]:not([data-bookmarks="current"]) span[data-message-meta-placement="inline"] {
+    right: 12px !important;
+  }
+
   [data-bookmarks]:not([data-bookmarks="current"])
     [data-workspace-message-bubble]:has(> [data-message-starred]) {
     padding-right: 12px !important;
