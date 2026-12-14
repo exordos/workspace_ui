@@ -733,6 +733,25 @@
     "sending": "Отправляется…",
     "retrySend": "Повторить отправку",
     "removeFailedSend": "Удалить сообщение",
+    "bookmarkComparison": {
+      "mode": {
+        "smooth": "Плавно",
+        "adaptive": "По содержимому",
+        "fixed": "Без сдвига",
+        "current": "Сейчас",
+        "edge": "На краю",
+        "overlay": "Поверх",
+        "outside": "Снаружи",
+        "header": "В заголовке"
+      },
+      "list": {
+        "small": "Мелкие",
+        "examples": "Цитаты",
+        "long": "100 сообщений"
+      },
+      "narrow": "Узкий чат"
+    },
+    "acceptedByServer": "Принято сервером",
     "notDelivered": "Не доставлено",
     "deleteSelectedConfirm": "Удалить {{count}} сообщений?",
     "deleteSelected": "Удалить выбранные",

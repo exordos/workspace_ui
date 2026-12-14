@@ -42,14 +42,11 @@ import {
   WorkspaceMessageBubbleQuickActions,
   type WorkspaceMessageBubbleQuickAction,
 } from "./workspace-message-bubble-quick-actions.ui";
-import { WorkspaceMessageOutgoingDeliveryIndicator } from "./workspace-message-outgoing-delivery-indicator.ui";
-import { subscribeWorkspaceMessageQuickReactionUsage } from "./workspace-message-quick-reaction-history.lib";
 import {
-  getWorkspaceMessageQuickReactions,
-  getWorkspaceMessageQuickReactionsServerSnapshot,
-  resolveWorkspaceReactionDisplayChar,
-  type WorkspaceMessageQuickReaction,
-} from "./workspace-message-quick-reactions.lib";
+  WorkspaceMessageAcceptedIndicator,
+  WorkspaceMessageOutgoingDeliveryIndicator,
+} from "./workspace-message-outgoing-delivery-indicator.ui";
+import { resolveWorkspaceReactionDisplayChar } from "./workspace-message-quick-reactions.lib";
 import { WorkspaceMessageQuote } from "./workspace-message-quote.ui";
 import { WorkspaceMessageStarred } from "./workspace-message-starred.ui";
 import { WorkspaceMessageTimeView } from "./workspace-message-time-view.ui";
@@ -85,7 +82,6 @@ const WORKSPACE_MESSAGE_PREVIEW_RENDER_OPTIONS = {
   enableGallery: false,
 } as const;
 const EMPTY_FILE_REFERENCES: readonly WorkspaceMessageFileReference[] = [];
-const subscribeToNoQuickReactionUpdates = () => () => {};
 
 const BASE_BUBBLE_CLASS_NAME =
   "max-w-[88%] rounded-[18px] px-3 py-2 text-sm text-text-primary shadow-sm";
@@ -393,7 +389,6 @@ function getWorkspaceMessageQuickActions(
   requestMessageKeyAvailable: boolean,
   readable: boolean,
   getSelectedText: () => string | undefined,
-  quickReactions: readonly WorkspaceMessageQuickReaction[],
 ): WorkspaceMessageBubbleQuickAction[] {
   const quickActionItems: WorkspaceMessageBubbleQuickAction[] = [];
   if (message != null) {
@@ -420,33 +415,6 @@ function getWorkspaceMessageQuickActions(
           showLabel: true,
           onSelect: () => actions.onReplyMessage?.(messageUuid, getSelectedText()),
         });
-      }
-      if (actions?.onToggleMessageReaction != null) {
-        const reactions = quickReactions.map(({ emojiName, labelKey, glyph }) => {
-          const pending = message.pendingOwnReactionsByEmojiName?.[glyph];
-          return {
-            key: emojiName,
-            label: t(labelKey, { emoji: glyph }),
-            glyph,
-            pressed:
-              pending?.operation === "add" ||
-              (pending?.operation !== "remove" &&
-                message.ownReactionUuidsByEmojiName[glyph] != null),
-            pending: pending != null,
-            onSelect: () => {
-              void actions.onToggleMessageReaction?.(messageUuid, glyph);
-            },
-          };
-        });
-        const firstReaction = reactions[0];
-        if (firstReaction != null) {
-          quickActionItems.push({
-            ...firstReaction,
-            key: "reaction",
-            placement: "corner",
-            reactions,
-          });
-        }
       }
     }
   }
@@ -521,21 +489,6 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     const passiveContentEnabled = !isPreview && !locked && passiveLoadersEnabled;
     const interactiveServerMessage = isPreview ? null : serverMessage;
     const outgoingMessage = message.kind === "outgoing" ? message.message : null;
-    const canShowQuickReactions =
-      !isPreview &&
-      !locked &&
-      !requestMessageKeyAvailable &&
-      interactiveServerMessage != null &&
-      (interactiveServerMessage.payload.kind === "markdown" ||
-        interactiveServerMessage.payload.kind === "e2ee") &&
-      interactiveActions?.onToggleMessageReaction != null;
-    const quickReactions = React.useSyncExternalStore(
-      canShowQuickReactions
-        ? subscribeWorkspaceMessageQuickReactionUsage
-        : subscribeToNoQuickReactionUpdates,
-      getWorkspaceMessageQuickReactions,
-      getWorkspaceMessageQuickReactionsServerSnapshot,
-    );
     const effectiveReadRequestPending =
       !isPreview && serverMessage != null && !serverMessage.read && readRequestPending;
     const displayMessage = serverMessage ?? outgoingMessage;
@@ -804,14 +757,23 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
           (!isPreview &&
             WORKSPACE_MESSAGE_BUBBLE_RENDER_OPTIONS.enableCodeCopy &&
             renderedBody.metadata.hasCodeBlocks)));
-    const deliveryIndicator =
-      outgoingMessage == null ? null : (
+    let deliveryIndicator: React.ReactNode = null;
+    if (outgoingMessage != null) {
+      deliveryIndicator = (
         <WorkspaceMessageOutgoingDeliveryIndicator
           message={outgoingMessage}
           onRetry={interactiveActions?.onRetryOutgoingMessage}
           onRemove={interactiveActions?.onRemoveOutgoingMessage}
         />
       );
+    } else if (
+      serverMessage != null &&
+      isOwn &&
+      !isPreview &&
+      (serverMessage.delivery == null || serverMessage.delivery.status === "delivered")
+    ) {
+      deliveryIndicator = <WorkspaceMessageAcceptedIndicator />;
+    }
 
     const authorHeader =
       peerAuthorLabel.length > 0 || normalizedTopicLabel.length > 0 ? (
@@ -864,13 +826,26 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
       requestMessageKeyAvailable,
       !locked,
       getSelectedText,
-      quickReactions,
     );
+    const reactionPanel =
+      interactiveServerMessage != null &&
+      !locked &&
+      !requestMessageKeyAvailable &&
+      (interactiveServerMessage.payload.kind === "markdown" ||
+        interactiveServerMessage.payload.kind === "e2ee") &&
+      interactiveActions?.onToggleMessageReaction != null
+        ? {
+            message: interactiveServerMessage,
+            onToggle: interactiveActions.onToggleMessageReaction,
+          }
+        : undefined;
     const quickActionsVisibility = requestMessageKeyAvailable
       ? (quickActions?.missingKey ?? "always")
       : (quickActions?.message ?? "hover");
     const hasQuickActions =
-      quickActionItems.length > 0 && quickActionsVisibility !== "disabled" && !isPreview;
+      (quickActionItems.length > 0 || reactionPanel != null) &&
+      quickActionsVisibility !== "disabled" &&
+      !isPreview;
     // Reserve horizontal room for the reaction outside the bubble's corner.
     const quickActionsMaxWidth = hasQuickActions ? "min(88%, calc(100% - 3rem))" : undefined;
 
@@ -913,6 +888,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
         ) : null}
         <WorkspaceMessageBubbleQuickActions
           actions={quickActionItems}
+          reactionPanel={reactionPanel}
           visibility={quickActionsVisibility}
           condition={!isPreview && !menuOpen}
           isOwn={isOwn}

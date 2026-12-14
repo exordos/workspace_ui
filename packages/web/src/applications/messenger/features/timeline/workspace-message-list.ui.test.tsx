@@ -19,6 +19,7 @@ import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runt
 import { AUTH_IMAGE_PLACEHOLDER_SRC } from "~/shared/lib/media-display-url.lib";
 import { buildWorkspaceForwardUrn } from "~/shared/lib/workspace-reference-urn.lib";
 import { WorkspaceMessageListWithPreparation as WorkspaceMessageList } from "./workspace-message-list-with-preparation.ui";
+import { recordWorkspaceMessageQuickReactionUse } from "./workspace-message-quick-reaction-history.lib";
 import type { WorkspaceMessageListProps } from "./workspace-message-list.types";
 
 vi.mock("emoji-picker-react", () => ({
@@ -1426,6 +1427,32 @@ describe("WorkspaceMessageList", () => {
     ).toBeInTheDocument();
   });
 
+  it("only marks own confirmed messages without unresolved external delivery", () => {
+    const own = createWorkspaceMessage({ uuid: "own", authorUuid: "me", isOwn: true });
+    const { container } = render(
+      <WorkspaceMessageList
+        messages={[
+          createWorkspaceMessage({ uuid: "peer", authorUuid: "peer", isOwn: false }),
+          { ...own, uuid: "failed", delivery: { status: "failed" } },
+          { ...own, uuid: "pending", delivery: { status: "pending" } },
+          { ...own, read: false },
+          { ...own, uuid: "read", read: true },
+        ]}
+        currentUserUuid="me"
+        conversationId={own.conversationId}
+      />,
+    );
+    const marks = container.querySelectorAll('[data-outgoing-delivery-status="accepted"]');
+    expect(marks).toHaveLength(2);
+    expect(
+      Array.from(marks, (mark) => mark.closest("article")?.dataset.messageUuid).sort(),
+    ).toEqual(["own", "read"]);
+    expect(marks[0]).toHaveAttribute("title", "Accepted by server");
+    act(() => setLocale("ru"));
+    expect(marks[0]).toHaveAttribute("title", "Принято сервером");
+    expect(marks[0]).toHaveAccessibleName("Принято сервером");
+  });
+
   it("hands an outgoing row to its server snapshot without changing the row or body DOM", () => {
     const placementUuid = "server-message-uuid";
     const serverMessage = createWorkspaceMessage({
@@ -1458,6 +1485,8 @@ describe("WorkspaceMessageList", () => {
     const bodyBeforeResolve = articleBeforeResolve?.querySelector("[data-message-body='true']");
     expect(articleBeforeResolve).toHaveAttribute("data-message-uuid", placementUuid);
     expect(bodyBeforeResolve).toBeInTheDocument();
+    const accepted = '[data-outgoing-delivery-status="accepted"]';
+    expect(container.querySelector(accepted)).toBeNull();
 
     rerender(
       <WorkspaceMessageList
@@ -1470,6 +1499,8 @@ describe("WorkspaceMessageList", () => {
 
     const articles = Array.from(container.querySelectorAll("article"));
     expect(articles).toHaveLength(1);
+    expect(container.querySelectorAll(accepted)).toHaveLength(1);
+    expect(container.querySelector('[data-outgoing-delivery-status="sending"]')).toBeNull();
     expect(articles[0]).toBe(articleBeforeResolve);
     expect(articles[0]).toHaveAttribute("data-message-uuid", placementUuid);
     expect(articles[0]).toHaveAttribute("data-message-render-key", placementUuid);
@@ -4849,6 +4880,44 @@ describe("WorkspaceMessageList", () => {
     expect(selectionOutgoingArticle).not.toHaveClass("cursor-pointer", "hover:bg-card-bg-active");
     fireEvent.click(selectionOutgoingArticle as HTMLElement);
     expect(onToggleMessageSelection).not.toHaveBeenCalled();
+  });
+
+  it("updates the quick reaction trigger without rendering the message body again", () => {
+    const resolveAuthorLabel = vi.fn(() => "Test author");
+    const onToggleMessageReaction = vi.fn();
+    const message = createWorkspaceMessage({ uuid: "reaction-order" });
+    const key = "workspace-message-quick-reactions:v1";
+    const previous = localStorage.getItem(key);
+    try {
+      const { container, unmount } = render(
+        <WorkspaceMessageList
+          messages={[message]}
+          currentUserUuid="current-user-uuid"
+          conversationId={message.conversationId}
+          resolveAuthorLabel={resolveAuthorLabel}
+          actions={{ onToggleMessageReaction }}
+        />,
+      );
+      const trigger = () =>
+        container.querySelector('[data-workspace-message-quick-action="reaction"]');
+      expect(trigger()).toHaveAttribute("data-workspace-message-quick-reaction", "❤️");
+      expect(resolveAuthorLabel).toHaveBeenCalled();
+      resolveAuthorLabel.mockClear();
+      act(() => recordWorkspaceMessageQuickReactionUse("👏"));
+      expect(trigger()).toHaveAttribute("data-workspace-message-quick-reaction", "👏");
+      expect(resolveAuthorLabel).not.toHaveBeenCalled();
+      const button = trigger();
+      if (!button) throw new Error("Missing reaction trigger");
+      fireEvent.click(button);
+      expect(onToggleMessageReaction).toHaveBeenCalledWith(message.uuid, "👏");
+      unmount();
+    } finally {
+      if (previous == null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous);
+      act(() => {
+        window.dispatchEvent(new StorageEvent("storage", { key }));
+      });
+    }
   });
 
   it("builds selection context only for a rendered server-message control", () => {
