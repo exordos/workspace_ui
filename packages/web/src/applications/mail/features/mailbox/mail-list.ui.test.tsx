@@ -87,13 +87,14 @@ describe("MailList", () => {
     expect(overlay.parentElement?.parentElement).toBe(scroll.parentElement);
     expect(scroll).toHaveAttribute("aria-busy", "true");
     const gap = within(scroll).getByText("Some messages have yet to be loaded.");
-    expect(gap).toHaveClass("sr-only");
-    expect(gap.parentElement).toHaveClass("h-0");
+    expect(gap).toBeVisible();
+    expect(gap.parentElement).not.toHaveClass("h-0");
     expect(gap.parentElement).not.toHaveClass("border-t");
 
     rerender(list(false));
     expect(within(area).queryByRole("status")).not.toBeInTheDocument();
     expect(scroll).toHaveAttribute("aria-busy", "false");
+    expect(within(scroll).getByText("Some messages have yet to be loaded.")).toBeVisible();
     rerender(list(false, true));
     expect(within(area).getByRole("status")).toHaveTextContent(
       "Some messages have yet to be loaded.",
@@ -397,5 +398,18 @@ describe("MailList", () => {
     expect(screen.getByRole("checkbox", { name: "Select Release checklist" })).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Delete" }));
     expect(onAction).toHaveBeenCalledExactlyOnceWith("delete", ["today", "yesterday"]);
+  });
+
+  it("clears hidden selections using the visible Done action", async () => {
+    const user = userEvent.setup();
+    render(<ControlledList onOpenMessage={vi.fn()} onAction={vi.fn()} />);
+    await user.click(screen.getByRole("checkbox", { name: "Select Release checklist" }));
+    await user.type(screen.getByRole("searchbox"), "Design notes");
+    expect(screen.getByText(/Selected messages outside the visible list: 1/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByText(/Selected messages outside the visible list/)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("searchbox")).toHaveFocus());
+    await user.clear(screen.getByRole("searchbox"));
+    expect(screen.getByRole("checkbox", { name: "Select Release checklist" })).not.toBeChecked();
   });
 });

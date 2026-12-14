@@ -310,6 +310,7 @@ interface WorkspaceMessageBubbleFooterProps {
   isJitsiCall: boolean;
   pollBody: boolean;
   useInlineMeta: boolean;
+  reserveStarredSpace: boolean;
   metaRef: React.RefObject<HTMLSpanElement | null>;
   time: string;
   createdAt: string;
@@ -324,6 +325,7 @@ function WorkspaceMessageBubbleFooter({
   isJitsiCall,
   pollBody,
   useInlineMeta,
+  reserveStarredSpace,
   metaRef,
   time,
   createdAt,
@@ -351,6 +353,7 @@ function WorkspaceMessageBubbleFooter({
     return (
       <WorkspaceMessageBubbleMeta
         ref={metaRef}
+        className={reserveStarredSpace ? "!right-9" : undefined}
         time={time}
         createdAt={createdAt}
         placement="inline"
@@ -1034,6 +1037,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
             isJitsiCall={isJitsiCall}
             pollBody={pollBody}
             useInlineMeta={useInlineMeta}
+            reserveStarredSpace={showStarredMarker}
             metaRef={metaRef}
             time={time}
             createdAt={displayMessage.createdAt}

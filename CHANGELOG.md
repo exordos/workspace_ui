@@ -6,6 +6,28 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.1] — 2026-12-10
+
+### Added
+
+- Star messages for personal reference and find them in Activity.
+- Connect to mailcow with a configured Mail preset and enter the organization’s mail server
+  when the preset needs it.
+
+### Changed
+
+- Select mail or change its read status directly from the message list.
+- Align panel rows in profile settings, Calendar, topic summaries, and sticker import.
+
+### Fixed
+
+- Anchor quick actions to the sticker itself when the message starts an author group.
+
+### Requirements and compatibility
+
+- Starred messages require support in the Workspace Messenger API. Mail presets are supplied
+  in the build configuration. This UI release adds no database migration.
+
 ## [0.11.0] — 2026-12-07
 
 ### Added

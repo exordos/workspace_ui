@@ -187,6 +187,9 @@ export const ChatPageComposerSection = React.memo(function ChatPageComposerSecti
         ) : null
       }
       outgoingBodyOverride={outgoingBodyOverride}
+      workspaceReplyTabs={
+        workspaceReplySession?.tabs.length ? workspaceReplySession.tabs : undefined
+      }
       allowEmptyActiveValueSend={allowEmptyActiveValueSend}
       focusKey={focusKey}
       navigationFocusKey={navigationFocusKey}

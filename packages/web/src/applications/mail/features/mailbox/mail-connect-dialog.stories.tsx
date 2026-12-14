@@ -62,3 +62,16 @@ type Story = StoryObj<typeof meta>;
 
 export const Custom: Story = {};
 export const Presets: Story = { args: { presets } };
+
+export const OrganizationServer: Story = {
+  args: {
+    presets: [
+      {
+        id: "mailcow",
+        name: "mailcow",
+        imap: { port: 993, tls: "implicit" },
+        smtp: { port: 465, tls: "implicit" },
+      },
+    ],
+  },
+};

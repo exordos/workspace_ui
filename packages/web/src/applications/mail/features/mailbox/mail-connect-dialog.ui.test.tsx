@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "~/i18n/i18n";
 import { MailConnectDialog } from "./mail-connect-dialog.ui";
+import type { MailPreset } from "./mail-connect-dialog.ui";
 
 const presets = [
   {
@@ -19,7 +20,7 @@ const presets = [
   },
 ] as const;
 
-function renderDialog(availablePresets: typeof presets | [] = []) {
+function renderDialog(availablePresets: readonly MailPreset[] = []) {
   const onConnect = vi.fn().mockResolvedValue("created");
   const onClose = vi.fn();
   render(
@@ -80,6 +81,57 @@ describe("MailConnectDialog", () => {
       imap: presets[0].imap,
       smtp: presets[0].smtp,
     });
+  });
+
+  it("requires a shared server address and uses it for both protocols", async () => {
+    const user = userEvent.setup();
+    const { onConnect } = renderDialog([
+      {
+        id: "mailcow",
+        name: "mailcow",
+        imap: { port: 993, tls: "implicit" },
+        smtp: { port: 465, tls: "implicit" },
+      },
+    ]);
+    await user.type(screen.getByLabelText("Почтовый адрес"), "person@example.test");
+    await user.type(screen.getByLabelText("Пароль"), "test");
+    await user.click(screen.getByRole("button", { name: "Подключить" }));
+    expect(onConnect).not.toHaveBeenCalled();
+    await user.type(
+      screen.getByLabelText("Адрес почтового сервера организации"),
+      "mail.example.test",
+    );
+    await user.click(screen.getByRole("button", { name: "Подключить" }));
+    expect(onConnect).toHaveBeenCalledExactlyOnceWith({
+      email: "person@example.test",
+      password: "test",
+      username: undefined,
+      imap: { host: "mail.example.test", port: 993, tls: "implicit" },
+      smtp: { host: "mail.example.test", port: 465, tls: "implicit" },
+    });
+  });
+
+  it("uses a configured shared server without requesting it", async () => {
+    const user = userEvent.setup();
+    const { onConnect } = renderDialog([
+      {
+        id: "mailcow",
+        name: "mailcow",
+        serverHost: "mail.example.test",
+        imap: { port: 993, tls: "implicit" },
+        smtp: { port: 465, tls: "implicit" },
+      },
+    ]);
+    expect(screen.queryByLabelText("Адрес почтового сервера организации")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Почтовый адрес"), "person@example.test");
+    await user.type(screen.getByLabelText("Пароль"), "test");
+    await user.click(screen.getByRole("button", { name: "Подключить" }));
+    expect(onConnect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        imap: { host: "mail.example.test", port: 993, tls: "implicit" },
+        smtp: { host: "mail.example.test", port: 465, tls: "implicit" },
+      }),
+    );
   });
 
   it("preserves credentials and custom settings when switching between choices", async () => {

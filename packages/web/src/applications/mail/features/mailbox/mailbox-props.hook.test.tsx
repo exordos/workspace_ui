@@ -242,7 +242,6 @@ it("moves a fixed selection two at a time and retries only the failed message", 
 
   const user = userEvent.setup();
   render(<Inbox />);
-  await user.click(screen.getByRole("button", { name: "Select" }));
   for (const { subject } of [dto, unreadItem, third]) {
     await user.click(screen.getByRole("checkbox", { name: `Select ${subject}` }));
   }
@@ -251,8 +250,8 @@ it("moves a fixed selection two at a time and retries only the failed message", 
   await vi.waitFor(() => expect(checked).toEqual([unreadItem.uuid]));
   expect(posted).toEqual([dto.uuid, unreadItem.uuid]);
 
-  await user.click(screen.getByRole("button", { name: "Done" }));
-  await user.click(screen.getByRole("button", { name: "Select" }));
+  screen.getByRole("checkbox", { name: `Select ${fourth.subject}` }).focus();
+  await user.keyboard("{Escape}");
   await user.click(screen.getByRole("checkbox", { name: `Select ${fourth.subject}` }));
   releaseFirst.resolve();
   expect(await screen.findByText("Changed: 2. Failed: 1. Move failed")).toBeVisible();
