@@ -621,6 +621,7 @@ interface WorkspaceMessageAuthorGroupViewProps {
   readRequestBoundariesByTopic: ReadonlyMap<string, WorkspaceReadRequestBoundary>;
   selectionMode: boolean;
   usersById: UsersById;
+  authorAvatar?: string | null;
 }
 
 const WorkspaceMessageAuthorGroupView = React.memo(function WorkspaceMessageAuthorGroupView({
@@ -641,6 +642,7 @@ const WorkspaceMessageAuthorGroupView = React.memo(function WorkspaceMessageAuth
   readRequestBoundariesByTopic,
   selectionMode,
   usersById,
+  authorAvatar,
 }: WorkspaceMessageAuthorGroupViewProps): React.ReactElement {
   const firstMessage = group.messages[0];
   const serviceGroup = firstMessage != null && isWorkspaceServiceMessage(firstMessage);
@@ -723,7 +725,7 @@ const WorkspaceMessageAuthorGroupView = React.memo(function WorkspaceMessageAuth
               size="lg"
               interactive
               className="bg-bg-elevated text-accent-soft"
-              avatarUrn={passiveLoadersEnabled ? author?.avatarUrl : null}
+              avatarUrn={passiveLoadersEnabled ? (author?.avatarUrl ?? authorAvatar) : null}
               imageLoading="lazy"
               presence={presence}
             >
@@ -962,10 +964,18 @@ const WorkspaceMessageListContent: React.FC<
   }, [anchorHandoffPending, firstUnreadUuid, initialPositionReady]);
 
   const usersById = useUsersById();
+  const authorProfiles = useMemo(() => {
+    const profiles = new Map<string, NonNullable<MessengerMessage["authorProfile"]>>();
+    for (const message of messages) {
+      if (message.authorProfile) profiles.set(message.authorUuid, message.authorProfile);
+    }
+    return profiles;
+  }, [messages]);
   const effectiveResolveAuthorLabel = useCallback(
     (authorUuid: MessengerUuid) =>
-      resolveWorkspaceAuthorLabel(authorUuid, resolveAuthorLabel, usersById),
-    [resolveAuthorLabel, usersById],
+      resolveWorkspaceAuthorLabel(authorUuid, resolveAuthorLabel, usersById) ??
+      authorProfiles.get(authorUuid)?.displayName,
+    [authorProfiles, resolveAuthorLabel, usersById],
   );
   const listItems = useMemo<readonly WorkspaceMessageListItem[]>(() => {
     // The canonical store keeps only server snapshots. Local rows are merged
@@ -1506,6 +1516,7 @@ const WorkspaceMessageListContent: React.FC<
                   readRequestBoundariesByTopic={readRequestBoundariesByTopic}
                   selectionMode={selectionMode}
                   usersById={usersById}
+                  authorAvatar={authorProfiles.get(authorGroup.authorUuid)?.avatarUrl}
                 />
               </React.Fragment>
             );

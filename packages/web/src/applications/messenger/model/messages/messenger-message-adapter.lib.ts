@@ -2,6 +2,7 @@ import type {
   WorkspaceMessengerMessageDto,
   WorkspaceMessengerMessagePayloadDto,
 } from "~/shared/api/messenger.types";
+import { isWorkspaceAvatarUrn } from "~/shared/lib/workspace-avatar-urn.lib";
 import { conversationIdForTopic } from "../messenger-ids.lib";
 import type { MessengerMessage, MessengerMessagePayload } from "../messenger.types";
 
@@ -15,6 +16,14 @@ export function adaptMessengerMessage(dto: WorkspaceMessengerMessageDto): Messen
     streamUuid: dto.stream_uuid,
     topicUuid: dto.topic_uuid,
     authorUuid: dto.author_uuid,
+    ...(dto.author_profile && {
+      authorProfile: {
+        displayName: dto.author_profile.display_name,
+        avatarUrl: isWorkspaceAvatarUrn(dto.author_profile.avatar)
+          ? dto.author_profile.avatar
+          : null,
+      },
+    }),
     userUuid: dto.user_uuid,
     payload: adaptMessengerMessagePayload(dto.payload),
     ...(dto.poll_state == null
