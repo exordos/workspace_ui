@@ -6,6 +6,18 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.1] — 2026-12-14
+
+### Changed
+
+- Place message bookmarks next to the timestamp when they fit and in the upper corner
+  otherwise. Update the bookmark immediately and restore its previous state if saving fails.
+- Allow resizing the folder pane in Mail.
+
+### Fixed
+
+- Keep HTML mail layouts stable while inline images load, and reuse cached image files.
+
 ## [0.12.0] — 2026-12-14
 
 ### Added
