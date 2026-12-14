@@ -172,6 +172,15 @@ const DOCUMENT_STYLES = `
   #mail-content img[data-mail-image] { max-width: 100% !important; height: auto !important; }
   #mail-content img[data-mail-image]:not([src]),
   #mail-content img[data-mail-image][src] + [data-mail-image-fallback] { display: none !important; }
+  #mail-content [data-mail-pending] {
+    background: color-mix(in srgb, currentColor 9%, transparent);
+    border-radius: 4px;
+    min-height: 1.5em;
+    min-width: min(6em, 100%);
+    overflow: hidden;
+    text-indent: -9999px;
+    white-space: nowrap;
+  }
   [data-mail-image-fallback] { display: inline-block; max-width: 100%; vertical-align: middle; }
 `;
 
@@ -311,6 +320,7 @@ function normalizeImage(
 
   const fallback = image.ownerDocument.createElement("span");
   fallback.dataset.mailImageFallback = "";
+  if (contentId != null) fallback.dataset.mailPending = "";
   fallback.textContent = image.alt || fallbackLabel;
   if (width != null) fallback.style.width = `${width}px`;
   if (width != null && height != null) fallback.style.aspectRatio = `${width} / ${height}`;

@@ -6,7 +6,7 @@ import type { RefObject } from "react";
 interface MailReaderHtmlProps {
   document: string;
   images: readonly MailReaderImage[];
-  inlineImageUrls: ReadonlyMap<string, string>;
+  inlineImageUrls: ReadonlyMap<string, string | null>;
   allowExternalImages: boolean;
   title: string;
   frameRef: RefObject<HTMLIFrameElement | null>;
@@ -71,13 +71,16 @@ function connectFrame(frame: HTMLIFrameElement, canvas: HTMLElement): () => void
 function applyImageSources(
   canvas: HTMLElement,
   images: readonly MailReaderImage[],
-  inlineImageUrls: ReadonlyMap<string, string>,
+  inlineImageUrls: ReadonlyMap<string, string | null>,
   allowExternalImages: boolean,
 ): void {
   for (const image of canvas.querySelectorAll<HTMLImageElement>("img[data-mail-image]")) {
     const source = images[Number(image.dataset.mailImage)];
     if (source == null) continue;
     const url = source.kind === "inline" ? inlineImageUrls.get(source.contentId) : source.url;
+    if (source.kind === "inline") {
+      image.nextElementSibling?.toggleAttribute("data-mail-pending", url === undefined);
+    }
     if (url == null || (source.kind === "external" && !allowExternalImages)) {
       image.removeAttribute("src");
       continue;

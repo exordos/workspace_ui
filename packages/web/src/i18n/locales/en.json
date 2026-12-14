@@ -2160,6 +2160,7 @@
       "loadError": "Could not refresh the outbox."
     },
     "sidebar": {
+      "resize": "Resize mail folders panel",
       "label": "Mail folders",
       "compose": "New message",
       "loading": "Loading mailboxes…",

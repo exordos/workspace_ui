@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
   useWorkspaceAuthStore,
   workspaceAuthLoginId,
@@ -8,11 +9,15 @@ import {
   triggerWorkspaceBrowserDownload,
 } from "~/features/workspace-file-download/workspace-file-download.lib";
 import { useTranslation } from "~/i18n/i18n";
-import type { WorkspaceRuntimeContextGetter } from "~/platform/sessions/workspace-runtime.lib";
+import {
+  workspaceRuntimeOwnerKey,
+  type WorkspaceRuntimeContextGetter,
+} from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceMailMessageDto } from "~/shared/api/mail-resource.types";
 import { MessengerApiError } from "~/shared/api/messenger-client";
 import { downloadWorkspaceFile, getWorkspaceFileMetadata } from "~/shared/api/messenger-files.api";
 import { toast } from "~/shared/lib/toast/toast";
+import { createWorkspaceFileResourceCache } from "~/shared/lib/workspace-file-loader.lib";
 import { parseWorkspaceMessageFileHref } from "~/shared/lib/workspace-message-render/workspace-message-file-reference.lib";
 import { mailReplyRecipients } from "../../model/drafts/mail-draft-response.lib";
 import { captureMailRequestContext } from "../../model/mail-request-context.lib";
@@ -45,7 +50,8 @@ function captureReaderFileRequest(
   const runtime = getRuntimeContext();
   if (runtime == null) return;
   const { sessionSelectionGeneration } = useWorkspaceAuthStore.getState();
-  const request = captureMailRequestContext(getRuntimeContext, signal);
+  // The shared loader replaces the consumer signal with its own for token refresh and download.
+  const request = captureMailRequestContext(getRuntimeContext);
   if (request == null) return;
 
   // Token rotation keeps the selection generation of the active login.
@@ -61,7 +67,13 @@ function captureReaderFileRequest(
       isAvailable()
     );
   };
-  if (isCurrent()) return { messengerOptions: request.messengerOptions, isCurrent };
+  if (isCurrent())
+    return {
+      messengerOptions: { ...request.messengerOptions, signal },
+      isCurrent,
+      ownerKey: workspaceRuntimeOwnerKey(runtime),
+      runtimeGeneration: runtime.runtimeGeneration,
+    };
 }
 
 export function useMailReaderProps(
@@ -89,10 +101,21 @@ export function useMailReaderProps(
     latestAvailability.current = isAvailable;
   }, [isAvailable]);
 
+  // Refreshes can replace the DTO while keeping the same CID-to-file mapping.
+  const stabilizeFiles = useShallow((files: ReturnType<typeof getMailInlineImageFiles>) => files);
+  const files = stabilizeFiles(
+    useMemo(
+      () => getMailInlineImageFiles(inlineImages, attachmentUrns ?? []),
+      [inlineImages, attachmentUrns],
+    ),
+  );
+  const imageCache = useMemo(
+    () => createWorkspaceFileResourceCache({ maxEntries: 64, maxBytes: 16 * 1024 * 1024 }),
+    [],
+  );
+  useEffect(() => () => imageCache.clear(), [imageCache]);
   const loadInlineImage = useMemo(() => {
-    if (messageUuid == null || inlineImages == null || attachmentUrns == null) return;
-    const files = getMailInlineImageFiles(inlineImages, attachmentUrns);
-    if (files.size === 0) return;
+    if (messageUuid == null || files.size === 0) return;
 
     return async (contentId: string, signal: AbortSignal) => {
       const fileUuid = files.get(contentId);
@@ -103,16 +126,19 @@ export function useMailReaderProps(
       if (request == null) return;
 
       try {
-        const { blob } = await downloadWorkspaceFile(
-          { ...request.messengerOptions, binaryCache: "no-store" },
+        const { blob } = await imageCache.load({
+          ownerKey: request.ownerKey,
+          runtimeGeneration: request.runtimeGeneration,
           fileUuid,
-        );
+          requestOptions: { ...request.messengerOptions, binaryCache: "no-store" },
+          signal,
+        });
         if (request.isCurrent()) return blob;
       } catch {
         // A missing or unreadable inline attachment keeps its alternative text.
       }
     };
-  }, [attachmentUrns, getRuntimeContext, inlineImages, messageUuid]);
+  }, [files, getRuntimeContext, imageCache, messageUuid]);
 
   useEffect(() => {
     const downloads = pending.current;

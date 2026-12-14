@@ -17,14 +17,7 @@ import type { ReactNode, SubmitEvent } from "react";
 import "./mail-sidebar.css";
 
 export type MailFolderKind =
-  | "inbox"
-  | "starred"
-  | "sent"
-  | "drafts"
-  | "archive"
-  | "spam"
-  | "trash"
-  | "custom";
+  "inbox" | "starred" | "sent" | "drafts" | "archive" | "spam" | "trash" | "custom";
 
 /** Folder data shown in the navigation. The sender supplies custom folder names. */
 export interface MailSidebarFolder {
@@ -592,7 +585,17 @@ export function MailSidebar({
     <Sidebar
       as="aside"
       aria-label={t("mail.sidebar.label")}
-      className={`flex min-h-0 w-[317px] min-w-0 shrink-0 flex-col rounded-lg bg-sidebar-bg px-2 pt-5 max-lg:w-60 ${className}`.trim()}
+      resize={{
+        name: "workspace-mail-sidebar-width",
+        handleClassName: "z-sticky",
+        label: t("mail.sidebar.resize"),
+        defaultWidth: Math.max(180, Math.min(317, Math.round(window.innerWidth * 0.2))),
+        getBounds: () => ({
+          min: 180,
+          max: Math.max(180, Math.min(600, Math.round(window.innerWidth * 0.4))),
+        }),
+      }}
+      className={`flex min-h-0 min-w-0 shrink-0 flex-col rounded-lg bg-sidebar-bg px-2 pt-5 ${className}`.trim()}
     >
       {onCompose != null ? (
         <Button

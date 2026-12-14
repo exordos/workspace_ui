@@ -71,6 +71,10 @@ function openAttachment() {
   fireEvent.click(screen.getByRole("button", { name: "Open Attachment 1" }));
 }
 
+function inlineImageResponse() {
+  return new Response("image", { headers: { "Content-Type": "image/png" } });
+}
+
 function renderInlineImageLoader(
   inlineImages: unknown = logoInlineImages,
   isAvailable = () => true,
@@ -296,6 +300,82 @@ describe("Connected MailReader", () => {
       `${filePath}/actions/download`,
     ]);
     expect(screen.getByText("Message body")).toBeVisible();
+  });
+
+  it("keeps the loader across equivalent refreshes and reuses bytes after reopening", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("image", { headers: { "Content-Type": "image/png" } }));
+    vi.stubGlobal("fetch", fetchImpl);
+    const { result, rerender } = renderHook(
+      ({ open }) => {
+        const message = {
+          ...record.message,
+          attachment_urns: [...(record.message.attachment_urns ?? [])],
+          payload: { ...record.message.payload, inline_images: { ...logoInlineImages } },
+        };
+        return useMailReaderProps(open ? { ...record, message } : null, {
+          getRuntimeContext: useWorkspaceAuthStore.getState().getCurrentRuntimeContext,
+          isAvailable: () => true,
+        })?.thread.messages[0]?.loadInlineImage;
+      },
+      { initialProps: { open: true } },
+    );
+    const load = result.current;
+    const signal = new AbortController().signal;
+    const blob = await load?.("logo@example.test", signal);
+    expect(blob).toBeDefined();
+    rerender({ open: true });
+    expect(result.current).toBe(load);
+    rerender({ open: false });
+    expect(result.current).toBeUndefined();
+    rerender({ open: true });
+    expect(await result.current?.("logo@example.test", signal)).toBe(blob);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("shares one file request across inline references when one consumer cancels", async () => {
+    const response = Promise.withResolvers<void>();
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockImplementation(() => response.promise.then(inlineImageResponse));
+    vi.stubGlobal("fetch", fetchImpl);
+    const load = renderInlineImageLoader({
+      ...logoInlineImages,
+      "copy@example.test": `urn:file:${fileUuid}`,
+    });
+    const first = new AbortController();
+    const original = load?.("logo@example.test", first.signal);
+    const copy = load?.("copy@example.test", new AbortController().signal);
+    first.abort();
+    response.resolve();
+    await expect(original).resolves.toBeUndefined();
+    await expect(copy).resolves.toMatchObject({ type: "image/png" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks access before serving cached bytes and isolates account selections", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockImplementation(() => Promise.resolve(inlineImageResponse()));
+    vi.stubGlobal("fetch", fetchImpl);
+    let allowed = true;
+    const load = renderInlineImageLoader(logoInlineImages, () => allowed);
+    const signal = new AbortController().signal;
+    const initial = await load?.("logo@example.test", signal);
+    expect(initial).toBeDefined();
+    allowed = false;
+    await expect(load?.("logo@example.test", signal)).resolves.toBeUndefined();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    allowed = true;
+    const auth = useWorkspaceAuthStore.getState();
+    auth.setCurrentAccountId(null);
+    auth.setCurrentAccountId("mail-reader-test");
+    const next = await load?.("logo@example.test", signal);
+    expect(next).toBeDefined();
+    expect(next).not.toBe(initial);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it("loads a mapped inline file with the active Workspace credentials", async () => {

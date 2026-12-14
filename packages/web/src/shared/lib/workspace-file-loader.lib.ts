@@ -125,7 +125,13 @@ export function subscribeWorkspaceFileResourceInvalidation(
 }
 
 function requestKey(options: WorkspaceFileLoaderOptions): string {
-  return JSON.stringify([options.ownerKey, options.runtimeGeneration, options.fileUuid]);
+  // A no-store consumer must never join a download that can use the browser cache.
+  return JSON.stringify([
+    options.ownerKey,
+    options.runtimeGeneration,
+    options.fileUuid,
+    options.requestOptions.binaryCache === "no-store",
+  ]);
 }
 
 function abortReason(signal: AbortSignal): Error {
@@ -152,7 +158,10 @@ function createPendingRequest(options: WorkspaceFileLoaderOptions): PendingReque
   const fileKey = fileCacheKey(options.ownerKey, options.fileUuid);
   const invalidation = invalidationsByFileKey.get(fileKey);
   const invalidationVersion = currentInvalidationVersion(options.ownerKey, options.fileUuid);
-  const needsFreshBytes = (invalidation?.refreshedVersion ?? 0) < invalidationVersion;
+  // A no-store download bypasses HTTP caching without refreshing its saved copy.
+  const needsFreshBytes =
+    options.requestOptions.binaryCache !== "no-store" &&
+    (invalidation?.refreshedVersion ?? 0) < invalidationVersion;
   const promise = downloadWorkspaceFile(
     {
       ...options.requestOptions,
