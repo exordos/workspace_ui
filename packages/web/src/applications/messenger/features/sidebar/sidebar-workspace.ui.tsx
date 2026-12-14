@@ -28,7 +28,6 @@ import {
   workspaceMessengerStreamRoute,
   workspaceMessengerTopicRoute,
 } from "~/shared/lib/workspace-messenger-route.lib";
-import { Avatar } from "~/shared/ui/avatar";
 import { Icon } from "~/shared/ui/icon";
 import { Spinner } from "~/shared/ui/loading";
 import { ScrollArea } from "~/shared/ui/scroll-area";
@@ -457,6 +456,50 @@ const WorkspaceSidebarTopics = React.memo(function WorkspaceSidebarTopics({
   );
 });
 
+function SidebarStreamAvatar({
+  stream,
+  size,
+}: Readonly<{ stream: MessengerSidebarStreamItem; size: "md" | "sm" }>) {
+  const isDirectPrivate = stream.uiKind === "directPrivate";
+  const avatarLabel = stream.title.slice(0, 1);
+  const showLockBadge = !isDirectPrivate && stream.encryption && !!stream.avatarUrl;
+  const avatarContent =
+    stream.encryption && !showLockBadge ? (
+      <span role="img" aria-label={t("e2ee.protectedChat")}>
+        <Icon name="chatLock" size={24} className="text-text-primary" />
+      </span>
+    ) : (
+      avatarLabel
+    );
+
+  return (
+    <>
+      <WorkspaceAvatar
+        size={size}
+        interactive
+        avatarUrn={stream.avatarUrl}
+        presence={isDirectPrivate ? stream.presence : undefined}
+        style={
+          isDirectPrivate
+            ? undefined
+            : { backgroundColor: resolveAvatarBackgroundColor(stream.color) }
+        }
+      >
+        {avatarContent}
+      </WorkspaceAvatar>
+      {showLockBadge && (
+        <span
+          role="img"
+          aria-label={t("e2ee.protectedChat")}
+          className="pointer-events-none absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-bg-elevated text-text-primary shadow-sm"
+        >
+          <Icon name="chatLock" size={12} />
+        </span>
+      )}
+    </>
+  );
+}
+
 const WorkspaceSidebarStreamRow = React.memo(function WorkspaceSidebarStreamRow({
   stream,
   expanded,
@@ -499,14 +542,6 @@ const WorkspaceSidebarStreamRow = React.memo(function WorkspaceSidebarStreamRow(
   // Highlight only the active route — never “expanded”.
   const rowSurfaceClass = sidebarRowClass(isActive);
   const isDirectPrivate = stream.uiKind === "directPrivate";
-  const avatarLabel = stream.title.slice(0, 1);
-  const avatarContent = stream.encryption ? (
-    <span role="img" aria-label={t("e2ee.protectedChat")}>
-      <Icon name="chatLock" size={24} className="text-text-primary" />
-    </span>
-  ) : (
-    avatarLabel
-  );
   const title = stream.title;
   const statusEmoji = isDirectPrivate ? (stream.statusEmoji ?? null) : null;
   const statusText =
@@ -582,24 +617,7 @@ const WorkspaceSidebarStreamRow = React.memo(function WorkspaceSidebarStreamRow(
               className="group/avatar relative z-10 shrink-0 self-start rounded-full focus-visible:outline-none"
               onClick={handleStreamLinkClick}
             >
-              {isDirectPrivate ? (
-                <WorkspaceAvatar
-                  size={avatarSize}
-                  interactive
-                  avatarUrn={stream.avatarUrl}
-                  presence={stream.presence ?? null}
-                >
-                  {avatarContent}
-                </WorkspaceAvatar>
-              ) : (
-                <Avatar
-                  size={avatarSize}
-                  interactive
-                  style={{ backgroundColor: resolveAvatarBackgroundColor(stream.color) }}
-                >
-                  {avatarContent}
-                </Avatar>
-              )}
+              <SidebarStreamAvatar stream={stream} size={avatarSize} />
             </Link>
           )}
           <div className={sidebarChatRowBodyClass(compact)}>

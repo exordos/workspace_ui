@@ -7,6 +7,14 @@ import {
   loadWorkspaceFile,
 } from "./workspace-file-loader.lib";
 
+export const WORKSPACE_AVATAR_MIME_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+]);
+export const WORKSPACE_AVATAR_ACCEPT = [...WORKSPACE_AVATAR_MIME_TYPES].join(",");
+
 export interface WorkspaceAvatarRuntimeScope {
   ownerKey: string;
   runtimeGeneration: number;

@@ -18,7 +18,7 @@ import {
   adaptMessengerStreamBinding,
   adaptMessengerTopic,
 } from "../../model/chats/messenger-catalog-adapters.lib";
-import { preserveConfirmedStreamKeySharing } from "../../model/chats/messenger-stream-key-sharing.lib";
+import { preserveConfirmedStreamSettings } from "../../model/chats/messenger-stream-settings.lib";
 import {
   getMessengerStoreForOwner,
   restoreMessengerStream,
@@ -589,7 +589,7 @@ function applyStreamRealtimeEvent(
   const stream =
     event.kind === "stream.created"
       ? snapshot
-      : preserveConfirmedStreamKeySharing(snapshot, store.streamsById[snapshot.uuid]);
+      : preserveConfirmedStreamSettings(snapshot, store.streamsById[snapshot.uuid]);
   const previousFoldersById = store.foldersById;
   store.upsertStream(ownerKey, stream);
   const writes: (Promise<void> | void)[] = [];

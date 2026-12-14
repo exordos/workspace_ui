@@ -78,6 +78,15 @@ vi.mock("~/features/user-profile/user-profile.api", () => ({
   fetchRealmProfileFieldDefinitions: vi.fn(),
 }));
 
+function confirmProfileAvatarPreview() {
+  const dialog = within(screen.getByRole("dialog"));
+  const apply = dialog.getByRole("button", { name: t("settings.applyAvatar") });
+  expect(apply).toBeDisabled();
+  fireEvent.load(screen.getByRole("dialog").querySelector('img[src="blob:avatar-preview"]')!);
+  expect(apply).toBeEnabled();
+  fireEvent.click(apply);
+}
+
 describe("RightPanelShell personal-info subview", () => {
   const workspaceUserUuid = "a225223c-637c-4afa-918f-5f2798b9305f";
 
@@ -504,9 +513,12 @@ describe("RightPanelShell personal-info subview", () => {
     fireEvent.change(await screen.findByLabelText(t("settings.profileFirstName")), {
       target: { value: "Alicia" },
     });
+    fireEvent.click(screen.getByTestId("right-panel-profile-edit-avatar"));
+    fireEvent.click(screen.getByTestId("right-panel-edit-avatar-choose-gallery"));
     fireEvent.change(screen.getByTestId("right-panel-edit-avatar-gallery-input"), {
       target: { files: [new File(["avatar"], "avatar.png", { type: "image/png" })] },
     });
+    confirmProfileAvatarPreview();
     fireEvent.click(screen.getByTestId("right-panel-profile-save"));
     expect(await screen.findByTestId("right-panel-edit-avatar-error")).toHaveTextContent(
       t("settings.avatarUpdateError"),
@@ -531,6 +543,10 @@ describe("RightPanelShell personal-info subview", () => {
     fireEvent.click(screen.getByTestId("right-panel-profile-edit-avatar"));
 
     expect(screen.getByTestId("right-panel-edit-avatar-dialog")).toBeInTheDocument();
+    const modal = within(screen.getByRole("dialog"));
+    expect(modal.getByText("Alice Workspace")).toBeVisible();
+    expect(modal.getByText(t("settings.avatarHint", { maxSizeMb: 25 }))).toBeVisible();
+    expect(screen.queryByText(t("channel.avatarEncryptionNotice"))).not.toBeInTheDocument();
     // Keep the camera action hidden until taking photos is supported.
     expect(screen.queryByTestId("right-panel-edit-avatar-take-photo")).not.toBeInTheDocument();
     expect(screen.getByTestId("right-panel-edit-avatar-choose-gallery")).toHaveTextContent(
@@ -586,9 +602,16 @@ describe("RightPanelShell personal-info subview", () => {
     fireEvent.change(screen.getByTestId("right-panel-edit-avatar-gallery-input"), {
       target: { files: [file] },
     });
+    confirmProfileAvatarPreview();
 
     const editAvatar = screen.getByTestId("right-panel-profile-edit-avatar");
     expect(editAvatar.querySelector("img")).toHaveAttribute("src", "blob:avatar-preview");
+    fireEvent.click(editAvatar);
+    expect(screen.getByRole("dialog").querySelector("img")).toHaveAttribute(
+      "src",
+      "blob:avatar-preview",
+    );
+    fireEvent.click(screen.getByTestId("right-panel-edit-avatar-cancel"));
     expect(uploadOwnAvatarMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId("right-panel-edit-avatar-dialog")).not.toBeInTheDocument();
 
@@ -623,6 +646,12 @@ describe("RightPanelShell personal-info subview", () => {
     fireEvent.click(screen.getByTestId("right-panel-profile-edit"));
     fireEvent.click(screen.getByTestId("right-panel-profile-edit-avatar"));
     fireEvent.click(screen.getByTestId("right-panel-edit-avatar-remove"));
+    expect(screen.getByRole("dialog").querySelector("img")).toHaveAttribute(
+      "src",
+      "https://secure.gravatar.com/avatar/c160f8cc69a4f0bf2b0362752353d060?d=identicon&s=500",
+    );
+    expect(removeOwnAvatarMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: t("settings.applyAvatar") }));
 
     await waitFor(() => {
       expect(
@@ -660,6 +689,7 @@ describe("RightPanelShell personal-info subview", () => {
     fireEvent.change(screen.getByTestId("right-panel-edit-avatar-gallery-input"), {
       target: { files: [file] },
     });
+    confirmProfileAvatarPreview();
     fireEvent.click(screen.getByTestId("right-panel-profile-cancel"));
 
     expect(uploadOwnAvatarMock).not.toHaveBeenCalled();

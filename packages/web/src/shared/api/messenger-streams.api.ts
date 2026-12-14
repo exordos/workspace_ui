@@ -2,6 +2,7 @@ import { getStreamTopics } from "./messenger-topics.api";
 import {
   messengerGetJson,
   messengerPostJson,
+  messengerRequestFormDataResult,
   messengerRequestJsonResult,
   paginationParams,
   parseDto,
@@ -123,6 +124,28 @@ export async function updateStream(
     body,
   );
   return parseDto(data, isWorkspaceMessengerStreamDto, "messenger stream response");
+}
+
+export async function updateStreamAvatar(
+  options: MessengerClientOptions,
+  streamUuid: string,
+  file: File | null,
+): Promise<WorkspaceMessengerStreamDto> {
+  const actions = `/streams/${encodeURIComponent(streamUuid)}/actions`;
+  let data: unknown;
+  if (file === null) {
+    data = await messengerPostJson(`${actions}/avatar_reset/invoke`, options, {});
+  } else {
+    const form = new FormData();
+    form.append("file", file);
+    const response = await messengerRequestFormDataResult(
+      `${actions}/avatar_upload/invoke`,
+      options,
+      form,
+    );
+    data = response.data;
+  }
+  return parseDto(data, isWorkspaceMessengerStreamDto, "messenger stream avatar response");
 }
 
 export async function deleteStream(

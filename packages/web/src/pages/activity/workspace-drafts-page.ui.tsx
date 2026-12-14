@@ -76,7 +76,7 @@ function DraftCard({
   const streamName = stream?.name.trim() || draft.streamUuid;
   const topicName = topic?.name.trim() || draft.topicUuid;
   const isDirect = directUserUuid != null;
-  const avatarUrn = directUser?.avatarUrl ?? null;
+  const avatarUrn = isDirect ? directUser?.avatarUrl : stream?.avatarUrn;
   const avatarStyle = isDirect ? undefined : channelAvatarStyle(stream?.color);
   const isConsumed = draft.disposition === "consumed";
   const canOpen = !isConsumed;

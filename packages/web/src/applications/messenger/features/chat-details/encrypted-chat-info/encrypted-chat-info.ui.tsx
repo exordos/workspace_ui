@@ -1,6 +1,5 @@
 import { useId, useState } from "react";
 import { t } from "~/i18n/i18n";
-import { resolveAvatarBackgroundColor } from "~/shared/lib/avatar-color.lib";
 import { Avatar } from "~/shared/ui/avatar";
 import { Button } from "~/shared/ui/button";
 import { Icon } from "~/shared/ui/icon";
@@ -9,6 +8,7 @@ import { PanelMenuRow } from "~/shared/ui/panel-menu-row";
 import { ScrollArea } from "~/shared/ui/scroll-area";
 import { SelectableRow } from "~/shared/ui/selectable-row";
 import { WorkspaceMemberCard } from "~/shared/ui/workspace-member-card";
+import { ChannelInfoAvatar } from "../channel-info-avatar.ui";
 import cachedUrl from "./assets/cached.svg";
 import settingsUrl from "./assets/instant-mix.svg";
 import type {
@@ -586,14 +586,9 @@ export const EncryptedChatInfo = (props: EncryptedChatInfoProps) => {
         {screen === "info" ? (
           <>
             <div className="flex items-center gap-4 px-4">
-              <Avatar
-                size="xl"
-                style={{ backgroundColor: resolveAvatarBackgroundColor(props.color) }}
-              >
-                <span role="img" aria-label={t("e2ee.protectedChat")}>
-                  <Icon name="chatLock" size={40} className="text-text-primary" />
-                </span>
-              </Avatar>
+              {props.channelAvatar ?? (
+                <ChannelInfoAvatar encrypted title={title} color={props.color} />
+              )}
               <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <p className="truncate text-xl font-medium leading-5">{title}</p>
                 <p className="text-base leading-4 text-accent">{t("e2ee.protectedChat")}</p>

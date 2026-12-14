@@ -40,6 +40,7 @@ export interface EncryptedChatMemberView {
 export interface EncryptedChatInfoProps {
   readonly title: string;
   readonly color?: number | null;
+  readonly channelAvatar?: ReactNode;
   readonly participantsCount: number;
   readonly onlineCount: number;
   readonly keyInfo: EncryptedChatKeyInfo | null;

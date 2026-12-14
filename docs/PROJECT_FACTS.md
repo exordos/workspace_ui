@@ -90,6 +90,26 @@ GitHub fallback (requires repository access):
 
 These branch links can move. For a release or a cross-repository change, record the backend revision actually inspected. A missing local file or failed network request is not evidence that a backend capability is absent.
 
+### Channel avatars
+
+The stream catalog carries the optional `avatar` URN from REST and realtime.
+A missing field keeps older servers read-only. An explicit `null` restores the
+colored initial or protected-chat lock. The sidebar, channel header, details
+and draft cards use the existing Workspace avatar loader. Direct chats keep
+the partner's profile photo.
+
+Owners and administrators of active channels can select a PNG, JPEG, GIF or
+WebP up to 25 MiB in channel info. The preview stays local until confirmation.
+The [avatar editor](../packages/web/src/features/workspace-avatar/avatar-editor-dialog.ui.tsx)
+previews both profile and channel photos. Applying a profile photo stages it
+until the user saves the profile. Confirming a channel photo saves it directly.
+Protected channels provide a notice through the optional `warnings` prop.
+The [stream API](../packages/web/src/shared/api/messenger-streams.api.ts)
+sends multipart `file` to `avatar_upload` or empty JSON to `avatar_reset`.
+The returned stream and `stream.updated` events carry the confirmed avatar.
+Avatar images in protected channels are server-readable metadata available to
+members without a chat key.
+
 ## HEIC attachments
 
 The composer uploads the original HEIC/HEIF file. The chat and media viewer can

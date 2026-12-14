@@ -35,6 +35,7 @@ import {
   toggleMessengerTopicDone,
   unarchiveMessengerStream,
   unpinMessengerFolderItem,
+  updateMessengerStreamAvatar,
   updateMessengerStreamKeySharing,
   updateMessengerStreamNotificationMode,
 } from "./messenger-sidebar-actions.lib";
@@ -207,6 +208,452 @@ describe("messenger sidebar actions", () => {
     await deleteWorkspaceMessengerCacheDatabase();
     resetWorkspaceMessengerCacheDbSingletonForTests();
     useWorkspaceAuthStore.setState({ sessions: [], currentAccountId: null });
+  });
+
+  describe("channel avatars", () => {
+    const avatar = `urn:image:${TOPIC_A}`;
+    const file = new File(["image"], "photo.png", { type: "image/png" });
+
+    const createdAt = "2026-06-22T10:13:00Z";
+    const message = {
+      uuid: "ebbf871c-0f38-47a5-9d53-f1118b64e672",
+      conversationId: `topic:${STREAM_A}:${TOPIC_A}`,
+      projectId: PROJECT_A,
+      streamUuid: STREAM_A,
+      topicUuid: TOPIC_A,
+      authorUuid: USER_A,
+      userUuid: USER_A,
+      payload: { kind: "markdown", content: "Message" },
+      read: true,
+      pinned: false,
+      starred: false,
+      isOwn: true,
+      reactions: {},
+      reactionUserUuidsByEmojiName: {},
+      ownReactionUuidsByEmojiName: {},
+      createdAt,
+      updatedAt: createdAt,
+    } as const;
+
+    it.each(["avatar", "key sharing"])(
+      "keeps a message received by another tab while the %s request is pending",
+      async (kind) => {
+        const runtimeContext = createRuntimeContext();
+        const ownerKey = prepareStoreOwner(runtimeContext);
+        const initial = createStreamDto({
+          encryption: true,
+          avatar,
+          allow_key_sharing_by_holders: true,
+        });
+        seedStream(ownerKey, initial);
+        await upsertMessengerStreamCache(ownerKey, adaptMessengerStream(initial));
+        const response = createDeferred<WorkspaceMessengerStreamDto>();
+        const options = { runtimeContext, streamUuid: STREAM_A };
+        const pending =
+          kind === "avatar"
+            ? updateMessengerStreamAvatar({
+                ...options,
+                file: null,
+                client: { updateStreamAvatar: () => response.promise },
+              })
+            : updateMessengerStreamKeySharing({
+                ...options,
+                allowKeySharingByHolders: false,
+                client: { updateStream: () => response.promise },
+              });
+        await messengerCacheDb.writeRealtimeMessages(ownerKey, [message]);
+        const snapshot = {
+          ...initial,
+          updated_at: "2026-06-22T10:12:00Z",
+          ...(kind === "avatar" ? { avatar: null } : { allow_key_sharing_by_holders: false }),
+        };
+        response.resolve(snapshot);
+        await pending;
+        const cached = await readMessengerCatalogCache(ownerKey);
+        expect(cached.streams[0]).toMatchObject({
+          lastMessageUuid: message.uuid,
+          updatedAt: snapshot.updated_at,
+          avatarUrn: snapshot.avatar,
+          allowKeySharingByHolders: snapshot.allow_key_sharing_by_holders,
+        });
+        expect(cached.conversations[0]?.lastMessageUuid).toBe(message.uuid);
+      },
+    );
+
+    it("keeps a later message while archiving a channel with a reset avatar", async () => {
+      const runtimeContext = createRuntimeContext();
+      const ownerKey = prepareStoreOwner(runtimeContext);
+      seedStream(ownerKey, createStreamDto({ avatar }));
+      const response = createDeferred<WorkspaceMessengerStreamDto>();
+      const archive = archiveMessengerStream({
+        runtimeContext,
+        streamUuid: STREAM_A,
+        client: { archiveStream: () => response.promise },
+      });
+      useMessengerStore
+        .getState()
+        .applyMessagePointer(ownerKey, message, { [message.uuid]: message });
+      response.resolve(
+        createStreamDto({
+          is_archived: true,
+          avatar: null,
+          updated_at: "2026-06-22T10:12:00Z",
+        }),
+      );
+      await archive;
+
+      const expected = { avatarUrn: null, isArchived: true, lastMessageUuid: message.uuid };
+      expect(useMessengerStore.getState().streamsById[STREAM_A]).toMatchObject({
+        ...expected,
+        updatedAt: createdAt,
+      });
+      const cached = await readMessengerCatalogCache(ownerKey);
+      expect(cached.streams[0]).toMatchObject(expected);
+    });
+
+    it.each([
+      "notifications",
+      "message before notifications",
+      "message during archive",
+      "pending settings write",
+    ])("keeps confirmed settings through %s", async (order) => {
+      const runtimeContext = createRuntimeContext();
+      const ownerKey = prepareStoreOwner(runtimeContext);
+      const initial = createStreamDto({
+        avatar,
+        encryption: true,
+        allow_key_sharing_by_holders: true,
+      });
+      seedStream(ownerKey, initial);
+      await upsertMessengerStreamCache(ownerKey, adaptMessengerStream(initial));
+      const options = { runtimeContext, streamUuid: STREAM_A };
+      const snapshot = {
+        ...initial,
+        avatar: null,
+        allow_key_sharing_by_holders: false,
+        updated_at: "2026-06-22T10:12:00Z",
+      };
+      function receiveMessage() {
+        useMessengerStore
+          .getState()
+          .applyMessagePointer(ownerKey, message, { [message.uuid]: message });
+        return messengerCacheDb.writeRealtimeMessages(ownerKey, [message]);
+      }
+      const notify = () =>
+        updateMessengerStreamNotificationMode({
+          ...options,
+          notificationMode: "muted",
+          client: {
+            updateStreamNotifications: async () => {
+              if (order === "message before notifications") await receiveMessage();
+              return { ...snapshot, notification_mode: "muted" };
+            },
+          },
+        });
+      if (order === "message during archive") {
+        const original = messengerCacheDb.readMessengerCatalogCache;
+        vi.spyOn(messengerCacheDb, "readMessengerCatalogCache").mockImplementationOnce(
+          async (key) => {
+            const before = await original(key);
+            await receiveMessage();
+            return before;
+          },
+        );
+        await archiveMessengerStream({
+          ...options,
+          client: { archiveStream: () => Promise.resolve({ ...snapshot, is_archived: true }) },
+        });
+      } else if (order === "pending settings write") {
+        const sharing = updateMessengerStreamKeySharing({
+          ...options,
+          allowKeySharingByHolders: false,
+          client: {
+            updateStream: () =>
+              Promise.resolve({
+                ...initial,
+                allow_key_sharing_by_holders: false,
+                updated_at: "2026-06-22T10:11:00Z",
+              }),
+          },
+        });
+        await Promise.resolve();
+        await Promise.all([sharing, notify()]);
+      } else await notify();
+      const expected = {
+        avatarUrn: null,
+        allowKeySharingByHolders: false,
+        isArchived: order === "message during archive",
+        lastMessageUuid: order.startsWith("message") ? message.uuid : null,
+      };
+      expect(useMessengerStore.getState().streamsById[STREAM_A]).toMatchObject(expected);
+      const cached = await readMessengerCatalogCache(ownerKey);
+      expect(cached.streams[0]).toMatchObject(expected);
+    });
+
+    it("keeps an unarchive and a later picture when the picture reaches the cache first", async () => {
+      const runtimeContext = createRuntimeContext();
+      const ownerKey = prepareStoreOwner(runtimeContext);
+      const initial = createStreamDto({ avatar: null, is_archived: true });
+      seedStream(ownerKey, initial);
+      await upsertMessengerStreamCache(ownerKey, adaptMessengerStream(initial));
+      const response = createDeferred<WorkspaceMessengerStreamDto>();
+      const unarchive = unarchiveMessengerStream({
+        runtimeContext,
+        streamUuid: STREAM_A,
+        client: { unarchiveStream: () => response.promise },
+      });
+      const active = { ...initial, is_archived: false };
+      await upsertMessengerStreamCache(
+        ownerKey,
+        adaptMessengerStream({ ...active, avatar, updated_at: "2026-06-22T10:12:00Z" }),
+        { settingsOnly: true },
+      );
+      response.resolve({ ...active, updated_at: "2026-06-22T10:11:00Z" });
+      await unarchive;
+      const cached = await readMessengerCatalogCache(ownerKey);
+      expect(cached.streams[0]).toMatchObject({
+        avatarUrn: avatar,
+        isArchived: false,
+      });
+    });
+
+    it("does not restore a channel removed from the shared catalog while upload was pending", async () => {
+      const runtimeContext = createRuntimeContext();
+      const ownerKey = prepareStoreOwner(runtimeContext);
+      const initial = createStreamDto({ avatar: null });
+      seedStream(ownerKey, initial);
+      await messengerCacheDb.writeMessengerCatalogCache(
+        ownerKey,
+        { streams: [adaptMessengerStream(initial)], topics: [], folders: [], folderItems: [] },
+        { completeCatalog: true },
+      );
+      const response = createDeferred<WorkspaceMessengerStreamDto>();
+      const upload = updateMessengerStreamAvatar({
+        runtimeContext,
+        streamUuid: STREAM_A,
+        file,
+        client: { updateStreamAvatar: () => response.promise },
+      });
+      await messengerCacheDb.deleteMessengerStreamCatalogCache(ownerKey, STREAM_A);
+      response.resolve({ ...initial, avatar, updated_at: "2026-06-22T10:11:00Z" });
+      await upload;
+      const cached = await readMessengerCatalogCache(ownerKey);
+      expect(cached.streams).toEqual([]);
+    });
+
+    it("persists a reset within the same second as a whole-second catalog timestamp", async () => {
+      const runtimeContext = createRuntimeContext();
+      const ownerKey = prepareStoreOwner(runtimeContext);
+      const initial = createStreamDto({ avatar });
+      seedStream(ownerKey, initial);
+      await upsertMessengerStreamCache(ownerKey, adaptMessengerStream(initial));
+      await updateMessengerStreamAvatar({
+        runtimeContext,
+        streamUuid: STREAM_A,
+        file: null,
+        client: {
+          updateStreamAvatar: () =>
+            Promise.resolve({
+              ...initial,
+              avatar: null,
+              updated_at: "2026-06-22T10:10:00.100000Z",
+            }),
+        },
+      });
+      const cached = await readMessengerCatalogCache(ownerKey);
+      expect(cached.streams[0]?.avatarUrn).toBeNull();
+    });
+
+    it.each(["avatar", "key sharing", "archive", "notifications"])(
+      "picks up a change from another tab in the %s response before realtime catches up",
+      async (action) => {
+        const runtimeContext = createRuntimeContext();
+        const ownerKey = prepareStoreOwner(runtimeContext);
+        const initial = createStreamDto({
+          encryption: true,
+          avatar,
+          allow_key_sharing_by_holders: true,
+        });
+        seedStream(ownerKey, initial);
+        const options = { runtimeContext, streamUuid: STREAM_A };
+        const snapshot = {
+          ...initial,
+          avatar: null,
+          allow_key_sharing_by_holders: false,
+          updated_at: "2026-06-22T10:12:00Z",
+        };
+        if (action === "avatar") {
+          await updateMessengerStreamAvatar({
+            ...options,
+            file: null,
+            client: { updateStreamAvatar: () => Promise.resolve(snapshot) },
+          });
+        } else if (action === "key sharing") {
+          await updateMessengerStreamKeySharing({
+            ...options,
+            allowKeySharingByHolders: false,
+            client: { updateStream: () => Promise.resolve(snapshot) },
+          });
+        } else if (action === "archive") {
+          await archiveMessengerStream({
+            ...options,
+            client: { archiveStream: () => Promise.resolve({ ...snapshot, is_archived: true }) },
+          });
+        } else {
+          await updateMessengerStreamNotificationMode({
+            ...options,
+            notificationMode: "muted",
+            client: {
+              updateStreamNotifications: () =>
+                Promise.resolve({ ...snapshot, notification_mode: "muted" }),
+            },
+          });
+        }
+        const expected = { avatarUrn: null, allowKeySharingByHolders: false };
+        expect(useMessengerStore.getState().streamsById[STREAM_A]).toMatchObject(expected);
+        if (action !== "notifications") {
+          const cached = await readMessengerCatalogCache(ownerKey);
+          expect(cached.streams[0]).toMatchObject(expected);
+        }
+      },
+    );
+
+    it.each(["avatar", "key sharing"])(
+      "restores both settings when the earlier %s response arrives last",
+      async (delayed) => {
+        const runtimeContext = createRuntimeContext();
+        const ownerKey = prepareStoreOwner(runtimeContext);
+        const initial = createStreamDto({
+          encryption: true,
+          avatar,
+          allow_key_sharing_by_holders: true,
+        });
+        seedStream(ownerKey, initial);
+        const avatarResponse = createDeferred<WorkspaceMessengerStreamDto>();
+        const sharingResponse = createDeferred<WorkspaceMessengerStreamDto>();
+        const options = { runtimeContext, streamUuid: STREAM_A };
+        const sharing = updateMessengerStreamKeySharing({
+          ...options,
+          allowKeySharingByHolders: false,
+          client: { updateStream: () => sharingResponse.promise },
+        });
+        const reset = updateMessengerStreamAvatar({
+          ...options,
+          file: null,
+          client: { updateStreamAvatar: () => avatarResponse.promise },
+        });
+        const earlier = { ...initial, updated_at: "2026-06-22T10:11:00Z" };
+        const latest = {
+          ...initial,
+          avatar: null,
+          allow_key_sharing_by_holders: false,
+          updated_at: "2026-06-22T10:12:00Z",
+        };
+        if (delayed === "avatar") {
+          sharingResponse.resolve(latest);
+          await sharing;
+          avatarResponse.resolve({ ...earlier, avatar: null });
+          await reset;
+        } else {
+          avatarResponse.resolve(latest);
+          await reset;
+          sharingResponse.resolve({ ...earlier, allow_key_sharing_by_holders: false });
+          await sharing;
+        }
+
+        const expected = {
+          avatarUrn: null,
+          allowKeySharingByHolders: false,
+          updatedAt: latest.updated_at,
+        };
+        expect(useMessengerStore.getState().streamsById[STREAM_A]).toMatchObject(expected);
+        const cached = await readMessengerCatalogCache(ownerKey);
+        expect(cached.streams[0]).toMatchObject(expected);
+      },
+    );
+
+    it("persists upload and reset for an administrator without replacing newer activity", async () => {
+      const runtimeContext = createRuntimeContext();
+      const ownerKey = prepareStoreOwner(runtimeContext);
+      const admin = createStreamDto({
+        role: "administrator",
+        owner: USER_B,
+        encryption: true,
+        avatar: null,
+      });
+      seedStream(ownerKey, admin);
+      const pending = createDeferred<WorkspaceMessengerStreamDto>();
+      const updateStreamAvatar = vi.fn(() => pending.promise);
+      const options = { runtimeContext, streamUuid: STREAM_A, client: { updateStreamAvatar } };
+      const uploading = updateMessengerStreamAvatar({ ...options, file });
+      expect(updateStreamAvatar).toHaveBeenCalledWith(expect.anything(), STREAM_A, file);
+      const store = useMessengerStore.getState();
+      store.upsertStream(ownerKey, {
+        ...store.streamsById[STREAM_A]!,
+        lastMessageUuid: TOPIC_A,
+        updatedAt: "2026-06-22T11:00:00Z",
+      });
+      pending.resolve({ ...admin, avatar, updated_at: "2026-06-22T10:11:00Z" });
+      const uploaded = await uploading;
+      expect(uploaded.status).toBe("applied");
+      expect(useMessengerStore.getState().streamsById[STREAM_A]).toMatchObject({
+        avatarUrn: avatar,
+        lastMessageUuid: TOPIC_A,
+      });
+      const afterUpload = await readMessengerCatalogCache(ownerKey);
+      expect(afterUpload.streams[0]?.avatarUrn).toBe(avatar);
+      updateStreamAvatar.mockResolvedValueOnce({
+        ...admin,
+        avatar: null,
+        updated_at: "2026-06-22T10:12:00Z",
+      });
+      await updateMessengerStreamAvatar({ ...options, file: null });
+      expect(useMessengerStore.getState().streamsById[STREAM_A]?.avatarUrn).toBeNull();
+      const afterReset = await readMessengerCatalogCache(ownerKey);
+      expect(afterReset.streams[0]?.avatarUrn).toBeNull();
+    });
+
+    it("discards responses after a session switch and rejects a different stream", async () => {
+      const runtimeContext = createRuntimeContext();
+      const ownerKey = prepareStoreOwner(runtimeContext);
+      seedStream(ownerKey, createStreamDto({ avatar: null }));
+      let current = runtimeContext;
+      const updateStreamAvatar = vi
+        .fn()
+        .mockResolvedValue(createStreamDto({ avatar, uuid: TOPIC_A }));
+      const options = {
+        runtimeContext,
+        getRuntimeContext: () => current,
+        streamUuid: STREAM_A,
+        file,
+        client: { updateStreamAvatar },
+      };
+      await expect(updateMessengerStreamAvatar(options)).rejects.toThrow();
+      updateStreamAvatar.mockResolvedValue(createStreamDto({ avatar }));
+      const pending = updateMessengerStreamAvatar(options);
+      current = { ...runtimeContext, runtimeGeneration: 2 };
+      const result = await pending;
+      expect(result.status).toBe("skipped");
+      expect(useMessengerStore.getState().streamsById[STREAM_A]?.avatarUrn).toBeNull();
+      const cache = await readMessengerCatalogCache(ownerKey);
+      expect(cache.streams).toHaveLength(0);
+    });
+
+    it("does not revive a replaced avatar when an older upload finishes", async () => {
+      const runtimeContext = createRuntimeContext();
+      const ownerKey = prepareStoreOwner(runtimeContext);
+      seedStream(ownerKey, createStreamDto({ avatar: null }));
+      const updateStreamAvatar = vi.fn().mockResolvedValue(createStreamDto({ avatar }));
+      const result = updateMessengerStreamAvatar({
+        runtimeContext,
+        streamUuid: STREAM_A,
+        file,
+        client: { updateStreamAvatar },
+      });
+      seedStream(ownerKey, createStreamDto({ avatar: null, updated_at: "2026-06-22T10:11:00Z" }));
+      await result;
+      expect(useMessengerStore.getState().streamsById[STREAM_A]?.avatarUrn).toBeNull();
+    });
   });
 
   describe("stream key sharing", () => {

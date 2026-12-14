@@ -3,6 +3,7 @@ import {
   runWorkspaceMessengerCacheDbUpgrade,
   WORKSPACE_MESSENGER_CACHE_STORES,
 } from "./workspace-messenger-cache-db-upgrade.lib";
+import { isLaterMessageTimestamp } from "./workspace-messenger-message-time";
 import { reconcileWorkspacePollSnapshot } from "./workspace-messenger-poll-snapshot";
 import type { WorkspaceMessengerTopicSummaryReasoningEffort } from "../api/messenger.types";
 
@@ -38,6 +39,8 @@ export interface WorkspaceMessengerCachedStream {
   uuid: string;
   allowKeySharingByHolders?: boolean;
   keySharingUpdatedAt?: string;
+  avatarUrn?: string | null;
+  avatarUpdatedAt?: string;
   color?: number | null;
   lastMessageUuid?: string | null;
   updatedAt?: string | null;
@@ -1151,6 +1154,7 @@ interface CatalogUpsertOptions {
   force?: boolean;
   reconcileFence?: number;
   shouldApply?: () => boolean;
+  settingsOnly?: boolean;
 }
 
 function shouldUpsertCatalogRow(
@@ -1284,6 +1288,37 @@ async function deleteMissingCatalogRows(
   await transactionDone(transaction);
 }
 
+// A settings confirmation updates only the fields it owns. A delayed catalog write
+// can still update the archive flag without undoing a picture from another tab.
+function withNewerStreamSettings(
+  base: WorkspaceMessengerCachedStream,
+  source: WorkspaceMessengerCachedStream,
+): WorkspaceMessengerCachedStream {
+  const result = { ...base };
+  if (
+    source.avatarUpdatedAt &&
+    (!base.avatarUpdatedAt || isLaterMessageTimestamp(source.avatarUpdatedAt, base.avatarUpdatedAt))
+  ) {
+    result.avatarUrn = source.avatarUrn;
+    result.avatarUpdatedAt = source.avatarUpdatedAt;
+  }
+  if (
+    source.keySharingUpdatedAt &&
+    (!base.keySharingUpdatedAt ||
+      isLaterMessageTimestamp(source.keySharingUpdatedAt, base.keySharingUpdatedAt))
+  ) {
+    result.allowKeySharingByHolders = source.allowKeySharingByHolders;
+    result.keySharingUpdatedAt = source.keySharingUpdatedAt;
+  }
+  if (
+    source.updatedAt &&
+    (!base.updatedAt || isLaterMessageTimestamp(source.updatedAt, base.updatedAt))
+  ) {
+    result.updatedAt = source.updatedAt;
+  }
+  return result;
+}
+
 async function upsertStreams(
   db: IDBDatabase,
   ownerKey: string,
@@ -1295,15 +1330,33 @@ async function upsertStreams(
   const stores = WORKSPACE_MESSENGER_CACHE_STORES;
   const cacheUpdatedAt = nextCatalogCacheUpdatedAt();
   const rows = streams.map((stream) => toStreamRow(ownerKey, stream, cacheUpdatedAt));
+  const ownerMeta = options.settingsOnly ? await readOwnerMeta(db, ownerKey) : null;
   await updateCatalogRowsAtomically<WorkspaceMessengerStreamCacheRow>(
     db,
     stores.streams,
     rows,
     (store, previous, row) => {
       if (options.shouldApply?.() === false) return;
+      if (options.settingsOnly) {
+        // Once hydrated, membership comes from the catalog. A late reply cannot rejoin a removed stream.
+        if (previous == null && ownerMeta?.hasCompleteCatalog) return;
+        if (previous != null) {
+          // Keep the row's full-snapshot timestamp independent of the settings timestamps.
+          store.put({
+            ...previous,
+            stream: withNewerStreamSettings(previous.stream, row.stream),
+            cacheUpdatedAt,
+          });
+          return;
+        }
+      }
       if (shouldUpsertCatalogRow(previous, row.stream.updatedAt, options)) {
         store.put({
           ...row,
+          stream:
+            previous && previous.stream.updatedAt !== previous.updatedAt
+              ? withNewerStreamSettings(row.stream, previous.stream)
+              : row.stream,
           lastMessageCreatedAt:
             previous != null && previous.stream.lastMessageUuid === row.stream.lastMessageUuid
               ? previous.lastMessageCreatedAt
@@ -1659,7 +1712,7 @@ export async function writeMessengerCatalogCache(
 export async function upsertMessengerStreamsCache(
   ownerKey: string,
   streams: readonly WorkspaceMessengerCachedStream[],
-  options: { shouldApply?: () => boolean } = {},
+  options: Pick<CatalogUpsertOptions, "shouldApply" | "settingsOnly"> = {},
 ): Promise<void> {
   if (!isIndexedDBAvailable()) return;
 
@@ -2463,8 +2516,7 @@ export async function readOwnMessageReaction(
       .get(ownMessageReactionRowId(ownerKey, messageUuid, emojiName));
     return (
       ((await requestToPromise(request)) as
-        | WorkspaceMessengerOwnMessageReactionCacheRow
-        | undefined) ?? null
+        WorkspaceMessengerOwnMessageReactionCacheRow | undefined) ?? null
     );
   } catch {
     return null;
@@ -3330,8 +3382,7 @@ export async function readWorkspaceComposerDraft<TContent>(
       .get(composerDraftId(ownerKey, conversationId));
     return (
       ((await requestToPromise(request)) as
-        | WorkspaceMessengerComposerDraftCacheRow<TContent>
-        | undefined) ?? null
+        WorkspaceMessengerComposerDraftCacheRow<TContent> | undefined) ?? null
     );
   } catch {
     return null;

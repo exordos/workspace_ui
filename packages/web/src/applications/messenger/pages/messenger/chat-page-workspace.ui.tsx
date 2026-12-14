@@ -471,6 +471,7 @@ function WorkspaceConversationHeader({
       encrypted={encrypted}
       channelName={headerView.channelName}
       color={headerView.color}
+      avatarUrn={headerView.avatarUrn}
       topic={headerView.topic}
       hideTopic={headerView.hideTopic}
       participantsCount={headerView.participantsCount}

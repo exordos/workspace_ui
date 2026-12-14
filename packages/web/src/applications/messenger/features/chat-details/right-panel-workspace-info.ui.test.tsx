@@ -24,6 +24,7 @@ vi.mock("~/platform/desktop/clipboard", () => ({
   writeText: (...args: unknown[]) => writeTextMock(...args),
 }));
 
+const updateAvatarMock = vi.hoisted(() => vi.fn());
 const runWorkspaceStreamNotificationUpdateMock = vi.hoisted(() => vi.fn());
 const addWorkspaceStreamMembersMock = vi.hoisted(() => vi.fn());
 const removeWorkspaceStreamMemberMock = vi.hoisted(() => vi.fn());
@@ -31,6 +32,7 @@ const getTopicSummarySettingsMock = vi.hoisted(() => vi.fn());
 const getTopicSummaryEndpointsMock = vi.hoisted(() => vi.fn());
 
 vi.mock("~/applications/messenger/model/chats/messenger-sidebar-actions.lib", () => ({
+  updateMessengerStreamAvatar: (...args: unknown[]) => updateAvatarMock(...args),
   runWorkspaceStreamNotificationUpdate: (...args: unknown[]) =>
     runWorkspaceStreamNotificationUpdateMock(...args),
 }));
@@ -890,6 +892,109 @@ describe("RightPanelWorkspaceInfo", () => {
     expect(screen.queryByRole("button", { name: "Alice Adams" })).not.toBeInTheDocument();
     expect(screen.queryByText("Temporarily unavailable")).not.toBeInTheDocument();
     expect(document.querySelector('img[src="https://cdn.example/alice.png"]')).not.toBeNull();
+  });
+
+  it.each([
+    { role: "member" },
+    { role: "moderator" },
+    { avatarUrn: undefined },
+    { isArchived: true },
+    { isPrivate: true },
+    { directUserUuid: CURRENT_USER_UUID },
+    { providerIdentity: "dm:group" },
+    { userUuid: ALICE_USER_UUID },
+    { projectId: "another-project" },
+  ] as const)("keeps the channel avatar read-only for %j", (overrides) => {
+    seedWorkspaceAuth();
+    seedOwnerChannel({ avatarUrn: "urn:url:https://cdn.example/channel.png", ...overrides });
+    renderWithProviders(<RightPanelWorkspaceInfo info={createInfo()} />);
+    expect(screen.queryByRole("button", { name: t("channel.editAvatar") })).not.toBeInTheDocument();
+  });
+
+  it("lets administrators replace or remove the channel image and validates files before upload", async () => {
+    const preview = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:channel-preview");
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    updateAvatarMock
+      .mockReset()
+      .mockRejectedValueOnce(new Error("Unavailable"))
+      .mockResolvedValue({ status: "applied" });
+    seedWorkspaceAuth();
+    seedOwnerChannel({
+      role: "administrator",
+      ownerUuid: ALICE_USER_UUID,
+      color: 0x336699,
+      avatarUrn: "urn:url:https://cdn.example/channel.png",
+    });
+    renderWithProviders(<RightPanelWorkspaceInfo info={createInfo()} />);
+    const edit = screen.getByRole("button", { name: t("channel.editAvatar") });
+    expect(edit.querySelector("img")).toHaveAttribute("src", "https://cdn.example/channel.png");
+    fireEvent.click(edit);
+    const input = screen.getByRole("dialog").querySelector('input[type="file"]')!;
+    fireEvent.change(input, {
+      target: { files: [new File(["bad"], "file.svg", { type: "image/svg+xml" })] },
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(t("settings.avatarInvalidFile"));
+    expect(updateAvatarMock).not.toHaveBeenCalled();
+    const file = new File(["image"], "photo.png", { type: "image/png" });
+    fireEvent.change(input, { target: { files: [file] } });
+    const save = screen.getByRole("button", { name: t("common.save") });
+    expect(screen.getByRole("dialog").querySelector("img")?.parentElement).toHaveStyle({
+      backgroundColor: "#336699",
+    });
+    expect(preview).toHaveBeenCalledWith(file);
+    expect(save).toBeDisabled();
+    fireEvent.load(screen.getByRole("dialog").querySelector('img[src="blob:channel-preview"]')!);
+    expect(updateAvatarMock).not.toHaveBeenCalled();
+    fireEvent.click(save);
+    expect(await screen.findByText(t("settings.avatarUpdateError"))).toBeVisible();
+    expect(edit.querySelector("img")).toHaveAttribute("src", "https://cdn.example/channel.png");
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(revoke).toHaveBeenCalledWith("blob:channel-preview");
+    expect(updateAvatarMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ streamUuid: STREAM_UUID, file }),
+    );
+    fireEvent.click(edit);
+    fireEvent.click(await screen.findByRole("button", { name: t("settings.removeCurrentPhoto") }));
+    expect(updateAvatarMock).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: t("common.delete") }));
+    await waitFor(() =>
+      expect(updateAvatarMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ streamUuid: STREAM_UUID, file: null }),
+      ),
+    );
+  });
+
+  it("discards the pending photo on cancel and never uploads an undecodable image", async () => {
+    updateAvatarMock.mockReset();
+    vi.spyOn(URL, "createObjectURL")
+      .mockReturnValueOnce("blob:broken")
+      .mockReturnValueOnce("blob:valid");
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    seedWorkspaceAuth();
+    seedOwnerChannel({ avatarUrn: null });
+    renderWithProviders(<RightPanelWorkspaceInfo info={createInfo()} />);
+    fireEvent.click(screen.getByRole("button", { name: t("channel.editAvatar") }));
+    const input = screen.getByRole("dialog").querySelector('input[type="file"]')!;
+    const event = { target: { files: [new File(["test"], "image.jpg", { type: "image/jpeg" })] } };
+    fireEvent.change(input, event);
+    fireEvent.error(screen.getByRole("dialog").querySelector("img")!);
+    expect(await screen.findByRole("alert")).toHaveTextContent(t("settings.avatarInvalidFile"));
+    fireEvent.change(input, event);
+    fireEvent.load(screen.getByRole("dialog").querySelector("img")!);
+    fireEvent.click(screen.getByRole("button", { name: t("common.cancel") }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(revoke).toHaveBeenCalledWith("blob:valid");
+    expect(updateAvatarMock).not.toHaveBeenCalled();
+  });
+
+  it("warns before uploading a protected channel avatar and disables reset without a photo", async () => {
+    seedWorkspaceAuth();
+    seedOwnerChannel({ encryption: true, avatarUrn: null });
+    renderWithProviders(<RightPanelWorkspaceInfo info={createInfo()} />);
+    fireEvent.click(await screen.findByRole("button", { name: t("channel.editAvatar") }));
+    expect(await screen.findByText(t("channel.avatarEncryptionNotice"))).toBeVisible();
+    expect(screen.getByRole("button", { name: t("settings.removeCurrentPhoto") })).toBeDisabled();
   });
 
   it("uses the stream color as the channel avatar background", () => {

@@ -49,6 +49,7 @@ export interface WorkspaceMessengerStreamDto {
   current_encryption_key_uuid?: WorkspaceMessengerUuid | null;
   is_archived: boolean;
   color?: number | null;
+  avatar?: string | null;
   direct_user_uuid?: WorkspaceMessengerUuid | null;
   last_message_uuid?: WorkspaceMessengerUuid | null;
   created_at: WorkspaceMessengerDateTime;
@@ -1277,6 +1278,7 @@ export function isWorkspaceMessengerStreamDto(
     (value.color === undefined ||
       value.color === null ||
       (isNonNegativeInteger(value.color) && value.color <= 0xffffff)) &&
+    (value.avatar == null || typeof value.avatar === "string") &&
     (value.direct_user_uuid === undefined || isNullableUuid(value.direct_user_uuid)) &&
     (value.last_message_uuid === undefined || isNullableUuid(value.last_message_uuid)) &&
     isDateTime(value.created_at) &&

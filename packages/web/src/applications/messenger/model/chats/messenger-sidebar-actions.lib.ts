@@ -17,6 +17,7 @@ import {
   archiveStream as defaultArchiveStream,
   unarchiveStream as defaultUnarchiveStream,
   updateStream as defaultUpdateStream,
+  updateStreamAvatar as defaultUpdateStreamAvatar,
   updateStreamNotifications as defaultUpdateStreamNotifications,
 } from "~/shared/api/messenger-streams.api";
 import {
@@ -39,6 +40,7 @@ import type {
   WorkspaceMessengerUpdateTopicRequestBody,
 } from "~/shared/api/messenger.types";
 import { createLogger } from "~/shared/lib/logger";
+import { resolveWorkspaceAvatarSource } from "~/shared/lib/workspace-avatar-urn.lib";
 import { upsertMessengerStreamCache } from "../messenger-cache.lib";
 import {
   buildMessengerRequestOptions,
@@ -51,9 +53,10 @@ import {
 } from "./messenger-catalog-adapters.lib";
 import {
   editableStreamKeySharing,
-  isNewerStreamKeySharingSnapshot,
-  preserveConfirmedStreamKeySharing,
-} from "./messenger-stream-key-sharing.lib";
+  canEditStreamAvatar,
+  isNewerStreamSetting,
+  preserveConfirmedStreamSettings,
+} from "./messenger-stream-settings.lib";
 import { useMessengerStore } from "./messenger.model";
 import type { MessengerStoreState } from "./messenger.model";
 import type {
@@ -74,6 +77,7 @@ export interface MessengerSidebarActionClientDeps {
     options: MessengerClientOptions,
     streamUuid: string,
   ) => Promise<WorkspaceMessengerStreamDto>;
+  updateStreamAvatar?: typeof defaultUpdateStreamAvatar;
   updateStream?: (
     options: MessengerClientOptions,
     streamUuid: string,
@@ -420,6 +424,13 @@ function beginOptimisticStreamNotificationMode(
   };
 }
 
+// A stream response can include settings changed in another tab before realtime catches up.
+function confirmedSettings(snapshot: MessengerStream, current?: MessengerStream) {
+  const { avatarUrn, avatarUpdatedAt, allowKeySharingByHolders, keySharingUpdatedAt } =
+    preserveConfirmedStreamSettings(snapshot, current);
+  return { avatarUrn, avatarUpdatedAt, allowKeySharingByHolders, keySharingUpdatedAt };
+}
+
 function finishOptimisticStreamNotificationRequest(
   store: MessengerSidebarActionStoreApi,
   request: StreamNotificationOptimisticRequest | null,
@@ -533,7 +544,7 @@ export async function updateMessengerStreamNotificationMode({
     return { status: "skipped", ownerKey: action.ownerKey, reason: "stale-owner" };
   }
 
-  const stream = preserveConfirmedStreamKeySharing(
+  const stream = preserveConfirmedStreamSettings(
     adaptMessengerStream(dto),
     store.getState().streamsById[streamUuid],
   );
@@ -543,6 +554,24 @@ export async function updateMessengerStreamNotificationMode({
     finishOptimisticStreamNotificationRequest(store, optimisticRequest, {
       confirmedStream: stream,
     });
+  }
+  // Message activity may have replaced the optimistic projection without touching settings.
+  const latest = store.getState().streamsById[streamUuid];
+  if (
+    latest &&
+    store.getState().ownerKey === action.ownerKey &&
+    dto.uuid === streamUuid &&
+    dto.project_id === runtimeContext.projectId &&
+    dto.user_uuid === runtimeContext.userUuid &&
+    (dto.avatar !== undefined || dto.allow_key_sharing_by_holders !== undefined)
+  ) {
+    await applyStreamSettings(
+      store,
+      action.ownerKey,
+      latest,
+      stream,
+      () => action.isStale() || store.getState().ownerKey !== action.ownerKey,
+    );
   }
   return { status: "applied", ownerKey: action.ownerKey, stream };
 }
@@ -573,6 +602,60 @@ export async function renameMessengerStream({
 
   const stream = applyStreamRenameResponse(store, action.ownerKey, adaptMessengerStream(dto));
   return { status: "applied", ownerKey: action.ownerKey, stream };
+}
+
+export async function updateMessengerStreamAvatar({
+  runtimeContext,
+  getRuntimeContext = () => runtimeContext,
+  clientOptions,
+  client = {},
+  signal,
+  store = useMessengerStore,
+  streamUuid,
+  file,
+}: MessengerSidebarActionBaseOptions & {
+  streamUuid: MessengerUuid;
+  file: File | null;
+}): Promise<MessengerStreamActionResult> {
+  const action = captureSidebarAction(runtimeContext, getRuntimeContext, signal);
+  const ownerKey = action.ownerKey;
+  if (ownerKey == null) return skippedMissingContext();
+  const isStale = () => action.isStale() || store.getState().ownerKey !== ownerKey;
+  const skipped = { status: "skipped", ownerKey, reason: "stale-owner" } as const;
+  if (isStale()) return skipped;
+  const current = store.getState().streamsById[streamUuid];
+  if (current == null || !canEditStreamAvatar(current, runtimeContext)) {
+    throw new Error("Channel avatar editing is unavailable");
+  }
+
+  const dto = await (client.updateStreamAvatar ?? defaultUpdateStreamAvatar)(
+    buildMessengerRequestOptions(runtimeContext, clientOptions, signal),
+    streamUuid,
+    file,
+  );
+  const latest = store.getState().streamsById[streamUuid];
+  if (isStale() || latest == null) return skipped;
+  if (
+    dto.uuid !== streamUuid ||
+    dto.project_id !== runtimeContext.projectId ||
+    dto.user_uuid !== runtimeContext.userUuid ||
+    (file === null
+      ? dto.avatar !== null
+      : resolveWorkspaceAvatarSource(dto.avatar)?.kind !== "file")
+  ) {
+    throw new Error("Invalid channel avatar response");
+  }
+  if (isNewerStreamSetting(latest.avatarUpdatedAt, dto.updated_at)) {
+    return { status: "applied", ownerKey, stream: latest };
+  }
+  const stream = await applyStreamSettings(
+    store,
+    ownerKey,
+    latest,
+    adaptMessengerStream(dto),
+    isStale,
+  );
+  return isStale() ? skipped : { status: "applied", ownerKey, stream };
 }
 
 export async function updateMessengerStreamKeySharing({
@@ -619,15 +702,33 @@ export async function updateMessengerStreamKeySharing({
   ) {
     throw new Error("Invalid stream key sharing response");
   }
-  if (isNewerStreamKeySharingSnapshot(latest, dto.updated_at)) {
+  if (isNewerStreamSetting(latest.keySharingUpdatedAt, dto.updated_at)) {
     return { status: "applied", ownerKey, stream: latest };
   }
 
+  const stream = await applyStreamSettings(
+    store,
+    ownerKey,
+    latest,
+    adaptMessengerStream(dto),
+    isStale,
+  );
+  return isStale() ? skipped() : { status: "applied", ownerKey, stream };
+}
+
+// Stream settings must survive a pending notification change and its possible rollback.
+async function applyStreamSettings(
+  store: MessengerSidebarActionStoreApi,
+  ownerKey: string,
+  latest: MessengerStream,
+  snapshot: MessengerStream,
+  isStale: () => boolean,
+): Promise<MessengerStream> {
+  const streamUuid = latest.uuid;
+  const { updatedAt } = snapshot;
   const changes = {
-    allowKeySharingByHolders,
-    keySharingUpdatedAt: dto.updated_at,
-    updatedAt:
-      Date.parse(latest.updatedAt) > Date.parse(dto.updated_at) ? latest.updatedAt : dto.updated_at,
+    ...confirmedSettings(snapshot, latest),
+    updatedAt: isNewerStreamSetting(latest.updatedAt, updatedAt) ? latest.updatedAt : updatedAt,
   };
   const stream = { ...latest, ...changes };
   const notificationEntry = streamNotificationOptimisticEntries.get(
@@ -643,26 +744,30 @@ export async function updateMessengerStreamKeySharing({
   store.getState().upsertStream(ownerKey, stream);
   const shouldApply = () => {
     const activeStream = store.getState().streamsById[streamUuid];
+    if (isStale() || activeStream == null) return false;
     return (
-      !isStale() &&
-      activeStream?.allowKeySharingByHolders === allowKeySharingByHolders &&
-      activeStream.keySharingUpdatedAt === dto.updated_at
+      activeStream.avatarUrn === stream.avatarUrn &&
+      activeStream.avatarUpdatedAt === stream.avatarUpdatedAt &&
+      activeStream.allowKeySharingByHolders === stream.allowKeySharingByHolders &&
+      activeStream.keySharingUpdatedAt === stream.keySharingUpdatedAt
     );
   };
   try {
+    // Both settings share one cache row. Message activity has a separate clock.
+    const avatarTime = stream.avatarUpdatedAt ?? updatedAt;
+    const sharingTime = stream.keySharingUpdatedAt ?? updatedAt;
+    const confirmedAt = isNewerStreamSetting(avatarTime, sharingTime) ? avatarTime : sharingTime;
     await upsertMessengerStreamCache(
       ownerKey,
-      { ...cachedStream, updatedAt: dto.updated_at },
-      {
-        shouldApply,
-      },
+      { ...cachedStream, updatedAt: confirmedAt },
+      { shouldApply, settingsOnly: true },
     );
   } catch (error) {
-    log.warn("Could not persist stream key sharing setting", {
+    log.warn("Could not persist stream settings", {
       error: error instanceof Error ? error.name : "unknown",
     });
   }
-  return isStale() ? skipped() : { status: "applied", ownerKey, stream };
+  return stream;
 }
 
 export function archiveMessengerStream(
@@ -725,15 +830,26 @@ async function setMessengerStreamArchived(
 
   const responseStream = adaptMessengerStream(dto);
   const currentStream = store.getState().streamsById[streamUuid];
+  // Message activity moves updatedAt without confirming a change to the archive state.
   const hasNewerSnapshot =
     currentStream != null &&
-    Date.parse(currentStream.updatedAt) > Date.parse(responseStream.updatedAt);
-  // A newer stream event wins over this request; equal snapshots retain local projections.
+    isNewerStreamSetting(
+      currentStream.archiveUpdatedAt ?? currentStream.updatedAt,
+      responseStream.updatedAt,
+    );
   let stream = responseStream;
   if (currentStream != null) {
     stream = hasNewerSnapshot
       ? currentStream
-      : { ...currentStream, isArchived, updatedAt: responseStream.updatedAt };
+      : {
+          ...currentStream,
+          ...confirmedSettings(responseStream, currentStream),
+          isArchived,
+          archiveUpdatedAt: responseStream.updatedAt,
+          updatedAt: isNewerStreamSetting(currentStream.updatedAt, responseStream.updatedAt)
+            ? currentStream.updatedAt
+            : responseStream.updatedAt,
+        };
   }
   const notificationEntry = streamNotificationOptimisticEntries.get(
     streamNotificationOptimisticKey(ownerKey, streamUuid),
@@ -745,7 +861,9 @@ async function setMessengerStreamArchived(
   ) {
     notificationEntry.confirmedStream = {
       ...notificationEntry.confirmedStream,
+      ...confirmedSettings(stream),
       isArchived,
+      archiveUpdatedAt: stream.archiveUpdatedAt,
       updatedAt: stream.updatedAt,
     };
     notificationEntry.latestProjectedStream = stream;
@@ -769,16 +887,21 @@ async function setMessengerStreamArchived(
   await persistStream(cachedStream, stream);
   if (isStale()) return skipped();
   const latestStream = store.getState().streamsById[streamUuid];
-  // Notification settlement may replace the projection while the cache read is pending.
+  // A notification or message can replace the projection during the catalog read.
   if (
     latestStream != null &&
     latestStream !== stream &&
-    notificationEntry != null &&
-    (latestStream === notificationEntry.confirmedStream ||
-      latestStream === notificationEntry.latestProjectedStream)
+    (latestStream === notificationEntry?.confirmedStream ||
+      latestStream === notificationEntry?.latestProjectedStream ||
+      (latestStream.lastMessageUuid !== stream.lastMessageUuid &&
+        latestStream.archiveUpdatedAt === stream.archiveUpdatedAt))
   ) {
     await persistStream(
-      { ...latestStream, notificationMode: notificationEntry.confirmedStream.notificationMode },
+      {
+        ...latestStream,
+        notificationMode:
+          notificationEntry?.confirmedStream.notificationMode ?? latestStream.notificationMode,
+      },
       latestStream,
     );
   }

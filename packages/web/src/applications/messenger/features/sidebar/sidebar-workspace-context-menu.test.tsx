@@ -434,6 +434,22 @@ describe("WorkspaceSidebar context menu", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows a protected channel image without hiding the lock and falls back on a broken image", () => {
+    renderWorkspaceSidebar([
+      createStream({
+        avatarUrl: "urn:url:https://cdn.example/channel.png",
+        encryption: true,
+        color: 0x2563eb,
+      }),
+    ]);
+    const image = document.querySelector('img[src="https://cdn.example/channel.png"]');
+    expect(image).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Protected chat" })).toBeVisible();
+    fireEvent.error(image!);
+    expect(image).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Protected chat" })).toBeVisible();
+  });
+
   it("uses the channel initial and stream color for the avatar", () => {
     renderWorkspaceSidebar([createStream({ color: 0x2563eb })]);
 

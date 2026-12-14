@@ -30,6 +30,7 @@ export interface WorkspaceChatHeaderChannelView {
   kind: "channel";
   channelName: string;
   color: number | null;
+  avatarUrn?: string | null;
   topic?: string;
   hideTopic: boolean;
   participantsCount: number;
@@ -43,8 +44,7 @@ export interface WorkspaceChatHeaderDirectPrivateView {
 }
 
 export type WorkspaceChatHeaderView =
-  | WorkspaceChatHeaderChannelView
-  | WorkspaceChatHeaderDirectPrivateView;
+  WorkspaceChatHeaderChannelView | WorkspaceChatHeaderDirectPrivateView;
 
 export interface SelectWorkspaceChatHeaderViewOptions {
   route: WorkspaceMessengerRouteMatch | null;
@@ -133,6 +133,7 @@ export function selectWorkspaceChatHeaderView(
     kind: "channel",
     channelName: title,
     color: stream?.color ?? null,
+    avatarUrn: stream?.avatarUrn,
     topic: selection.kind === "topic" ? (topic?.name ?? conversation?.title) : undefined,
     hideTopic: selection.kind !== "topic",
     participantsCount,

@@ -19,6 +19,7 @@ import { getWorkspaceFileResourceInvalidationVersion } from "~/shared/lib/worksp
 import * as messengerCacheDb from "~/shared/lib/workspace-messenger-cache-db";
 import { selectWorkspaceChatHeaderView } from "../../features/conversation-header/messenger-chat-header.lib";
 import { adaptMessengerBootstrapPayload } from "../../model/chats/messenger-catalog-adapters.lib";
+import { updateMessengerStreamAvatar } from "../../model/chats/messenger-sidebar-actions.lib";
 import {
   isMessengerStreamRemoved,
   markMessengerStreamRemoved,
@@ -301,6 +302,39 @@ describe("messenger bootstrap store", () => {
     useUsersStore.getState().clear();
     loadWorkspaceComposerDrafts.mockReset();
     loadWorkspaceComposerDrafts.mockResolvedValue(undefined);
+  });
+
+  it("keeps a confirmed avatar reset when the catalog is still waiting for topics", async () => {
+    const runtimeContext = createRuntimeContext();
+    const ownerKey = workspaceRuntimeOwnerKey(runtimeContext);
+    const stream = createStreamDto({ avatar: `urn:image:${MESSAGE_A}` });
+    const client = createClient({ getStreams: () => Promise.resolve([stream]) });
+    await bootstrapMessengerStore({ runtimeContext, client, restoreCache: false });
+    const pendingTopics = createDeferred<WorkspaceMessengerTopicDto[]>();
+    const writeCache = vi.fn();
+    const refresh = prepareMessengerSessionSnapshot({
+      runtimeContext,
+      getRuntimeContext: () => runtimeContext,
+      surface: "active",
+      client: { ...client, getTopics: () => pendingTopics.promise },
+      cache: { writeMessengerCatalogPayloadCache: writeCache },
+    });
+    await flushPromises();
+    await updateMessengerStreamAvatar({
+      runtimeContext,
+      streamUuid: STREAM_A,
+      file: null,
+      client: {
+        updateStreamAvatar: () =>
+          Promise.resolve({ ...stream, avatar: null, updated_at: DATE_LATER }),
+      },
+    });
+    const expected = { avatarUrn: null, avatarUpdatedAt: DATE_LATER };
+    expect(useMessengerStore.getState().streamsById[STREAM_A]).toMatchObject(expected);
+    pendingTopics.resolve([createTopicDto()]);
+    await expect(refresh).resolves.toEqual({ status: "applied", ownerKey });
+    expect(useMessengerStore.getState().streamsById[STREAM_A]).toMatchObject(expected);
+    expect(writeCache.mock.calls[0]?.[1].streams[0]).toMatchObject(expected);
   });
 
   it("keeps the catalog visible but rejects a strict bootstrap when folders fail", async () => {

@@ -26,6 +26,7 @@ import {
   adaptMessengerBootstrapPayload,
   adaptMessengerFolder,
 } from "../../model/chats/messenger-catalog-adapters.lib";
+import { preserveConfirmedStreamSettings } from "../../model/chats/messenger-stream-settings.lib";
 import { useMessengerStore } from "../../model/chats/messenger.model";
 import {
   loadMessengerLastMessagesForSidebar,
@@ -369,6 +370,11 @@ export async function bootstrapMessengerStore({
       topics,
       folders: [],
     });
+    // A channel edit can finish while the topic list is still loading.
+    const currentStreams = store.getState().streamsById;
+    payloadWithoutFolders.streams = payloadWithoutFolders.streams.map((stream) =>
+      preserveConfirmedStreamSettings(stream, currentStreams[stream.uuid]),
+    );
     onStreamsConfirmed?.(payloadWithoutFolders.streams);
     hasFreshCatalog = true;
     const preservedFolders = currentFolders(store.getState());

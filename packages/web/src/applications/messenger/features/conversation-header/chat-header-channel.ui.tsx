@@ -1,8 +1,8 @@
 import React, { useCallback } from "react";
+import { WorkspaceAvatar } from "~/features/workspace-avatar/workspace-avatar.ui";
 import { t } from "~/i18n/i18n";
 import { resolveAvatarBackgroundColor } from "~/shared/lib/avatar-color.lib";
 import { AppTooltip } from "~/shared/ui/app-tooltip";
-import { Avatar } from "~/shared/ui/avatar";
 import { Icon } from "~/shared/ui/icon";
 import { ChatHeaderShell } from "./chat-header-shell.ui";
 import type { ChatChannelHeaderProps } from "./chat-header.types";
@@ -15,6 +15,7 @@ const TITLE_ACTION_BUTTON_CLASS =
 export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
   channelName,
   color,
+  avatarUrn,
   encrypted = false,
   topic = t("chat.generalChat"),
   systemTopic = false,
@@ -30,6 +31,8 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
   onCallClick,
 }) => {
   const infoLabel = rightPanelLabel ?? t("info.channelInfo");
+  const lockOnly = encrypted && !avatarUrn;
+  const defaultPadding = encrypted ? "pb-2 pt-3" : undefined;
   const canOpenRightPanelFromHeader = onOpenRightPanel != null || onToggleRightPanel != null;
 
   // Prefer opening the panel and fall back to toggling it.
@@ -43,19 +46,27 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
 
   return (
     <ChatHeaderShell
-      headerClassName={encrypted ? "pb-2 pt-3" : undefined}
+      headerClassName={avatarUrn ? "py-2 pl-2" : defaultPadding}
       onCallClick={onCallClick}
       onOpenSearch={onOpenSearch}
       onToggleRightPanel={onToggleRightPanel}
       rightPanelOpen={rightPanelOpen}
       infoLabel={infoLabel}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        {encrypted ? (
+      <div className={`flex min-w-0 flex-1 items-center ${avatarUrn ? "gap-4" : "gap-3"}`}>
+        {encrypted || avatarUrn ? (
           <span aria-hidden="true">
-            <Avatar size="sm" style={{ backgroundColor: resolveAvatarBackgroundColor(color) }}>
-              <Icon name="chatLock" size={20} className="text-text-primary" />
-            </Avatar>
+            <WorkspaceAvatar
+              avatarUrn={avatarUrn}
+              size={avatarUrn ? "md" : "sm"}
+              style={{ backgroundColor: resolveAvatarBackgroundColor(color) }}
+            >
+              {encrypted ? (
+                <Icon name="chatLock" size={20} className="text-text-primary" />
+              ) : (
+                channelName.slice(0, 1)
+              )}
+            </WorkspaceAvatar>
           </span>
         ) : null}
         <div className="relative flex min-w-0 flex-1 flex-col rounded-lg text-left">
@@ -111,9 +122,7 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
             ) : null}
           </h1>
           {!hideParticipants && (
-            <p
-              className={`text-xs text-text-muted ${encrypted ? "mt-1 leading-[18px]" : "mt-0.5"}`}
-            >
+            <p className={`text-xs text-text-muted ${lockOnly ? "mt-1 leading-[18px]" : "mt-0.5"}`}>
               {t("channel.participants", { count: participantsCount })},{" "}
               {t("channel.online", { count: onlineCount })}
             </p>
