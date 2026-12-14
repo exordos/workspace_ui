@@ -15,7 +15,7 @@
  * - `connection-health` — online/offline, degraded
  * - `action` — user actions (`logAction`)
  * - `store:<name>` — Zustand mutations (`logStoreAction`)
- * - `trace:messages` | `trace:chat-list` | `trace:sidebar-unread` | `trace:folders` | `trace:link-preview` — pipeline traces
+ * - `trace:messages` | `trace:chat-list` | `trace:sidebar-unread` | `trace:folders` — pipeline traces
  * - `perf` — timers and web vitals
  * - `console` — captured raw console output
  *

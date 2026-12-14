@@ -515,9 +515,6 @@
     "noMessages": "Здесь пока нет сообщений...",
     "selectTopic": "Выберите тему для отправки сообщений в канал",
     "selectTopicToWrite": "Выберите тему:",
-    "typing": "Печатает",
-    "typingUser": "{{name}} печатает…",
-    "typingUsers": "{{names}} печатают…",
     "unreadMessages": "Непрочитанные сообщения",
     "unreadMessagesWithCount": "Непрочитанные сообщения • {{count}}",
     "serviceEvents_one": "{{count}} событие",
@@ -564,7 +561,6 @@
     "scheduledSendUnsupported": "Отложенная отправка пока не подключена к Workspace-мессенджеру.",
     "reactionsUnsupported": "Реакции пока не подключены к Workspace-мессенджеру.",
     "forwardUnsupported": "Пересылка пока не подключена к Workspace-мессенджеру.",
-    "readReceiptsUnsupported": "Просмотры пока не подключены к Workspace-мессенджеру.",
     "permalinkUnsupported": "Старые ссылки на сообщения пока не подключены к Workspace-мессенджеру.",
     "retryUnsupported": "Повтор этого Workspace-действия пока не подключен.",
     "topicSummary": {
@@ -773,15 +769,7 @@
     "replyTo": "Ответить",
     "replyQuoteWrote": "писал/а",
     "quoteUnavailable": "Сообщение недоступно",
-    "readBy": "Прочитано",
-    "readByCount_one": "Прочитано {{count}} человеком",
-    "readByCount_few": "Прочитано {{count}} людьми",
-    "readByCount_many": "Прочитано {{count}} людьми",
-    "read": "Прочитано",
-    "readReceiptsError": "Не удалось загрузить список прочитавших",
-    "noReadReceipts": "Это сообщение ещё никто не прочитал",
-    "mentionUserCard": "Упоминание пользователя",
-    "linkPreviewLoading": "Загрузка превью ссылки"
+    "mentionUserCard": "Упоминание пользователя"
   },
   "channel": {
     "createChannel": "Создать канал",

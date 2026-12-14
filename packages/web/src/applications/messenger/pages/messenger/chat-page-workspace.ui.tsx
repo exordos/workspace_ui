@@ -3953,9 +3953,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
             id: activeWorkspaceReplyTab.id,
             content: activeWorkspaceReplyTab.selectedText ?? activeWorkspaceReplyTab.quotedContent,
             sender_full_name: activeWorkspaceReplyTab.senderName,
-            sender_uuid: activeWorkspaceReplyTab.senderUuid,
-            quoteFormat: "workspace",
-            permalinkUrl: null,
           },
     [activeWorkspaceReplyTab],
   );
@@ -4263,9 +4260,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
           id: encryptedReplyTab.messageUuid,
           content: encryptedReplyTab.selectedText ?? encryptedReplyTab.quotedContent,
           sender_full_name: encryptedReplyTab.senderName,
-          sender_uuid: encryptedReplyTab.senderUuid,
-          quoteFormat: "workspace",
-          permalinkUrl: null,
         };
   const handleEncryptedComposerValueChange = useCallback(
     (text: string) => {

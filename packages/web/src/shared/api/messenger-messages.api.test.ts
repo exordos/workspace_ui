@@ -7,7 +7,6 @@ import {
   deleteMessage,
   editMessage,
   getActivityUnsupported,
-  getLinkPreviewUnsupported,
   getMessage,
   getPollVoters,
   getMessageReactions,
@@ -20,7 +19,6 @@ import {
   markMessageUnreadUnsupported,
   pinMessageUnsupported,
   searchMessagesUnsupported,
-  setTypingUnsupported,
   setMessageStarred,
   unpinMessageUnsupported,
   uploadAttachmentUnsupported,
@@ -464,10 +462,8 @@ describe("messenger messages API", () => {
       { action: "pin_message", call: pinMessageUnsupported },
       { action: "unpin_message", call: unpinMessageUnsupported },
       { action: "upload_attachment", call: uploadAttachmentUnsupported },
-      { action: "set_typing", call: setTypingUnsupported },
       { action: "search_messages", call: searchMessagesUnsupported },
       { action: "get_activity", call: getActivityUnsupported },
-      { action: "get_link_preview", call: getLinkPreviewUnsupported },
     ];
 
     for (const unsupportedCase of unsupportedCases) {

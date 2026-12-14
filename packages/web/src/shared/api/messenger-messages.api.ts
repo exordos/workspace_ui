@@ -62,10 +62,8 @@ export type UnsupportedMessengerApiAction =
   | "pin_message"
   | "unpin_message"
   | "upload_attachment"
-  | "set_typing"
   | "search_messages"
-  | "get_activity"
-  | "get_link_preview";
+  | "get_activity";
 
 export class UnsupportedMessengerApiActionError extends Error {
   readonly action: UnsupportedMessengerApiAction;
@@ -280,20 +278,12 @@ export function uploadAttachmentUnsupported(..._args: unknown[]): Promise<never>
   return rejectUnsupportedAction("upload_attachment");
 }
 
-export function setTypingUnsupported(..._args: unknown[]): Promise<never> {
-  return rejectUnsupportedAction("set_typing");
-}
-
 export function searchMessagesUnsupported(..._args: unknown[]): Promise<never> {
   return rejectUnsupportedAction("search_messages");
 }
 
 export function getActivityUnsupported(..._args: unknown[]): Promise<never> {
   return rejectUnsupportedAction("get_activity");
-}
-
-export function getLinkPreviewUnsupported(..._args: unknown[]): Promise<never> {
-  return rejectUnsupportedAction("get_link_preview");
 }
 
 export type MessengerPollAction =

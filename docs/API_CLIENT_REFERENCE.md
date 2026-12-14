@@ -46,7 +46,7 @@ External-account registry snapshots identify the provider at the top level and m
 
 ## Calling rules
 
-- Use the concrete domain API module and its typed options. `workspace-client.ts` is not a generic `request()` interface, and `shared/api/client.ts` is not the entry point for new Workspace requests.
+- Use the concrete domain API module and its typed options. `workspace-client.ts` is not a generic `request()` interface.
 - Preserve UUID identifiers, backend pagination markers and event generation/version pairs. Do not pass UUIDs into legacy integer-only guards or infer pagination completion from an arbitrary page size.
 - Capture async runtime ownership before a request; cancellation alone does not prevent every stale store/cache write. Follow [async safety](ORG_SCOPED_ASYNC_SAFETY.md).
 - Keep transport errors and server authorization failures visible to the owning feature. Do not turn failures into fabricated successful domain data or automatically retry a mutation without checking its contract.
