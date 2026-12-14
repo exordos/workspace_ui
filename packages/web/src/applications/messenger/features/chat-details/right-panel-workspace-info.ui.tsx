@@ -32,7 +32,6 @@ import {
 import type { User, UsersById } from "~/modules/users/users-types";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
-import { resolveAvatarBackgroundColor } from "~/shared/lib/avatar-color.lib";
 import { reportUnexpectedError } from "~/shared/lib/unexpected-error.lib";
 import {
   buildUserPickerOptions,
@@ -45,7 +44,6 @@ import {
   DialogCancelButton,
   DialogPrimaryButton,
 } from "~/shared/ui/app-dialog";
-import { Avatar } from "~/shared/ui/avatar";
 import { Icon } from "~/shared/ui/icon";
 import { PanelMenuRow } from "~/shared/ui/panel-menu-row";
 import { ScrollArea } from "~/shared/ui/scroll-area";
@@ -53,6 +51,7 @@ import { UserPickerList } from "~/shared/ui/user-picker-list";
 import { WorkspaceMemberCard } from "~/shared/ui/workspace-member-card";
 import { RightPanelUserProfile } from "../../../../widgets/right-panel/right-panel-user-profile.ui";
 import { useChatDmCallBridgeStore } from "./call-bridge/chat-dm-call-bridge.model";
+import { ChannelInfoAvatar } from "./channel-info-avatar.ui";
 import { EncryptedChatInfoConnected } from "./encrypted-chat-info/encrypted-chat-info-connected.ui";
 import { StreamNotificationLevelSwitch } from "./mute-chat/stream-notification-level-switch.ui";
 import { RightPanelTopicList } from "./right-panel-topic-list.ui";
@@ -665,9 +664,12 @@ const RightPanelWorkspaceChannelInfo: React.FC<{
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden text-text-primary">
       <header className="mx-2 flex-shrink-0 border-b border-border-subtle px-2 pb-3 pt-1">
         <div className="flex items-center gap-4">
-          <Avatar size="lg" style={{ backgroundColor: resolveAvatarBackgroundColor(info.color) }}>
-            {info.title.slice(0, 1)}
-          </Avatar>
+          <ChannelInfoAvatar
+            stream={summaryStream}
+            runtime={runtimeContext}
+            title={info.title}
+            color={info.color}
+          />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-text-primary">{info.title}</p>
             <p className="text-[11px] text-text-secondary">

@@ -26,6 +26,7 @@ import {
   runWorkspaceTopicDoneToggle,
   runWorkspaceTopicNotificationUpdate,
   runWorkspaceTopicRenameRequest,
+  updateMessengerStreamAvatar,
   updateMessengerStreamKeySharing,
 } from "./messenger-sidebar-actions.lib";
 import { useMessengerStreamBindingsForRoute } from "./messenger-stream-bindings-loader.lib";
@@ -70,6 +71,12 @@ export const chatCommands = {
     runWorkspaceStreamArchive(...args),
   unarchiveStream: (...args: Parameters<typeof runWorkspaceStreamUnarchive>) =>
     runWorkspaceStreamUnarchive(...args),
+  updateAvatar: (
+    options: Pick<
+      Parameters<typeof updateMessengerStreamAvatar>[0],
+      "runtimeContext" | "streamUuid" | "file"
+    >,
+  ) => updateMessengerStreamAvatar({ ...options, getRuntimeContext: getRuntime }),
   updateKeySharing: ({
     runtimeContext,
     streamUuid,

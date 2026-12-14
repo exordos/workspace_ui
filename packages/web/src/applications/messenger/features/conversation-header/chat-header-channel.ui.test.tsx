@@ -5,6 +5,30 @@ import { renderWithProviders } from "~/test/render";
 import { ChatChannelHeader } from "./chat-header-channel.ui";
 
 describe("ChatChannelHeader", () => {
+  it.each([false, true])(
+    "aligns the channel photo and restores the original header on reset (encrypted: %s)",
+    (encrypted) => {
+      const { container, rerender } = renderWithProviders(
+        <ChatChannelHeader
+          channelName="Engineering"
+          encrypted={encrypted}
+          avatarUrn="urn:url:https://cdn.example/team.png"
+        />,
+      );
+      const image = container.querySelector('img[src="https://cdn.example/team.png"]');
+      expect(image).toBeInTheDocument();
+      expect(image?.parentElement).toHaveClass("w-10", "h-10");
+      const header = screen.getByRole("banner");
+      expect(header).toHaveClass("pl-2", "py-2");
+      rerender(
+        <ChatChannelHeader channelName="Engineering" encrypted={encrypted} avatarUrn={null} />,
+      );
+      expect(image).not.toBeInTheDocument();
+      expect(header).not.toHaveClass("pl-2");
+      if (encrypted) expect(header.querySelector(".rounded-full")).toHaveClass("w-8", "h-8");
+    },
+  );
+
   it("keeps the encrypted header avatar in sync with the stream color", () => {
     const { container, rerender } = renderWithProviders(
       <ChatChannelHeader channelName="engineering" encrypted color={0x2563eb} />,

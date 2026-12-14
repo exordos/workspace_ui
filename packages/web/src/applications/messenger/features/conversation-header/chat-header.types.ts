@@ -38,6 +38,7 @@ export interface ChatHeaderCommonProps {
 export interface ChatChannelHeaderProps extends ChatHeaderCommonProps {
   channelName: string;
   color?: number | null;
+  avatarUrn?: string | null;
   encrypted?: boolean;
   topic?: string;
   systemTopic?: boolean;

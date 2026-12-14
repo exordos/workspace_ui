@@ -15,6 +15,7 @@ import {
   removeOwnAvatar,
   uploadOwnAvatar,
 } from "~/features/user-profile/user-profile.api";
+import { AvatarEditorDialog } from "~/features/workspace-avatar/avatar-editor-dialog.ui";
 import { WorkspaceAvatar } from "~/features/workspace-avatar/workspace-avatar.ui";
 import { t } from "~/i18n/i18n";
 import { useUserById } from "~/modules/users/users";
@@ -25,7 +26,6 @@ import {
   workspaceRuntimeOwnerKey,
 } from "~/platform/sessions/workspace-runtime.lib";
 import { createLogger } from "~/shared/lib/logger";
-import { validateFileUpload } from "~/shared/lib/validation";
 import { buildWorkspaceDefaultAvatarUrn } from "~/shared/lib/workspace-avatar-urn.lib";
 import {
   parseWorkspaceMessengerRoute,
@@ -41,15 +41,12 @@ import { ScrollArea } from "~/shared/ui/scroll-area";
 import { RightPanelUserProfileActions } from "./right-panel-user-profile-actions.ui";
 import { RightPanelUserProfileDetails } from "./right-panel-user-profile-details.ui";
 import { resolveDirectProfileChatNavigation } from "./right-panel-user-profile-direct-navigation.lib";
-import { RightPanelUserProfileEditAvatarDialog } from "./right-panel-user-profile-edit-avatar-dialog.ui";
 import type {
   RightPanelUserProfileProps,
   RightPanelUserProfileResolvedUser,
 } from "./right-panel-user-profile.types";
 
 const log = createLogger("right-panel-user-profile");
-const WORKSPACE_AVATAR_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-const WORKSPACE_AVATAR_ACCEPT = [...WORKSPACE_AVATAR_MIME_TYPES].join(",");
 
 type PendingAvatarChange =
   | {
@@ -146,8 +143,7 @@ export const RightPanelUserProfile: React.FC<RightPanelUserProfileProps> = ({
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [pendingAvatarChange, setPendingAvatarChange] = useState<PendingAvatarChange | null>(null);
-  const galleryInputRef = useRef<HTMLInputElement>(null);
-  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const avatarButton = useRef<HTMLButtonElement>(null);
   const avatarRequestRef = useRef<AbortController | null>(null);
 
   const sessions = useWorkspaceAuthStore((state) => state.sessions);
@@ -170,6 +166,7 @@ export const RightPanelUserProfile: React.FC<RightPanelUserProfileProps> = ({
     () => buildWorkspaceDefaultAvatarUrn(profileUser?.email, profile.userUuid),
     [profile.userUuid, profileUser?.email],
   );
+  const avatarCapabilities = getOwnAvatarCapabilities();
   const hasAvatar =
     pendingAvatarChange?.kind === "reset"
       ? false
@@ -272,66 +269,13 @@ export const RightPanelUserProfile: React.FC<RightPanelUserProfileProps> = ({
     setAvatarDialogOpen(true);
   }, []);
 
-  const handleTakePhoto = useCallback(() => {
-    setAvatarError(null);
-    cameraInputRef.current?.click();
-  }, []);
-
-  const handleChooseFromGallery = useCallback(() => {
-    setAvatarError(null);
-    galleryInputRef.current?.click();
-  }, []);
-
-  const handleAvatarFileSelected = useCallback(
-    (file: File | undefined) => {
-      if (file == null || avatarBusy || runtimeContext == null) return;
-
-      const capabilities = getOwnAvatarCapabilities();
-      if (capabilities.avatarChangesDisabled) {
-        setAvatarError(t("settings.avatarChangesDisabled"));
-        return;
-      }
-
-      const validation = validateFileUpload(file);
-      if (!validation.valid) {
-        setAvatarError(
-          file.size === 0
-            ? t("settings.avatarInvalidFile")
-            : t("settings.avatarTooLarge", {
-                maxSizeMb: capabilities.maxAvatarFileSizeMib,
-              }),
-        );
-        return;
-      }
-      if (!WORKSPACE_AVATAR_MIME_TYPES.has(file.type.toLowerCase())) {
-        setAvatarError(t("settings.avatarInvalidFile"));
-        return;
-      }
-
-      setAvatarError(null);
-      setPendingAvatarChange({
-        kind: "upload",
-        file,
-        previewUrl: URL.createObjectURL(file),
-      });
-      setAvatarDialogOpen(false);
-    },
-    [avatarBusy, runtimeContext],
-  );
-
-  const handleRemoveCurrentPhoto = useCallback(() => {
+  function stageAvatarChange(file: File | null) {
     if (avatarBusy || runtimeContext == null) return;
-
-    const capabilities = getOwnAvatarCapabilities();
-    if (capabilities.avatarChangesDisabled) {
-      setAvatarError(t("settings.avatarChangesDisabled"));
-      return;
-    }
-
-    setAvatarError(null);
-    setPendingAvatarChange({ kind: "reset" });
+    setPendingAvatarChange(
+      file ? { kind: "upload", file, previewUrl: URL.createObjectURL(file) } : { kind: "reset" },
+    );
     setAvatarDialogOpen(false);
-  }, [avatarBusy, runtimeContext]);
+  }
 
   const handleSaveAvatar = useCallback(() => {
     if (avatarBusy) return;
@@ -602,6 +546,7 @@ export const RightPanelUserProfile: React.FC<RightPanelUserProfileProps> = ({
               // Кликабельный аватар: hover-кольцо + stylus-бейдж → модалка Edit avatar
               <button
                 type="button"
+                ref={avatarButton}
                 onClick={handleOpenAvatarDialog}
                 disabled={profileBusy}
                 className="group/avatar relative shrink-0 rounded-full focus-visible:outline-none"
@@ -769,42 +714,29 @@ export const RightPanelUserProfile: React.FC<RightPanelUserProfileProps> = ({
         </div>
       </ScrollArea>
 
-      {/* Скрытые file input: камера (capture) и галерея */}
-      <input
-        ref={cameraInputRef}
-        type="file"
-        accept={WORKSPACE_AVATAR_ACCEPT}
-        capture="user"
-        className="hidden"
-        data-testid="right-panel-edit-avatar-camera-input"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          handleAvatarFileSelected(file);
-        }}
-      />
-      <input
-        ref={galleryInputRef}
-        type="file"
-        accept={WORKSPACE_AVATAR_ACCEPT}
-        className="hidden"
-        data-testid="right-panel-edit-avatar-gallery-input"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          handleAvatarFileSelected(file);
-        }}
-      />
-
-      <RightPanelUserProfileEditAvatarDialog
+      <AvatarEditorDialog
         open={avatarDialogOpen}
         onOpenChange={setAvatarDialogOpen}
         hasAvatar={hasAvatar}
         busy={avatarBusy}
         error={avatarError}
-        onTakePhoto={handleTakePhoto}
-        onChooseFromGallery={handleChooseFromGallery}
-        onRemoveCurrentPhoto={handleRemoveCurrentPhoto}
+        onErrorChange={setAvatarError}
+        changesDisabled={avatarCapabilities.avatarChangesDisabled}
+        maxSizeMb={avatarCapabilities.maxAvatarFileSizeMib}
+        preview={{
+          name: displayedName,
+          avatarUrn: pendingAvatarChange?.kind === "reset" ? resetAvatarUrn : resolvedAvatarUrl,
+          resetAvatarUrn,
+          localUrl:
+            pendingAvatarChange?.kind === "upload" ? pendingAvatarChange.previewUrl : undefined,
+          fallback: displayedName.slice(0, 1),
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          avatarButton.current?.focus();
+        }}
+        confirmLabel={t("settings.applyAvatar")}
+        onApply={stageAvatarChange}
       />
     </div>
   );

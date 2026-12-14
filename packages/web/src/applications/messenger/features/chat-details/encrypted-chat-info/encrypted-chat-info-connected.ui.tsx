@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { chatCommands } from "~/applications/messenger/model/chats/chat-commands";
-import { editableStreamKeySharing } from "~/applications/messenger/model/chats/messenger-stream-key-sharing.lib";
+import { editableStreamKeySharing } from "~/applications/messenger/model/chats/messenger-stream-settings.lib";
 import { subscribeRealChatKeyChanges } from "~/applications/messenger/model/crypto/chat-crypto-resources.lib";
 import type { RealChatSession } from "~/applications/messenger/model/crypto/chat-crypto-runtime.lib";
 import type { StoredChatKeyMetadata } from "~/applications/messenger/model/crypto/chat-key-storage.types";
@@ -11,6 +11,7 @@ import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runt
 import { formatDateJoined } from "~/shared/lib/datetime.lib";
 import { toast } from "~/shared/lib/toast/toast";
 import { AppDialog, AppDialogFormFooter } from "~/shared/ui/app-dialog";
+import { ChannelInfoAvatar } from "../channel-info-avatar.ui";
 import { useChatCryptoSession } from "./chat-crypto-session.hook";
 import { useEncryptedChatInfo } from "./encrypted-chat-info.hook";
 import { EncryptedChatInfo } from "./encrypted-chat-info.ui";
@@ -383,7 +384,15 @@ export function EncryptedChatInfoConnected({
     <>
       <EncryptedChatInfo
         title={stream.name}
-        color={stream.color}
+        channelAvatar={
+          <ChannelInfoAvatar
+            encrypted
+            title={stream.name}
+            color={stream.color}
+            stream={stream}
+            runtime={runtime}
+          />
+        }
         screen={screen}
         description={stream.description}
         channelTypeLabel={t(stream.isPrivate ? "channel.typeClosedProtected" : "channel.typeOpen")}

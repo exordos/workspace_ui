@@ -421,9 +421,17 @@ export async function replaceMessengerFolderSnapshotsCache(
 export async function upsertMessengerStreamCache(
   ownerKey: string,
   stream: MessengerStream,
-  options: { shouldApply?: () => boolean } = {},
+  options: { shouldApply?: () => boolean; settingsOnly?: boolean } = {},
 ): Promise<void> {
   if (options.shouldApply?.() === false || isStreamCacheRemoved(ownerKey, stream.uuid)) return;
+  if (options.settingsOnly) {
+    // Neither setting changes conversation pointers, folders or topic projections.
+    return upsertMessengerStreamsCache(ownerKey, [stream], {
+      settingsOnly: true,
+      shouldApply: () =>
+        options.shouldApply?.() !== false && !isStreamCacheRemoved(ownerKey, stream.uuid),
+    });
+  }
   const snapshot = await readMessengerCatalogCache(ownerKey);
   if (options.shouldApply?.() === false || isStreamCacheRemoved(ownerKey, stream.uuid)) return;
   const topics = snapshot.topics.filter((topic) => topic.streamUuid === stream.uuid);

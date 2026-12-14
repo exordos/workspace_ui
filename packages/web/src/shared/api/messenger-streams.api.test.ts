@@ -11,6 +11,7 @@ import {
   getStreamsPage,
   markStreamRead,
   unarchiveStream,
+  updateStreamAvatar,
   updateStreamBinding,
   updateStreamNotifications,
 } from "./messenger-streams.api";
@@ -110,6 +111,37 @@ const streamBindingDto = {
 };
 
 describe("messenger-streams api", () => {
+  it("uploads a channel avatar as multipart and resets it with an empty JSON object", async () => {
+    const avatar = `urn:image:${OTHER_USER_UUID}`;
+    const baseUrl = "https://workspace.example.com/messenger";
+    const file = new File(["image"], "photo.png", { type: "image/png" });
+    const fetchImpl = createFetchMock({ ...streamDto, avatar });
+    const options = { accessToken: "access-token", baseUrl, fetchImpl };
+    await expect(updateStreamAvatar(options, STREAM_UUID, file)).resolves.toMatchObject({ avatar });
+    const [url, init] = firstFetchCall(fetchImpl);
+    expect(url).toBe(`${baseUrl}/streams/${STREAM_UUID}/actions/avatar_upload/invoke`);
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBeInstanceOf(FormData);
+    expect((init?.body as FormData).get("file")).toBe(file);
+    expect(new Headers(init?.headers).has("Content-Type")).toBe(false);
+
+    const reset = createFetchMock({ ...streamDto, avatar: null });
+    await expect(
+      updateStreamAvatar({ ...options, fetchImpl: reset }, STREAM_UUID, null),
+    ).resolves.toMatchObject({ avatar: null });
+    const [resetUrl, resetInit] = firstFetchCall(reset);
+    expect(resetUrl).toBe(`${baseUrl}/streams/${STREAM_UUID}/actions/avatar_reset/invoke`);
+    expect(resetInit?.method).toBe("POST");
+    expect(requestBody(resetInit)).toEqual({});
+    await expect(
+      updateStreamAvatar(
+        { ...options, fetchImpl: createFetchMock({ ...streamDto, avatar: 42 }) },
+        STREAM_UUID,
+        file,
+      ),
+    ).rejects.toThrow();
+  });
+
   it("marks every message in a stream as read", async () => {
     const readStreamDto = { ...streamDto, unread_count: 0 };
     const fetchMock = createFetchMock(readStreamDto);

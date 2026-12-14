@@ -1,17 +1,20 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { t } from "~/i18n/i18n";
-import { RightPanelUserProfileEditAvatarDialog } from "./right-panel-user-profile-edit-avatar-dialog.ui";
+import { AvatarEditorDialog } from "./avatar-editor-dialog.ui";
 
-describe("RightPanelUserProfileEditAvatarDialog", () => {
+const preview = { name: "Design", fallback: "D" };
+
+describe("AvatarEditorDialog", () => {
   it("renders Figma actions and cancel", () => {
     render(
-      <RightPanelUserProfileEditAvatarDialog
+      <AvatarEditorDialog
+        preview={preview}
         open
         onOpenChange={vi.fn()}
         hasAvatar
-        onChooseFromGallery={vi.fn()}
-        onRemoveCurrentPhoto={vi.fn()}
+        onErrorChange={vi.fn()}
+        onApply={vi.fn()}
       />,
     );
 
@@ -58,48 +61,83 @@ describe("RightPanelUserProfileEditAvatarDialog", () => {
 
   it("disables remove when there is no avatar", () => {
     render(
-      <RightPanelUserProfileEditAvatarDialog
+      <AvatarEditorDialog
+        preview={preview}
         open
         onOpenChange={vi.fn()}
         hasAvatar={false}
-        onChooseFromGallery={vi.fn()}
-        onRemoveCurrentPhoto={vi.fn()}
+        onErrorChange={vi.fn()}
+        onApply={vi.fn()}
       />,
     );
 
     expect(screen.getByTestId("right-panel-edit-avatar-remove")).toBeDisabled();
   });
 
-  it("invokes action callbacks on click", () => {
-    const onChooseFromGallery = vi.fn();
-    const onRemoveCurrentPhoto = vi.fn();
+  it("waits for confirmation after choosing or removing a photo", () => {
+    const onApply = vi.fn();
+    const url = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
 
     render(
-      <RightPanelUserProfileEditAvatarDialog
+      <AvatarEditorDialog
+        preview={preview}
         open
         onOpenChange={vi.fn()}
         hasAvatar
-        onChooseFromGallery={onChooseFromGallery}
-        onRemoveCurrentPhoto={onRemoveCurrentPhoto}
+        onErrorChange={vi.fn()}
+        onApply={onApply}
       />,
     );
 
     fireEvent.click(screen.getByTestId("right-panel-edit-avatar-choose-gallery"));
+    const file = new File(["image"], "photo.png", { type: "image/png" });
+    fireEvent.change(screen.getByTestId("right-panel-edit-avatar-gallery-input"), {
+      target: { files: [file] },
+    });
+    expect(onApply).not.toHaveBeenCalled();
+    const save = screen.getByRole("button", { name: t("common.save") });
+    expect(save).toBeDisabled();
+    fireEvent.load(screen.getByRole("dialog").querySelector('img[src="blob:photo"]')!);
+    fireEvent.click(save);
+    expect(onApply).toHaveBeenCalledWith(file);
     fireEvent.click(screen.getByTestId("right-panel-edit-avatar-remove"));
+    expect(onApply).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: t("common.delete") }));
+    expect(onApply).toHaveBeenLastCalledWith(null);
+    url.mockRestore();
+    revoke.mockRestore();
+  });
 
-    expect(onChooseFromGallery).toHaveBeenCalledTimes(1);
-    expect(onRemoveCurrentPhoto).toHaveBeenCalledTimes(1);
+  it("shows only the warnings supplied by the caller", () => {
+    const props = {
+      preview,
+      open: true,
+      hasAvatar: false,
+      onOpenChange: vi.fn(),
+      onApply: vi.fn(),
+      onErrorChange: vi.fn(),
+    };
+    const { rerender } = render(
+      <AvatarEditorDialog {...props} warnings={["First notice", "Second notice"]} />,
+    );
+    expect(screen.getByText("First notice")).toBeVisible();
+    expect(screen.getByText("Second notice")).toBeVisible();
+    rerender(<AvatarEditorDialog {...props} />);
+    expect(screen.queryByText("First notice")).not.toBeInTheDocument();
+    expect(screen.queryByText("Second notice")).not.toBeInTheDocument();
   });
 
   it("shows error message when provided", () => {
     render(
-      <RightPanelUserProfileEditAvatarDialog
+      <AvatarEditorDialog
+        preview={preview}
         open
         onOpenChange={vi.fn()}
         hasAvatar
         error={t("settings.avatarUnsupported")}
-        onChooseFromGallery={vi.fn()}
-        onRemoveCurrentPhoto={vi.fn()}
+        onErrorChange={vi.fn()}
+        onApply={vi.fn()}
       />,
     );
 

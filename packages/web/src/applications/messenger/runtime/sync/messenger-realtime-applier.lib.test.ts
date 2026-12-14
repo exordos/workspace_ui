@@ -329,6 +329,38 @@ describe("messenger realtime owner applier", () => {
     useMessengerBackgroundProjectionStore.getState().clear();
   });
 
+  it("keeps the latest channel avatar or explicit reset across partial and older stream events", async () => {
+    const context = createContext();
+    useMessengerStore.getState().startBootstrap(context.ownerKey);
+    const upsertCachedStream = vi.fn();
+    const applier = createSelectedModelApplier({ cache: { upsertCachedStream } });
+    const first = `urn:image:${TOPIC_A}`;
+    const next = `urn:image:${TOPIC_B}`;
+    for (const [epoch, avatar, revision, expected] of [
+      [10, first, 1, first],
+      [11, next, 2, next],
+      [12, undefined, 3, next],
+      [13, null, 4, null],
+      [14, first, 1, null],
+    ] as const) {
+      await applier.applyEvent(
+        {
+          epoch_version: epoch,
+          type: "stream",
+          kind: "stream.updated",
+          stream: createStreamDto({ avatar, updated_at: `2026-06-22T10:10:00.00000${revision}Z` }),
+        },
+        context,
+      );
+      expect(useMessengerStore.getState().streamsById[STREAM_A]?.avatarUrn).toBe(expected);
+      expect(upsertCachedStream).toHaveBeenLastCalledWith(
+        context.ownerKey,
+        expect.objectContaining({ avatarUrn: expected }),
+        expect.anything(),
+      );
+    }
+  });
+
   it("carries the newest stream key sharing policy into the catalog and cache", async () => {
     const context = createContext();
     const store = useMessengerStore.getState();

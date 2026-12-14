@@ -213,7 +213,7 @@ function conversation(overrides: Partial<MessengerConversation> = {}): Messenger
 }
 
 function state(overrides: Partial<MessengerStoreState> = {}): MessengerStoreState {
-  const streamA = stream();
+  const streamA = stream({ avatarUrn: "urn:image:11111111-1111-4111-8111-111111111111" });
   const streamB = stream({
     uuid: STREAM_B,
     name: "Alice",
@@ -653,6 +653,7 @@ describe("messenger sidebar selectors", () => {
       color: null,
       preview: null,
     });
+    expect(rows[0]?.avatarUrl).toBe("urn:image:11111111-1111-4111-8111-111111111111");
     expect(rows[0]?.topics[0]).toMatchObject({
       id: `topic:${STREAM_A}:${TOPIC_A}`,
       topicUuid: TOPIC_A,

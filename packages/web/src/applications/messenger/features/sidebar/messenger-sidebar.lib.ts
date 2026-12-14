@@ -388,7 +388,8 @@ function streamItemFromStream(input: {
       currentUserUuid: input.currentUserUuid,
     }),
     color: input.stream.color ?? null,
-    avatarUrl: uiKind === "directPrivate" ? (directUser?.avatarUrl ?? null) : undefined,
+    avatarUrl:
+      uiKind === "directPrivate" ? (directUser?.avatarUrl ?? null) : input.stream.avatarUrn,
     presence:
       uiKind === "directPrivate" ? resolveUserPresenceVisual(directUser?.status) : undefined,
     statusEmoji: uiKind === "directPrivate" ? (directUser?.statusEmoji ?? null) : undefined,
