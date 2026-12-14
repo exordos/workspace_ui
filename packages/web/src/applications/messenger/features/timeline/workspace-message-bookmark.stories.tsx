@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getSelectedWorkspaceMessageStore } from "~/applications/messenger/model/messages/message.model";
 import type { MessengerMessage } from "~/applications/messenger/model/messenger.types";
+import { useTranslation } from "~/i18n/i18n";
 import { WorkspaceMessageListWithPreparation } from "./workspace-message-list-with-preparation.ui";
 import type { WorkspaceMessageListActions } from "./workspace-message-list.types";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -290,26 +291,15 @@ const modes = [
   "header",
 ] as const;
 
-function Comparison({ ru }: Readonly<{ ru: boolean }>) {
+function Comparison() {
+  const { t } = useTranslation();
   const [mode, setMode] = useState<(typeof modes)[number]>("smooth");
   const [list, setList] = useState<keyof typeof sets>("small");
   const [compact, setCompact] = useState(false);
-  const labels = ru
-    ? [
-        "Плавно",
-        "По содержимому",
-        "Без сдвига",
-        "Сейчас",
-        "На краю",
-        "Поверх",
-        "Снаружи",
-        "В заголовке",
-      ]
-    : ["Smooth", "Adaptive", "Fixed", "Current", "Edge", "Overlay", "Outside", "Header"];
   return (
     <main className="flex h-dvh flex-col bg-bg text-text-primary">
       <div className="border-text-muted/20 flex flex-wrap justify-center gap-1 border-b p-3 text-sm">
-        {modes.map((value, i) => (
+        {modes.map((value) => (
           <button
             key={value}
             type="button"
@@ -317,11 +307,11 @@ function Comparison({ ru }: Readonly<{ ru: boolean }>) {
             aria-pressed={mode === value}
             onClick={() => setMode(value)}
           >
-            {labels[i]}
+            {t(`message.bookmarkComparison.mode.${value}`)}
           </button>
         ))}
         <div className="flex w-full justify-center gap-1">
-          {(["small", "examples", "long"] as const).map((value, i) => (
+          {(["small", "examples", "long"] as const).map((value) => (
             <button
               type="button"
               key={value}
@@ -329,11 +319,7 @@ function Comparison({ ru }: Readonly<{ ru: boolean }>) {
               className="rounded-lg px-3 py-2 hover:bg-card-bg-active aria-pressed:bg-card-bg-active aria-pressed:text-accent"
               onClick={() => setList(value)}
             >
-              {
-                (ru ? ["Мелкие", "Цитаты", "100 сообщений"] : ["Short", "Quotes", "100 messages"])[
-                  i
-                ]
-              }
+              {t(`message.bookmarkComparison.list.${value}`)}
             </button>
           ))}
           <button
@@ -342,7 +328,7 @@ function Comparison({ ru }: Readonly<{ ru: boolean }>) {
             aria-pressed={compact}
             onClick={() => setCompact(!compact)}
           >
-            {ru ? "Узкий чат" : "Narrow chat"}
+            {t("message.bookmarkComparison.narrow")}
           </button>
         </div>
       </div>
@@ -361,7 +347,7 @@ export default {
   title: "Widgets/WorkspaceMessageList/Bookmarks",
   parameters: { layout: "fullscreen" },
   tags: ["!autodocs"],
-  render: (_, context) => <Comparison ru={context.globals.locale === "ru"} />,
+  render: () => <Comparison />,
 } satisfies Meta;
 
 export const Compare: StoryObj = {};

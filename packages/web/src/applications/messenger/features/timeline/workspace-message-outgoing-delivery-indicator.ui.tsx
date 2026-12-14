@@ -1,9 +1,10 @@
 import React from "react";
 import type { OutgoingMessageView } from "~/applications/messenger/model/messages/messages-consumers";
-import { t } from "~/i18n/i18n";
+import { useTranslation } from "~/i18n/i18n";
 import { Icon } from "~/shared/ui/icon";
 
 export function WorkspaceMessageAcceptedIndicator() {
+  const { t } = useTranslation();
   const label = t("message.acceptedByServer");
   return (
     <span
@@ -30,6 +31,7 @@ export const WorkspaceMessageOutgoingDeliveryIndicator = React.memo(
     onRetry,
     onRemove,
   }: WorkspaceMessageOutgoingDeliveryIndicatorProps): React.ReactElement | null {
+    const { t } = useTranslation();
     if (message.status === "sending") {
       const label = t("message.sending");
       return (

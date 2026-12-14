@@ -735,6 +735,24 @@
     "sending": "Sending…",
     "retrySend": "Retry send",
     "removeFailedSend": "Remove message",
+    "bookmarkComparison": {
+      "mode": {
+        "smooth": "Smooth",
+        "adaptive": "Adaptive",
+        "fixed": "Fixed",
+        "current": "Current",
+        "edge": "Edge",
+        "overlay": "Overlay",
+        "outside": "Outside",
+        "header": "Header"
+      },
+      "list": {
+        "small": "Short",
+        "examples": "Quotes",
+        "long": "100 messages"
+      },
+      "narrow": "Narrow chat"
+    },
     "acceptedByServer": "Accepted by server",
     "notDelivered": "Not delivered",
     "deleteSelectedConfirm": "Delete {{count}} messages?",

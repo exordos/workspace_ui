@@ -1447,6 +1447,10 @@ describe("WorkspaceMessageList", () => {
     expect(
       Array.from(marks, (mark) => mark.closest("article")?.dataset.messageUuid).sort(),
     ).toEqual(["own", "read"]);
+    expect(marks[0]).toHaveAttribute("title", "Accepted by server");
+    act(() => setLocale("ru"));
+    expect(marks[0]).toHaveAttribute("title", "Принято сервером");
+    expect(marks[0]).toHaveAccessibleName("Принято сервером");
   });
 
   it("hands an outgoing row to its server snapshot without changing the row or body DOM", () => {
