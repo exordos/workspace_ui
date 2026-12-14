@@ -34,6 +34,10 @@ import { useWorkspaceMessageFilePreviews } from "./messenger-workspace-message-f
 import { handleCurrentAttachmentDownload } from "./workspace-message-attachment-download.lib";
 import { WorkspaceMessageAttachmentDownload } from "./workspace-message-attachment-download.ui";
 import { useWorkspaceMessageBodyInteractions } from "./workspace-message-body-interactions.hook";
+import {
+  WorkspaceBookmarkLayoutContext,
+  useWorkspaceMessageBookmarkPlacement,
+} from "./workspace-message-bookmark-placement.hook";
 import { useWorkspaceMessageInlineMeta } from "./workspace-message-bubble-inline-meta.hook";
 import { WorkspaceMessageBubbleJitsiCard } from "./workspace-message-bubble-jitsi-card.ui";
 import { WorkspaceMessageBubbleMenu } from "./workspace-message-bubble-menu.ui";
@@ -778,6 +782,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     const authorHeader =
       peerAuthorLabel.length > 0 || normalizedTopicLabel.length > 0 ? (
         <div
+          data-message-author-header="true"
           className={`flex min-w-0 items-baseline gap-1.5 text-xs font-medium ${pollBody ? "mb-1.5 gap-[3px] leading-[15px]" : stickerReference != null ? "" : "mb-1"}`}
           style={pollBody ? { fontFamily: '"Helvetica Neue", Arial, sans-serif' } : undefined}
         >
@@ -820,6 +825,29 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     const authorHeaderOutsideBubble =
       authorOutside || (stickerReference != null && authorHeader != null);
 
+    const bookmarkLayout = React.useContext(WorkspaceBookmarkLayoutContext);
+    const bubbleRef = useRef<HTMLDivElement>(null);
+    const hasHeader = authorHeader != null && !authorHeaderOutsideBubble;
+    const startsWithQuote = renderedBody.segments[0]?.kind === "quote";
+    const smoothBookmark = showStarredMarker && bookmarkLayout === "smooth";
+    const blockContent =
+      pollBody ||
+      isJitsiCall ||
+      bodyOverride != null ||
+      renderedBody.metadata.hasAttachments ||
+      renderedBody.metadata.hasMedia ||
+      renderedBody.metadata.hasCodeBlocks ||
+      renderedBody.hasSecrets;
+    const reserveStarredSpace = showStarredMarker && !smoothBookmark;
+    const bodyPosition = startsWithQuote ? "quote" : blockContent ? "block" : "text";
+    const bookmarkPosition = hasHeader ? "author" : bodyPosition;
+    useWorkspaceMessageBookmarkPlacement(
+      bubbleRef,
+      smoothBookmark && bookmarkPosition === "text",
+      useInlineMeta && !renderedBody.hasQuoteSegments,
+      renderedBody.structureKey,
+    );
+
     const quickActionItems = getWorkspaceMessageQuickActions(
       interactiveServerMessage,
       interactiveActions,
@@ -852,7 +880,9 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     const bubble = (
       // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Hover reveals controls; focus keeps context-menu access without a primary click action.
       <div
-        className={`group/workspace-message-bubble relative ${bubbleClassName} ${authorHeaderOutsideBubble ? "!max-w-full" : ""} ${showStarredMarker ? "!pr-9" : ""} transition-colors ${readRequestBubbleClassName(
+        ref={bubbleRef}
+        data-bookmark-position={smoothBookmark ? bookmarkPosition : undefined}
+        className={`group/workspace-message-bubble relative ${bubbleClassName} ${authorHeaderOutsideBubble ? "!max-w-full" : ""} ${reserveStarredSpace ? "!pr-9" : ""} transition-colors ${readRequestBubbleClassName(
           effectiveReadRequestPending,
         )}`}
         style={{
@@ -1013,7 +1043,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
             isJitsiCall={isJitsiCall}
             pollBody={pollBody}
             useInlineMeta={useInlineMeta}
-            reserveStarredSpace={showStarredMarker}
+            reserveStarredSpace={reserveStarredSpace}
             metaRef={metaRef}
             time={time}
             createdAt={displayMessage.createdAt}

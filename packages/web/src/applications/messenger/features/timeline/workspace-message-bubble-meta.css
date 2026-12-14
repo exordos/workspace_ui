@@ -10,3 +10,100 @@
   height: var(--workspace-message-bubble-meta-height, 1rem);
   vertical-align: baseline;
 }
+
+[data-bookmark-position] {
+  & > [data-message-starred] {
+    top: 8px;
+    right: 6px;
+  }
+
+  & > [data-message-author-header] {
+    padding-right: 16px;
+  }
+
+  &[data-bookmark-position="quote"] {
+    & > [data-message-starred] {
+      top: 14px;
+      right: 12px;
+    }
+    & > [data-message-body] > [data-workspace-quote]:first-child [data-workspace-quote-open] {
+      padding-right: 16px;
+    }
+  }
+
+  &[data-bookmark-position="block"] {
+    & > [data-workspace-jitsi-card] > :first-child,
+    & > [data-encrypted-message-placeholder],
+    & .workspace-poll-container > :first-child > .workspace-poll-question-title,
+    & > [data-message-body] > :first-child {
+      padding-right: 18px;
+    }
+  }
+
+  /* Keep only the first line clear of the corner, even with a reaction footer. */
+  &[data-bookmark-position="text"]:not([data-bookmark-slot="inline"]) > [data-message-body] {
+    & > p:first-child::before,
+    & > [data-workspace-message-html-segment]:first-child > p:first-child::before {
+      content: "";
+      float: right;
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  & [data-workspace-message-quick-actions] > :first-child {
+    left: auto;
+    right: 30px;
+  }
+  &[data-message-owner="own"] [data-workspace-message-quick-actions] > :first-child {
+    right: 24px;
+  }
+  & [data-workspace-message-quick-reactions] {
+    left: 12px;
+  }
+  &[data-message-owner="own"] [data-workspace-message-quick-reactions] {
+    left: -12px;
+  }
+  &
+    [data-workspace-message-quick-actions]:has(
+      [data-workspace-message-quick-reactions][data-expanded="true"]
+    )
+    > :first-child:not(:focus-within) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+[data-bookmark-slot="inline"] {
+  --bookmark-slot: 0px;
+  --bookmark-duration: 180ms;
+  --bookmark-ease: cubic-bezier(0.2, 0.7, 0.25, 1);
+  &:is(:hover, :focus-visible, :has(:focus-visible), :has(> [data-message-starred="true"])) {
+    --bookmark-slot: 28px;
+  }
+  & > [data-message-starred] {
+    top: 11px;
+    bottom: auto;
+    right: calc(20px + var(--clock-width));
+    transition:
+      opacity var(--bookmark-duration) ease,
+      transform var(--bookmark-duration) var(--bookmark-ease);
+  }
+  &:not(:hover, :focus-visible, :has(:focus-visible)) > [data-message-starred="false"] {
+    opacity: 0;
+    transform: translateX(7px) scale(0.75);
+  }
+  & [data-workspace-message-meta-anchor]::after {
+    margin-right: var(--bookmark-slot);
+    transition: margin-right var(--bookmark-duration) var(--bookmark-ease);
+  }
+  @media (hover: none) {
+    --bookmark-slot: 28px;
+    & > [data-message-starred="false"] {
+      opacity: 1 !important;
+      transform: none !important;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --bookmark-duration: 0ms;
+  }
+}

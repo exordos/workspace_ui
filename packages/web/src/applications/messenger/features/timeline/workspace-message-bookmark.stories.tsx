@@ -1,7 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { getSelectedWorkspaceMessageStore } from "~/applications/messenger/model/messages/message.model";
 import type { MessengerMessage } from "~/applications/messenger/model/messenger.types";
 import { useTranslation } from "~/i18n/i18n";
+import { WorkspaceBookmarkLayoutContext } from "./workspace-message-bookmark-placement.hook";
 import { WorkspaceMessageListWithPreparation } from "./workspace-message-list-with-preparation.ui";
 import type { WorkspaceMessageListActions } from "./workspace-message-list.types";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -135,49 +136,13 @@ function toggleReaction(item: MessengerMessage, glyph: string): MessengerMessage
     ownReactionUuidsByEmojiName: own,
   };
 }
-// Measure the text without the animated reserve, only when content or available width changes.
-function measureSlots(root: HTMLElement, target?: HTMLElement) {
-  const available = root.clientWidth - 24;
-  const slots = Array.from(
-    target ? [target] : root.querySelectorAll<HTMLElement>("[data-workspace-message-bubble]"),
-    (bubble) => {
-      const time = bubble.querySelector("span[data-message-meta-placement]");
-      const clock = time?.getBoundingClientRect().width ?? 0;
-      const anchor = bubble.querySelector("[data-workspace-message-meta-anchor]");
-
-      const limit =
-        Math.min(available * 0.88, available - 48) -
-        (bubble.dataset.messageOwner === "peer" ? 56 : 0);
-      let slot = "";
-      if (!bubble.querySelector("[data-peer-author-label],[data-workspace-quote]") && time) {
-        if (anchor && !bubble.querySelector("[data-workspace-message-reaction-chip]")) {
-          const range = document.createRange();
-          range.selectNodeContents(anchor);
-          if (
-            range.getClientRects().length === 1 &&
-            range.getBoundingClientRect().width + clock + 64 <= limit
-          )
-            slot = "inline";
-        }
-      }
-      return { bubble, clock, slot };
-    },
-  );
-  for (const { bubble, clock, slot } of slots) {
-    bubble.dataset.bookmarkSlot = slot;
-    bubble.style.setProperty("--clock-width", clock + "px");
-  }
-}
 
 function updateExample(uuid: string, update: (item: MessengerMessage) => MessengerMessage) {
   return (items: MessengerMessage[]) =>
     items.map((item) => (item.uuid === uuid ? update(item) : item));
 }
 
-function BookmarkExamples({
-  list,
-  smooth,
-}: Readonly<{ list: keyof typeof sets; smooth: boolean }>) {
+function BookmarkExamples({ list }: Readonly<{ list: keyof typeof sets }>) {
   useLayoutEffect(() => {
     const store = getSelectedWorkspaceMessageStore();
     const previous = store.getState().messagesById;
@@ -190,85 +155,17 @@ function BookmarkExamples({
     return () => store.setState({ messagesById: previous });
   }, []);
   const [messages, setMessages] = useState(sets[list]);
-  const rootRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!smooth || !root) return;
-    let active = true;
-    const update = () => {
-      if (active) measureSlots(root);
-    };
-    const observer = new ResizeObserver(update);
-    observer.observe(root);
-    void document.fonts.ready.then(update);
-    return () => {
-      active = false;
-      observer.disconnect();
-    };
-  }, [smooth]);
-
-  const pendingMove = useRef<{
-    bubble: HTMLElement;
-    before: DOMRect;
-    hadReactions: boolean;
-  } | null>(null);
-  useLayoutEffect(() => {
-    const move = pendingMove.current;
-    pendingMove.current = null;
-    const root = rootRef.current;
-    if (!smooth || !root || !move || !root.contains(move.bubble)) return;
-    const { bubble, before, hadReactions } = move;
-    const hasReactions = Boolean(bubble.querySelector("[data-workspace-message-reaction-chip]"));
-    if (hasReactions === hadReactions) return;
-    const marker = bubble.querySelector<HTMLElement>("[data-message-starred]");
-    if (!marker) return;
-    const wasInline = bubble.dataset.bookmarkSlot === "inline";
-    if (hasReactions) bubble.dataset.bookmarkSlot = "";
-    else measureSlots(root, bubble);
-    if (
-      wasInline === (bubble.dataset.bookmarkSlot === "inline") ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
-      return;
-    // Reverse from the current visual position even if the previous move is still running.
-    marker
-      .getAnimations()
-      .filter((animation) => animation.id === "bookmark-move")
-      .forEach((animation) => animation.cancel());
-    const after = marker.getBoundingClientRect();
-    marker.animate(
-      [
-        { translate: before.left - after.left + "px " + (before.top - after.top) + "px" },
-        { translate: "0px 0px" },
-      ],
-      { id: "bookmark-move", duration: 180, easing: "cubic-bezier(.2,.7,.25,1)" },
-    );
-  }, [messages, smooth]);
   const actions = useMemo<WorkspaceMessageListActions>(
     () => ({
       onSetMessageStarred: (uuid, starred) =>
         setMessages(updateExample(uuid, (item) => ({ ...item, starred }))),
-      onToggleMessageReaction: (uuid, glyph) => {
-        const bubble = smooth
-          ? rootRef.current?.querySelector<HTMLElement>(
-              `[data-server-message-uuid="${CSS.escape(uuid)}"] [data-workspace-message-bubble]`,
-            )
-          : null;
-        const marker = bubble?.querySelector("[data-message-starred]");
-        if (bubble && marker) {
-          pendingMove.current = {
-            bubble,
-            before: marker.getBoundingClientRect(),
-            hadReactions: Boolean(bubble.querySelector("[data-workspace-message-reaction-chip]")),
-          };
-        }
-        setMessages(updateExample(uuid, (item) => toggleReaction(item, glyph)));
-      },
+      onToggleMessageReaction: (uuid, glyph) =>
+        setMessages(updateExample(uuid, (item) => toggleReaction(item, glyph))),
     }),
-    [smooth],
+    [],
   );
   return (
-    <div ref={rootRef} className="flex h-full min-w-0 flex-col bg-bg">
+    <div className="flex h-full min-w-0 flex-col bg-bg">
       <WorkspaceMessageListWithPreparation
         messages={messages}
         currentUserUuid={viewer}
@@ -337,7 +234,9 @@ function Comparison() {
         className="border-text-muted/10 mx-auto min-h-0 w-full flex-1 border-x"
         style={{ maxWidth: compact ? 360 : 680 }}
       >
-        <BookmarkExamples key={list} list={list} smooth={mode === "smooth"} />
+        <WorkspaceBookmarkLayoutContext.Provider value={mode === "smooth" ? "smooth" : "classic"}>
+          <BookmarkExamples key={list} list={list} />
+        </WorkspaceBookmarkLayoutContext.Provider>
       </section>
     </main>
   );

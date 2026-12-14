@@ -13,10 +13,13 @@ export function WorkspaceMessageStarred({
   messageUuid,
   starred,
   onSetMessageStarred,
-}: WorkspaceMessageStarredProps) {
+}: Readonly<WorkspaceMessageStarredProps>) {
   const pending = useMessageStarPending(messageUuid);
   return (
-    <div className="absolute right-2 top-3 z-10" data-message-starred={starred ? "true" : "false"}>
+    <div
+      className="pointer-events-none absolute right-2 top-3 z-10 size-5"
+      data-message-starred={starred ? "true" : "false"}
+    >
       {starred ? (
         <Icon
           name="selected_bookmark_icon"

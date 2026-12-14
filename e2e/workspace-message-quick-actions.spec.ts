@@ -478,12 +478,64 @@ test.describe("Workspace message quick actions @mock", () => {
     await expect(quote).toHaveCount(0);
   });
 
+  test("reserves the inline slot only while hovered or bookmarked", async ({
+    authenticated: page,
+  }) => {
+    await installNarrowMessages(page, "own", "ку");
+    await page.route(
+      /\/messenger\/messages\/[^/]+\/actions\/(?:un)?star\/invoke/,
+      async (route) => {
+        const starred = new URL(route.request().url()).pathname.includes("/actions/star/");
+        await route.fulfill({
+          json: { ...messageSuccess("ку"), starred, created_at: "2026-07-16T10:01:00.000Z" },
+        });
+      },
+    );
+    await openStreamChatWithComposer(page);
+    const bubble = page.locator(
+      `[data-message-uuid='${E2E_MESSAGE_UUID}'] [data-workspace-message-bubble]`,
+    );
+    await page.mouse.move(0, 0);
+    await expect(bubble).toHaveAttribute("data-bookmark-slot", "inline");
+    const width = () => bubble.evaluate((el) => el.offsetWidth);
+    const initial = await width();
+    const button = bubble.locator("[data-message-starred] button");
+    await expect(button).toHaveCSS("pointer-events", "none");
+    await expect(bubble.locator("[data-message-starred]")).toHaveCSS("pointer-events", "none");
+    for (const starred of [true, false]) {
+      await bubble.hover();
+      await button.click();
+      await page.mouse.move(0, 0);
+      await expect(button).toHaveAttribute("aria-pressed", String(starred));
+      await expect(button).toBeEnabled();
+      await expect.poll(width).toBe(initial + (starred ? 28 : 0));
+    }
+  });
+
   test("adds the collapsed first reaction and removes it from the expanded list through the Workspace API", async ({
     authenticated,
   }) => {
+    await installNarrowMessages(authenticated, "own", "ку", { starred: true });
     await installReactionMutationMock(authenticated);
     await openStreamChatWithComposer(authenticated);
     const row = authenticated.locator(`[data-message-uuid='${E2E_MESSAGE_UUID}']`);
+    const bubble = row.locator("[data-workspace-message-bubble]");
+    const marker = bubble.locator("[data-message-starred='true']");
+    const expectInline = async () => {
+      await expect(bubble).toHaveAttribute("data-bookmark-slot", "inline");
+      await expect
+        .poll(async () =>
+          marker.evaluate((node) => {
+            const time = node.parentElement?.querySelector("[data-message-time]");
+            if (!time) return false;
+            const mark = node.getBoundingClientRect();
+            const clock = time.getBoundingClientRect();
+            return mark.right <= clock.left && mark.bottom > clock.top && mark.top < clock.bottom;
+          }),
+        )
+        .toBe(true);
+    };
+    await expectInline();
     const heart = row.locator(REACTION_ACTION);
     const firstGlyph = await heart.getAttribute("data-workspace-message-quick-reaction");
     if (firstGlyph == null) throw new Error("First reaction glyph is unavailable");
@@ -502,6 +554,23 @@ test.describe("Workspace message quick actions @mock", () => {
     await expect(chip).toHaveAttribute("data-workspace-message-reaction-pending", "false");
     await expect(chip).toContainText(firstGlyph);
 
+    await expect(bubble).not.toHaveAttribute("data-bookmark-slot", "inline");
+    await expect
+      .poll(async () =>
+        marker.evaluate((node) => {
+          const bounds = node.parentElement?.getBoundingClientRect();
+          if (!bounds) return false;
+          const mark = node.getBoundingClientRect();
+          return (
+            mark.top >= bounds.top &&
+            mark.top - bounds.top <= 12 &&
+            mark.right <= bounds.right &&
+            bounds.right - mark.right <= 12
+          );
+        }),
+      )
+      .toBe(true);
+
     // The reaction footer changes bubble dimensions and moves its corner action.
     await row.locator("[data-workspace-message-bubble='true']").hover();
     await heart.hover();
@@ -517,6 +586,7 @@ test.describe("Workspace message quick actions @mock", () => {
     await heart.click();
     await removed;
     await expect(chip).toHaveCount(0);
+    await expectInline();
   });
 
   for (const owner of ["own", "peer"] as const) {
@@ -609,14 +679,19 @@ test.describe("Workspace message quick actions @mock", () => {
       await expect(chip).toContainText("👍");
     });
 
-    test(`keeps ${owner} quick actions centered on the bubble edges in a narrow chat`, async ({
+    test(`keeps ${owner} quick actions aligned with the bubble edges in a narrow chat`, async ({
       authenticated,
     }, testInfo) => {
       await installNarrowMessages(authenticated, owner, "ку");
       await openStreamChatWithComposer(authenticated);
       const row = authenticated.locator(`[data-message-uuid='${E2E_MESSAGE_UUID}']`);
       const bubble = row.locator("[data-workspace-message-bubble='true']");
+      await authenticated.mouse.move(0, 0);
+      await expect(bubble).toHaveAttribute("data-bookmark-slot", "inline");
+      const size = () => bubble.evaluate((el) => [el.offsetWidth, el.offsetHeight] as const);
+      const [width, height] = await size();
       await bubble.hover();
+      await expect.poll(size).toEqual([width + 28, height]);
       const actions = row.locator(QUICK_ACTIONS);
       await expect(actions).toHaveCSS("opacity", "1");
       const reply = actions.locator(REPLY_ACTION);
@@ -654,28 +729,29 @@ test.describe("Workspace message quick actions @mock", () => {
       await expect(accepted).toHaveCount(owner === "own" ? 1 : 0);
       // Own messages add a 12px check and a 4px gap after the time.
       const receiptSpace = owner === "own" ? 16 : 0;
-      expect(bubbleBounds.width).toBeLessThan(112 + receiptSpace);
-      const textToTimeGap = await bubble.evaluate((element) => {
+      expect(width).toBeLessThan(112 + receiptSpace);
+      const textToMarkerGap = await bubble.evaluate((element) => {
         const paragraph = element.querySelector("[data-message-body] p");
-        const time = element.querySelector("[data-message-time]");
-        if (paragraph == null || time == null) throw new Error("Message text or time is missing");
+        const marker = element.querySelector("[data-message-starred]");
+        if (paragraph == null || marker == null)
+          throw new Error("Message text or marker is missing");
         const range = document.createRange();
         range.selectNodeContents(paragraph);
-        return time.getBoundingClientRect().left - range.getBoundingClientRect().right;
+        return marker.getBoundingClientRect().left - range.getBoundingClientRect().right;
       });
-      expect(textToTimeGap).toBeGreaterThanOrEqual(6);
-      expect(textToTimeGap).toBeLessThanOrEqual(12);
+      expect(textToMarkerGap).toBeGreaterThanOrEqual(6);
+      expect(textToMarkerGap).toBeLessThanOrEqual(12);
       const reactionCenter = reactionBounds.x + reactionBounds.width / 2;
-      if (owner === "own") {
-        expect(replyBounds.x).toBeCloseTo(bubbleBounds.x + 12, 0);
-        expect(reactionCenter).toBeCloseTo(bubbleBounds.x, 0);
-      } else {
-        expect(replyBounds.x + replyBounds.width).toBeCloseTo(
-          bubbleBounds.x + bubbleBounds.width - 12,
-          0,
-        );
-        expect(reactionCenter).toBeCloseTo(bubbleBounds.x + bubbleBounds.width, 0);
-      }
+      expect(replyBounds.x + replyBounds.width).toBeCloseTo(
+        bubbleBounds.x + bubbleBounds.width - (owner === "own" ? 24 : 30),
+        0,
+      );
+      expect(reactionCenter).toBeCloseTo(
+        owner === "own" ? bubbleBounds.x - 12 : bubbleBounds.x + bubbleBounds.width + 12,
+        0,
+      );
+      await authenticated.mouse.move(0, 0);
+      await expect.poll(size).toEqual([width, height]);
     });
 
     for (const [length, text] of [
@@ -699,33 +775,39 @@ test.describe("Workspace message quick actions @mock", () => {
           else await bubble.hover();
           const marker = bubble.locator("[data-message-starred]");
           await expect(marker).toHaveAttribute("data-message-starred", String(starred));
-          const geometry = await bubble.evaluate((element) => {
-            const marker = element.querySelector<HTMLElement>("[data-message-starred]");
-            const paragraph = element.querySelector(
-              "[data-message-body] p, [data-message-body] pre code",
-            );
-            const time = element.querySelector("span[data-message-meta-placement]");
-            if (!marker || !paragraph || !time) throw new Error("Message content is missing");
-            const range = document.createRange();
-            range.selectNodeContents(paragraph);
-            const markerBounds = marker.getBoundingClientRect();
-            const intersects = (rect: DOMRect) =>
-              rect.left < markerBounds.right &&
-              rect.right > markerBounds.left &&
-              rect.top < markerBounds.bottom &&
-              rect.bottom > markerBounds.top;
-            const author = element.querySelector("[data-peer-author-label='true']");
-            return {
-              bodyOverlaps: Array.from(range.getClientRects()).some(intersects),
-              timeOverlaps: intersects(time.getBoundingClientRect()),
-              authorOverlaps: author ? intersects(author.getBoundingClientRect()) : false,
-              hasAuthor: author != null,
-            };
+          if (length === "short" && owner === "own") {
+            await expect(bubble).toHaveAttribute("data-bookmark-slot", "inline");
+          }
+          const geometry = () =>
+            bubble.evaluate((element) => {
+              const marker = element.querySelector<HTMLElement>("[data-message-starred]");
+              const paragraph = element.querySelector(
+                "[data-message-body] p, [data-message-body] pre code",
+              );
+              const time = element.querySelector("span[data-message-meta-placement]");
+              if (!marker || !paragraph || !time) throw new Error("Message content is missing");
+              const range = document.createRange();
+              range.selectNodeContents(paragraph);
+              const markerBounds = marker.getBoundingClientRect();
+              const intersects = (rect: DOMRect) =>
+                rect.left < markerBounds.right &&
+                rect.right > markerBounds.left &&
+                rect.top < markerBounds.bottom &&
+                rect.bottom > markerBounds.top;
+              const author = element.querySelector("[data-peer-author-label='true']");
+              return {
+                bodyOverlaps: Array.from(range.getClientRects()).some(intersects),
+                timeOverlaps: intersects(time.getBoundingClientRect()),
+                authorOverlaps: author ? intersects(author.getBoundingClientRect()) : false,
+                hasAuthor: author != null,
+              };
+            });
+          await expect.poll(geometry).toMatchObject({
+            bodyOverlaps: false,
+            timeOverlaps: false,
+            authorOverlaps: false,
+            ...(owner === "peer" ? { hasAuthor: true } : {}),
           });
-          expect(geometry.bodyOverlaps).toBe(false);
-          expect(geometry.timeOverlaps).toBe(false);
-          expect(geometry.authorOverlaps).toBe(false);
-          if (owner === "peer") expect(geometry.hasAuthor).toBe(true);
         });
       }
     }
@@ -750,12 +832,36 @@ test.describe("Workspace message quick actions @mock", () => {
         );
         await bubble.hover();
         const marker = bubble.locator("[data-message-starred]");
+        await expect(bubble).toHaveAttribute("data-bookmark-position", /author|quote|block/);
         const content = bubble.locator(selector).first();
         await expect(content).toBeVisible();
         const markerBounds = await marker.boundingBox();
         const contentBounds = await content.boundingBox();
         if (!markerBounds || !contentBounds)
           throw new Error("Marker or content bounds are missing");
+        if (kind === "quote") {
+          // A bookmark may occupy header padding, but never the visible quote text.
+          const overlapsText = await content.evaluate((quote, mark) => {
+            const walker = document.createTreeWalker(quote, NodeFilter.SHOW_TEXT);
+            const range = document.createRange();
+            while (walker.nextNode()) {
+              range.selectNodeContents(walker.currentNode);
+              if (
+                Array.from(range.getClientRects()).some(
+                  (rect) =>
+                    rect.left < mark.x + mark.width &&
+                    rect.right > mark.x &&
+                    rect.top < mark.y + mark.height &&
+                    rect.bottom > mark.y,
+                )
+              )
+                return true;
+            }
+            return false;
+          }, markerBounds);
+          expect(overlapsText).toBe(false);
+          return;
+        }
         const intersects =
           contentBounds.x < markerBounds.x + markerBounds.width &&
           contentBounds.x + contentBounds.width > markerBounds.x &&
