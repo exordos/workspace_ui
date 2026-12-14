@@ -6,6 +6,30 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.0] — 2026-12-14
+
+### Added
+
+- Read HTML emails with responsive layout and a plain-text fallback. Allow external images
+  per message and display inline images when they are available as message attachments.
+- Scroll continuously between weeks in Calendar using touch or a trackpad. Keep the toolbar
+  and mini-calendar in sync with the selected week.
+- Show a checkmark when the Workspace server accepts an outgoing message.
+
+### Changed
+
+- Refresh quick reactions in place when their order changes.
+- Show the active connection state in Diagnostics and retain log viewing and export.
+
+### Fixed
+
+- Preserve selected mentions in quoted chat replies and selected text when quoting an HTML email.
+- Keep the message preview at the editor height chosen by the user.
+
+### Requirements and compatibility
+
+- Mail and Calendar use their existing Workspace APIs. This UI release adds no database migration.
+
 ## [0.11.1] — 2026-12-10
 
 ### Added
