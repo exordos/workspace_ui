@@ -61,8 +61,6 @@ const MESSAGE_BODY_RICH_TEXT_BASE_SEGMENTS = [
   "[&_hr]:border-t",
   "[&_hr]:border-border-subtle",
   "[&_del]:text-text-muted",
-  "[&_.zulip-quote-block+p]:mt-0",
-  "[&_.zulip-quote-body>:last-child]:mb-0",
   // Tighter pre spacing so single-line code blocks do not inflate bubble height
   "[&_pre]:my-0.5",
   "[&_pre]:min-w-0",

@@ -15,22 +15,15 @@ import { normalizeTopicForIdentity } from "~/shared/lib/topic-identity.lib";
 import type { DmEntryInternal, StreamEntryInternal } from "~/shared/types/sidebar-chat";
 
 type MessageLocation =
-  | { type: "stream"; stream_id: number; topic: string }
-  | { type: "dm"; dmKey: string };
+  { type: "stream"; stream_id: number; topic: string } | { type: "dm"; dmKey: string };
 
-export type PipelineTraceChannel =
-  | "messages"
-  | "chat-list"
-  | "sidebar-unread"
-  | "folders"
-  | "link-preview";
+export type PipelineTraceChannel = "messages" | "chat-list" | "sidebar-unread" | "folders";
 
 const TRACE_SCOPE: Record<PipelineTraceChannel, string> = {
   messages: "trace:messages",
   "chat-list": "trace:chat-list",
   "sidebar-unread": "trace:sidebar-unread",
   folders: "trace:folders",
-  "link-preview": "trace:link-preview",
 };
 
 const ALL_CHANNELS: readonly PipelineTraceChannel[] = [
@@ -38,7 +31,6 @@ const ALL_CHANNELS: readonly PipelineTraceChannel[] = [
   "chat-list",
   "sidebar-unread",
   "folders",
-  "link-preview",
 ];
 
 type TraceMode = "off" | "all" | ReadonlySet<PipelineTraceChannel>;
@@ -107,9 +99,7 @@ function tracePipeline(
 
 /** Narrow shape for log labels only (mirrors `CurrentChatContext`). */
 export type ChatContextLogShape =
-  | null
-  | { type: "stream"; streamId: number; topic: string }
-  | { type: "dm"; dmKey: string };
+  null | { type: "stream"; streamId: number; topic: string } | { type: "dm"; dmKey: string };
 
 /** Short, stable label for logs (no message content). */
 export function summarizeChatContextForLog(context: ChatContextLogShape): string {
@@ -198,13 +188,8 @@ export function logChatListFlow(phase: string, data?: Record<string, unknown>): 
   tracePipeline("chat-list", phase, data);
 }
 
-export function logLinkPreviewTrace(event: string, data?: Record<string, unknown>): void {
-  tracePipeline("link-preview", event, data);
-}
-
 export type SidebarUnreadLogContext =
-  | { type: "stream"; streamId: number; topic: string }
-  | { type: "dm"; dmKey: string };
+  { type: "stream"; streamId: number; topic: string } | { type: "dm"; dmKey: string };
 
 export interface SidebarUnreadLogStateSlice {
   sidebarStreamsUnread: number;

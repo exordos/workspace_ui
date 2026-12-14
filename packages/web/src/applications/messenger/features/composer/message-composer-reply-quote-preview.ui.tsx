@@ -10,10 +10,7 @@ import {
 import type { LoadWorkspaceFilePreview } from "~/applications/messenger/features/timeline/messenger-workspace-message-file-preview.hook";
 import { t } from "~/i18n/i18n";
 import { parseWorkspaceMessageBody } from "~/shared/lib/workspace-message-render/workspace-message-parse.lib";
-import {
-  summarizeWorkspaceMessageBody,
-  summarizeWorkspaceMessageMarkdown,
-} from "~/shared/lib/workspace-message-render/workspace-message-summary.lib";
+import { summarizeWorkspaceMessageBody } from "~/shared/lib/workspace-message-render/workspace-message-summary.lib";
 import { WorkspaceMessageQuoteFrame } from "~/shared/ui/workspace-message-quote-frame";
 import { QUOTE_PREVIEW_MAX } from "./message-composer-constants.lib";
 import type { ReplyQuote } from "./message-composer.types";
@@ -25,21 +22,11 @@ const SUMMARY_OPTIONS = {
   includeQuotePrefix: false,
 } as const;
 
-function buildReplyQuotePreviewSource(content: string, quoteFormat: ReplyQuote["quoteFormat"]) {
-  if (quoteFormat !== "workspace") {
-    return {
-      document: null,
-      text: summarizeWorkspaceMessageMarkdown(content, SUMMARY_OPTIONS).text.trim(),
-      mediaReference: null,
-      mediaFileUuids: null,
-    } as const;
-  }
-
+function buildReplyQuotePreviewSource(content: string) {
   const document = parseWorkspaceMessageBody(content);
   const previewReferences = collectWorkspaceMessagePreviewFileReferences(document);
   return {
     document,
-    text: null,
     mediaReference: selectWorkspaceMessageMediaPreviewReference(document),
     mediaFileUuids: new Set(
       previewReferences
@@ -59,7 +46,7 @@ export const MessageComposerReplyQuotePreview = React.memo(
     replyQuote,
     onLoadWorkspaceFilePreview,
   }: Readonly<MessageComposerReplyQuotePreviewProps>) {
-    const { content, quoteFormat } = replyQuote;
+    const { content } = replyQuote;
     const [readyMediaFileUuid, setReadyMediaFileUuid] = useState<string | null>(null);
     const handleMediaThumbnailStatusChange = useCallback(
       (fileUuid: string, status: WorkspaceMessageMediaThumbnailStatus) => {
@@ -67,12 +54,8 @@ export const MessageComposerReplyQuotePreview = React.memo(
       },
       [],
     );
-    const source = useMemo(
-      () => buildReplyQuotePreviewSource(content, quoteFormat),
-      [content, quoteFormat],
-    );
+    const source = useMemo(() => buildReplyQuotePreviewSource(content), [content]);
     const text = useMemo(() => {
-      if (source.document == null) return source.text;
       const summaryOptions =
         readyMediaFileUuid != null &&
         source.mediaReference?.fileUuid === readyMediaFileUuid &&

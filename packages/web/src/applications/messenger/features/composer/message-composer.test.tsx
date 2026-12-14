@@ -504,9 +504,6 @@ describe("MessageComposer async send behavior", () => {
           id: "reply-a",
           content: "quoted message",
           sender_full_name: "Bob Reed",
-          sender_uuid: "user-b",
-          permalinkUrl: "/messages/reply-a",
-          quoteFormat: "workspace",
         }}
         onClearReply={onClearReply}
         onValueChange={onValueChange}
@@ -537,9 +534,6 @@ describe("MessageComposer async send behavior", () => {
           id: "reply-a",
           content: "quoted message",
           sender_full_name: "Bob Reed",
-          sender_uuid: "user-b",
-          permalinkUrl: "/messages/reply-a",
-          quoteFormat: "workspace",
         }}
         onClearReply={onClearReply}
       />,
@@ -694,10 +688,9 @@ describe("MessageComposer textarea autosize", () => {
       <MessageComposer
         onSend={vi.fn()}
         replyQuote={{
-          id: 1,
+          id: "55555555-5555-4555-8555-555555555555",
           content: "quoted",
           sender_full_name: "Alice",
-          permalinkUrl: null,
         }}
         leadingContent={<div data-testid="reply-tabs">Tabs</div>}
       />,
@@ -1099,6 +1092,14 @@ describe("MessageComposer textarea autosize", () => {
     expect(composer.style.height).toBe("");
     expect(editor).toHaveClass("self-end");
     expect(screen.getByRole("button", { name: /expand message editor/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /expand message editor/i }));
+    openComposerPreview();
+    expect(screen.getByRole("region", { name: "Preview" })).not.toHaveClass("max-h-32");
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    const restoredTextbox = screen.getByRole("textbox");
+    expect(restoredTextbox).toHaveValue("A long message");
+    expect(restoredTextbox.style.height).toBe("100%");
   });
 
   it("keeps fullscreen after content shrinks to one line", () => {
@@ -2082,7 +2083,7 @@ describe("MessageComposer preview mode", () => {
     expect(previewButton).toBeInTheDocument();
     fireEvent.click(previewButton);
 
-    expect(screen.getByRole("region", { name: "Preview" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Preview" })).toHaveClass("max-h-32");
 
     fireEvent.click(screen.getByRole("button", { name: "Write" }));
     expect(screen.getByRole("textbox")).toHaveValue("**Hello** world");
@@ -3406,11 +3407,9 @@ describe("MessageComposer edit-last shortcut", () => {
 
 describe("MessageComposer reply quote", () => {
   const sampleReplyQuote = {
-    id: 101,
+    id: "55555555-5555-4555-8555-555555555555",
     content: "Original message",
     sender_full_name: "Alice",
-    sender_id: 42,
-    permalinkUrl: null,
   };
 
   it("focuses the textarea when replyQuote is set", () => {
@@ -3900,9 +3899,6 @@ describe("MessageComposer edit session", () => {
       id: "reply-a",
       content: "quoted message",
       sender_full_name: "Alice",
-      sender_uuid: "11111111-1111-4111-8111-111111111111",
-      quoteFormat: "workspace" as const,
-      permalinkUrl: null,
     };
     const { rerender } = renderWithProviders(
       <MessageComposer
@@ -3955,9 +3951,6 @@ describe("MessageComposer edit session", () => {
       id: "reply-a",
       content: "quoted message",
       sender_full_name: "Alice",
-      sender_uuid: "11111111-1111-4111-8111-111111111111",
-      quoteFormat: "workspace" as const,
-      permalinkUrl: null,
     };
     renderWithProviders(
       <MessageComposer

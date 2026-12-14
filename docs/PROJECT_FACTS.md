@@ -1,6 +1,6 @@
 # Project Facts
 
-Verified against the local source tree on 2026-09-28. This is a navigation map; package manifests, scripts, and source files own exact versions and signatures.
+Use this map for navigation. Check package manifests, scripts and source files for exact versions and signatures.
 
 ## Packages and versions
 
@@ -13,7 +13,15 @@ The release version is in [lerna.json](../lerna.json); use `npm run version:prin
 
 ## Runtime map
 
-All paths below are relative to `packages/web/src`.
+All paths below are relative to `packages/web/src`. Use the [scenario traces](plans/agent-workflow/scenarios.md) for callers and tests. The [Workspace session](../packages/web/src/app/workspace-session/workspace-session.lib.ts) connects the applications to session events.
+
+| Application | Screen entry                                                                                 | Domain state and operations                                                                                                                                                                                                                                                                                                                   | Session integration                                                                                                                                                                   |
+| ----------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Messenger   | [Route](../packages/web/src/applications/messenger/messenger.ts)                             | [Chats](../packages/web/src/applications/messenger/model/chats/chats.ts), [messages and delivery](../packages/web/src/applications/messenger/model/messages/messages.ts), [drafts](../packages/web/src/applications/messenger/model/drafts/composer-draft-actions.lib.ts), [crypto](../packages/web/src/applications/messenger/model/crypto/) | [Bootstrap and realtime](../packages/web/src/applications/messenger/runtime/sync/)                                                                                                    |
+| Mail        | [Session page](../packages/web/src/applications/mail/pages/mail-session-page.ui.tsx)         | [Mailboxes](../packages/web/src/applications/mail/model/mailboxes/), [messages](../packages/web/src/applications/mail/model/messages/), [drafts](../packages/web/src/applications/mail/model/drafts/), [cache](../packages/web/src/applications/mail/model/cache/)                                                                            | [Mail runtime](../packages/web/src/applications/mail/runtime/mail-runtime.lib.ts)                                                                                                     |
+| Calendar    | [Session page](../packages/web/src/applications/calendar/pages/calendar-session-page.ui.tsx) | [Accounts](../packages/web/src/applications/calendar/model/accounts/), [calendars](../packages/web/src/applications/calendar/model/calendars/), [events](../packages/web/src/applications/calendar/model/events/)                                                                                                                             | [Calendar runtime](../packages/web/src/applications/calendar/runtime/calendar-runtime.lib.ts), [realtime](../packages/web/src/applications/calendar/runtime/calendar-realtime.lib.ts) |
+
+### Shell, platform and detailed entrypoints
 
 | Concern                                 | Source                                                                                                                 |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -135,9 +143,19 @@ Run commands from the repository root unless stated otherwise.
 
 `npm run check` is not a substitute for Electron tests/typecheck, E2E, or visual QA. [GitHub CI](../.github/workflows/ci.yml) and [GitLab CI](../.gitlab-ci.yml) define what automation currently executes; not every local gate is enabled in CI.
 
+Both CI pipelines run `npm run docs:check` before installing dependencies. This Node script checks local Markdown links (including skill references), fragments on ATX headings (`#` through `######`), and Cursor rule globs written as YAML block lists. In agent instructions it also checks explicit paths in backticks under known repository and web source directories. Use Markdown links for other paths. Fenced examples are excluded from link and path checks. Review the meaning of the instructions during development. Run `node --test scripts/check-docs.test.mjs` when changing the checker.
+
 After changing dependencies, run `npm ci` from the root. The React renderer and its dependencies share one installation of React, React DOM, and their type packages. The root and web workspace share TypeScript 6 for tools that use the compiler API. The Electron workspace uses TypeScript 7 for its CLI type check.
 
 Use the [component catalog](COMPONENT_CATALOG.md) to select UI before adding another implementation. Storybook configuration lives in [main.ts](../packages/web/.storybook/main.ts) and [preview.tsx](../packages/web/.storybook/preview.tsx); adjacent `*.stories.tsx` files demonstrate component states with application themes and synthetic fixtures. A static build does not run screenshot comparisons, accessibility audits or interaction tests, and does not validate backend integration. Report any browser/native visual checks separately.
+
+### Unused files and deleted modules
+
+Run `npm run unused:report` for a non-blocking list of web files outside the production graph. The [Knip configuration](../packages/web/knip.json) includes the app, Electron call window and Vite entrypoints. Test and story imports do not keep a file in this report's production graph. Check dynamic loading, tooling and fixtures before removing a candidate. The existing `npm run knip` still reports on the broader project.
+
+`npm run arch:check` compares imports with the checked-out exception list. For the PR or MR check locally, run `ARCH_BASE_SHA=$(git rev-parse origin/master) npm run arch:check` using the relevant fetched base revision. Review pipelines require a readable base. Push and manual runs without a base use the local list.
+
+When web sources are deleted, the same command warns about remaining web unit tests with the same filename stem or a direct relative or `~/` import. It scans deletions against the supplied revision or HEAD for local edits. Check indirect coverage and E2E tests separately. Port useful cases before deleting a module and its obsolete tests. Neither script deletes files.
 
 ## Git and releases
 

@@ -11,24 +11,11 @@ import type {
 import type { WorkspaceReplyTab } from "./reply/workspace-reply.types";
 import type { RefObject, ReactNode } from "react";
 
-interface ReplyQuoteBase {
+export interface ReplyQuote {
+  id: string;
   content: string;
   sender_full_name: string;
-  permalinkUrl: string | null;
 }
-
-export type ReplyQuote =
-  | (ReplyQuoteBase & {
-      id: number | string;
-      sender_id?: number;
-      quoteFormat?: "zulip";
-    })
-  | (ReplyQuoteBase & {
-      id: string;
-      /** Workspace author UUID used to build a user mention in a reply header. */
-      sender_uuid: string;
-      quoteFormat: "workspace";
-    });
 
 export interface ComposerUploadProgress {
   completed: number;
@@ -65,11 +52,7 @@ export interface MessageComposerSendResult {
 }
 
 export type MessageComposerAttachmentStatus =
-  | "validating"
-  | "queued"
-  | "uploading"
-  | "ready"
-  | "error";
+  "validating" | "queued" | "uploading" | "ready" | "error";
 
 export interface MessageComposerAttachmentView {
   localId: string;

@@ -1,7 +1,10 @@
+import type {
+  WorkspaceMessageAnchorFocusTarget,
+  WorkspaceMessageAnchorPreviewPresentation,
+} from "~/applications/messenger/features/timeline/workspace-message-list.types";
 import type { Messages } from "~/applications/messenger/model/messages/messages";
 import type {
   MessengerConversationId,
-  MessengerMessage,
   MessengerUuid,
 } from "~/applications/messenger/model/messenger.types";
 import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
@@ -16,18 +19,7 @@ export type WorkspaceMessageAnchorNavigationPhase =
   | "superseded";
 
 export type WorkspaceMessageAnchorNavigationSource =
-  | "local-quote"
-  | "urn"
-  | "direct-route"
-  | "hash"
-  | "browser-history"
-  | "retry";
-
-export interface WorkspaceMessageAnchorFocusTarget {
-  intentId: number;
-  messageUuid: MessengerUuid;
-  focusAttempt: number;
-}
+  "local-quote" | "urn" | "direct-route" | "hash" | "browser-history" | "retry";
 
 export interface WorkspaceMessageAnchorRouteScope {
   organizationId: string;
@@ -55,13 +47,6 @@ export interface WorkspaceMessageAnchorNavigationIntent {
   recoveryAttempt: number;
   pendingDomRecovery: boolean;
   focusAttempt: number;
-}
-
-export interface WorkspaceMessageAnchorPreviewPresentation {
-  intentId: number;
-  messageUuid: MessengerUuid;
-  phase: "staged" | "loading-window" | "awaiting-dom" | "failed";
-  previewMessage: MessengerMessage | null;
 }
 
 export interface WorkspaceMessageAnchorRouteRequest {

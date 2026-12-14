@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { WorkspaceMessageAnchorFocusTarget } from "~/applications/messenger/features/timeline/workspace-message-list.types";
 import { useMessageIndex } from "~/applications/messenger/model/messages/messages-consumers";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
@@ -7,7 +8,6 @@ import {
   supersedeWorkspaceMessageAnchorIntent,
 } from "./workspace-message-anchor-navigation.lib";
 import type {
-  WorkspaceMessageAnchorFocusTarget,
   WorkspaceMessageAnchorNavigationError,
   WorkspaceMessageAnchorNavigationIntent,
   WorkspaceMessageAnchorNavigationOptions,

@@ -150,10 +150,9 @@ describe("MessageComposerPreface reply chrome", () => {
       <MessageComposerPreface
         {...createProps({
           replyQuote: {
-            id: 1,
+            id: "55555555-5555-4555-8555-555555555555",
             content: "quoted text",
             sender_full_name: "Alice",
-            permalinkUrl: null,
           },
           roundTop: true,
         })}
@@ -173,10 +172,9 @@ describe("MessageComposerPreface reply chrome", () => {
       <MessageComposerPreface
         {...createProps({
           replyQuote: {
-            id: 1,
+            id: "55555555-5555-4555-8555-555555555555",
             content: "quoted text",
             sender_full_name: "Alice",
-            permalinkUrl: null,
           },
           joinedTop: true,
           roundTop: false,
@@ -194,10 +192,9 @@ describe("MessageComposerPreface reply chrome", () => {
       <MessageComposerPreface
         {...createProps({
           replyQuote: {
-            id: 1,
+            id: "55555555-5555-4555-8555-555555555555",
             content: "quoted text",
             sender_full_name: "Alice",
-            permalinkUrl: null,
           },
         })}
       />,
@@ -222,10 +219,9 @@ describe("MessageComposerPreface reply chrome", () => {
         {...createProps({
           replyLeadingContent: <div data-testid="reply-tabs">tabs</div>,
           replyQuote: {
-            id: 1,
+            id: "55555555-5555-4555-8555-555555555555",
             content: "quoted text",
             sender_full_name: "Alice",
-            permalinkUrl: null,
           },
         })}
       />,
@@ -257,9 +253,6 @@ describe("MessageComposerPreface reply chrome", () => {
               "Caption",
             ].join("\n\n"),
             sender_full_name: "Alice",
-            sender_uuid: "44444444-4444-4444-8444-444444444444",
-            quoteFormat: "workspace",
-            permalinkUrl: null,
           },
           onLoadWorkspaceFilePreview,
         })}
@@ -302,9 +295,6 @@ describe("MessageComposerPreface reply chrome", () => {
             id: "33333333-3333-4333-8333-333333333333",
             content: `![screen.png](urn:image:${imageUuid}?content_type=image%2Fpng)`,
             sender_full_name: "Alice",
-            sender_uuid: "44444444-4444-4444-8444-444444444444",
-            quoteFormat: "workspace",
-            permalinkUrl: null,
           },
         })}
       />,
@@ -323,9 +313,6 @@ describe("MessageComposerPreface reply chrome", () => {
             id: "33333333-3333-4333-8333-333333333333",
             content: `![screen.png](urn:image:${imageUuid}?content_type=image%2Fpng)`,
             sender_full_name: "Alice",
-            sender_uuid: "44444444-4444-4444-8444-444444444444",
-            quoteFormat: "workspace",
-            permalinkUrl: null,
           },
           onLoadWorkspaceFilePreview: vi.fn().mockRejectedValue(new Error("preview failed")),
         })}
@@ -338,28 +325,6 @@ describe("MessageComposerPreface reply chrome", () => {
     expect(screen.getByText("Изображение")).toBeInTheDocument();
   });
 
-  it("does not load Workspace media for a legacy reply", () => {
-    const onLoadWorkspaceFilePreview = vi.fn();
-
-    render(
-      <MessageComposerPreface
-        {...createProps({
-          replyQuote: {
-            id: 1,
-            content: "![screen.png](urn:image:11111111-1111-4111-8111-111111111111)",
-            sender_full_name: "Alice",
-            quoteFormat: "zulip",
-            permalinkUrl: null,
-          },
-          onLoadWorkspaceFilePreview,
-        })}
-      />,
-    );
-
-    expect(screen.getByText("Изображение")).toBeInTheDocument();
-    expect(onLoadWorkspaceFilePreview).not.toHaveBeenCalled();
-  });
-
   it("does not reload media when an equivalent Workspace reply object replaces the previous one", async () => {
     const imageUuid = "11111111-1111-4111-8111-111111111111";
     const content = `![screen.png](urn:image:${imageUuid}?content_type=image%2Fpng)`;
@@ -370,9 +335,6 @@ describe("MessageComposerPreface reply chrome", () => {
       id: "33333333-3333-4333-8333-333333333333",
       content,
       sender_full_name: "Alice",
-      sender_uuid: "44444444-4444-4444-8444-444444444444",
-      quoteFormat: "workspace" as const,
-      permalinkUrl: null,
     });
 
     const { container, rerender } = render(

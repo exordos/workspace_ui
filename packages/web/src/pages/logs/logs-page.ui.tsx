@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { useChatsCatalog } from "~/applications/messenger/model/chats/chats";
-import { useMessageIndex } from "~/applications/messenger/model/messages/messages-consumers";
 import { useThemeStore } from "~/entities/theme/theme.model";
 import {
   selectCurrentWorkspaceRuntimeContext,
@@ -11,18 +9,13 @@ import { getWorkspaceSessionStorageScopeFromAuthState } from "~/entities/workspa
 import { authIdleTimeoutToMs } from "~/features/settings/auth-idle-timeout.lib";
 import { useSettingsStore } from "~/features/settings/settings.model";
 import { t } from "~/i18n/i18n";
-import { useUserCount } from "~/modules/users/users";
 import { writeText } from "~/platform/desktop/clipboard";
+import { useWorkspaceConnection } from "~/platform/realtime/workspace-connection.model";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
 import { SCROLL_AREA_CLASS } from "~/shared/config/constants";
 import { getSessionRemainingMs } from "~/shared/lib/auth-guard";
-import {
-  getConnectionHealthSnapshot,
-  subscribeConnectionHealth,
-} from "~/shared/lib/connection-health";
 import type { DiagnosticsMemorySnapshot } from "~/shared/lib/diagnostics-memory.lib";
-import { getDiagnosticRealtimeStats } from "~/shared/lib/diagnostics-realtime.lib";
 import { getDiagnosticVitalsSnapshot } from "~/shared/lib/diagnostics-vitals.lib";
 import {
   clearLogHistory,
@@ -30,20 +23,22 @@ import {
   subscribeLogHistory,
   type LogEntry,
 } from "~/shared/lib/logger";
-import { probeApiTransportWithLatency } from "~/shared/lib/network-transport-probe.lib";
+import { isOnline, onStatusChange } from "~/shared/lib/network";
 import {
   readWorkspaceMessengerCacheDiagnostics,
   type WorkspaceMessengerCacheDiagnostics,
 } from "~/shared/lib/workspace-messenger-cache-db";
-import { getZulipRateLimitBlockedUntil } from "~/shared/lib/zulip-rate-limit-gate";
+import { DropdownMenu } from "~/shared/ui/dropdown-menu";
+import { Icon } from "~/shared/ui/icon";
 import {
   buildConnectionReportSnapshot,
   collectDiagnosticsPageSnapshot,
+  type DiagnosticsPageSnapshot,
 } from "./diagnostics-collect.lib";
 import { downloadLogsAsFile } from "./logs-export.lib";
 import { filterLogEntries } from "./logs-page-logs.ui";
 import { LogsPageMemorySection } from "./logs-page-memory.ui";
-import { LogsPageOverview } from "./logs-page-overview.ui";
+import { LogsPageCacheSection, LogsPageOverview } from "./logs-page-overview.ui";
 import { LogsViewModal } from "./logs-view-modal.ui";
 import type { LogSourceFilter } from "./logs-source-filter.lib";
 
@@ -55,17 +50,14 @@ export const LogsPage: React.FC = () => {
   const [scopeFilter, setScopeFilter] = useState("all");
   const [runtimeFilter, setRuntimeFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [copyState, setCopyState] = useState<"idle" | "success" | "error">("idle");
+  const [snapshotOpen, setSnapshotOpen] = useState(false);
   const [memorySnapshot, setMemorySnapshot] = useState<DiagnosticsMemorySnapshot | null>(null);
-  const [memoryRefreshToken, setMemoryRefreshToken] = useState(0);
-  const [connectionHealth, setConnectionHealth] = useState(getConnectionHealthSnapshot);
+  const [refreshToken, setRefreshToken] = useState(0);
+  const online = React.useSyncExternalStore(onStatusChange, isOnline, isOnline);
   const [cacheResult, setCacheResult] = useState<{
     runtime: WorkspaceRuntimeContext;
     snapshot: WorkspaceMessengerCacheDiagnostics | null;
   } | null>(null);
-  const [pingState, setPingState] = useState<"idle" | "loading" | "success" | "error">("idle");
-  const [pingLatencyMs, setPingLatencyMs] = useState<number | null>(null);
-  const [dashboardTick, setDashboardTick] = useState(0);
   const [logsModalOpen, setLogsModalOpen] = useState(false);
 
   const currentWorkspaceSession = useWorkspaceAuthStore((s) => {
@@ -79,12 +71,8 @@ export const LogsPage: React.FC = () => {
     (s) => getWorkspaceSessionStorageScopeFromAuthState(s).ownerKey,
   );
   const runtime = useWorkspaceAuthStore(selectCurrentWorkspaceRuntimeContext);
+  const connection = useWorkspaceConnection(runtime);
   const cacheSnapshot = cacheResult?.runtime === runtime ? cacheResult.snapshot : null;
-  const streamsCount = useChatsCatalog((s) => s.streamIds.length);
-  const conversationsCount = useChatsCatalog((s) => s.conversationIds.length);
-  const foldersCount = useChatsCatalog((s) => s.folderIds.length);
-  const usersCount = useUserCount();
-  const currentChatMessagesCount = useMessageIndex((s) => Object.keys(s.messagesById).length);
   const themeMode = useThemeStore((s) => s.mode);
   const themePalette = useThemeStore((s) => s.paletteId);
   const settingsLanguage = useSettingsStore((s) => s.language);
@@ -98,20 +86,16 @@ export const LogsPage: React.FC = () => {
 
   const refreshLogs = useCallback(() => {
     setEntries([...getLogHistory()].reverse());
-    setMemoryRefreshToken((token) => token + 1);
-    setConnectionHealth(getConnectionHealthSnapshot());
-    setDashboardTick((tick) => tick + 1);
   }, []);
+
+  const refreshDashboard = useCallback(() => {
+    refreshLogs();
+    setRefreshToken((token) => token + 1);
+  }, [refreshLogs]);
 
   useEffect(() => {
     return subscribeLogHistory(refreshLogs);
   }, [refreshLogs]);
-
-  useEffect(() => {
-    return subscribeConnectionHealth(() => {
-      setConnectionHealth(getConnectionHealthSnapshot());
-    });
-  }, []);
 
   useEffect(() => {
     if (runtime == null) return undefined;
@@ -126,12 +110,7 @@ export const LogsPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [runtime, dashboardTick]);
-
-  const clearLogs = useCallback(() => {
-    clearLogHistory();
-    refreshLogs();
-  }, [refreshLogs]);
+  }, [runtime, refreshToken]);
 
   const exportLogs = useCallback(() => {
     downloadLogsAsFile(entries);
@@ -152,20 +131,14 @@ export const LogsPage: React.FC = () => {
         pathname: location.pathname,
         entries,
         filteredCount,
-        connection: connectionHealth,
-        rateLimitBlockedUntil: getZulipRateLimitBlockedUntil(),
+        connection,
+        online,
         memorySnapshot,
         vitals: getDiagnosticVitalsSnapshot(),
         cache: cacheSnapshot,
-        realtimeStats: getDiagnosticRealtimeStats(),
         sessionRemainingMs: getSessionRemainingMs(),
         authIdleTimeoutMs: authIdleTimeoutToMs(authIdleTimeout),
         currentUserUuid: currentWorkspaceSession?.userUuid ?? null,
-        streamsCount,
-        conversationsCount,
-        foldersCount,
-        usersCount,
-        currentChatMessagesCount,
         workspaceSessionsCount,
         workspaceAccountId: currentWorkspaceSession?.accountId ?? null,
         workspaceInstanceId: currentWorkspaceSession?.instanceId ?? null,
@@ -185,9 +158,8 @@ export const LogsPage: React.FC = () => {
     [
       authIdleTimeout,
       cacheSnapshot,
-      connectionHealth,
-      conversationsCount,
-      currentChatMessagesCount,
+      connection,
+      online,
       currentWorkspaceSession?.accountId,
       currentWorkspaceSession?.instanceId,
       currentWorkspaceSession?.login,
@@ -197,70 +169,18 @@ export const LogsPage: React.FC = () => {
       entries,
       filteredCount,
       folderRailLayout,
-      foldersCount,
       location.pathname,
       memorySnapshot,
       notificationSound,
       prioritizePersonalUnread,
       prioritizeUnmutedUnreadChannels,
       settingsLanguage,
-      streamsCount,
       themeMode,
       themePalette,
-      usersCount,
       workspaceOwnerKey,
       workspaceSessionsCount,
     ],
   );
-
-  const diagnosticsSnapshotJson = useMemo(
-    () => JSON.stringify(diagnosticsSnapshot, null, 2),
-    [diagnosticsSnapshot],
-  );
-
-  const handleCopySnapshot = useCallback(() => {
-    void writeText(diagnosticsSnapshotJson).then((ok) => {
-      setCopyState(ok ? "success" : "error");
-    });
-  }, [diagnosticsSnapshotJson]);
-
-  const handleCopyConnectionReport = useCallback(() => {
-    const report = JSON.stringify(buildConnectionReportSnapshot(diagnosticsSnapshot), null, 2);
-    void writeText(report).then((ok) => {
-      setCopyState(ok ? "success" : "error");
-    });
-  }, [diagnosticsSnapshot]);
-
-  const handlePingServer = useCallback(() => {
-    setPingState("loading");
-    void probeApiTransportWithLatency()
-      .then((result) => {
-        setPingLatencyMs(result.latencyMs);
-        setPingState(result.ok ? "success" : "error");
-      })
-      .catch(() => {
-        setPingState("error");
-        setPingLatencyMs(null);
-      });
-  }, []);
-
-  useEffect(() => {
-    if (copyState === "idle") return;
-    const timer = window.setTimeout(() => setCopyState("idle"), 2000);
-    return () => window.clearTimeout(timer);
-  }, [copyState]);
-
-  useEffect(() => {
-    if (pingState === "idle" || pingState === "loading") return;
-    const timer = window.setTimeout(() => setPingState("idle"), 3000);
-    return () => window.clearTimeout(timer);
-  }, [pingState]);
-
-  const copySnapshotLabel = useMemo(() => {
-    if (copyState === "success") return t("settings.diagnosticsCopySuccess");
-    if (copyState === "error") return t("settings.diagnosticsCopyError");
-    return t("settings.diagnosticsCopySnapshot");
-  }, [copyState]);
 
   const resetFilters = useCallback(() => {
     setSearchQuery("");
@@ -268,14 +188,6 @@ export const LogsPage: React.FC = () => {
     setSourceFilter("all");
     setScopeFilter("all");
     setRuntimeFilter("all");
-  }, []);
-
-  const openLogsModal = useCallback(() => {
-    setLogsModalOpen(true);
-  }, []);
-
-  const handleLogsModalOpenChange = useCallback((open: boolean) => {
-    setLogsModalOpen(open);
   }, []);
 
   return (
@@ -291,60 +203,45 @@ export const LogsPage: React.FC = () => {
           <div className="flex max-w-full items-center gap-1 overflow-x-auto pb-0.5">
             <button
               type="button"
-              onClick={openLogsModal}
+              onClick={() => setLogsModalOpen(true)}
               className="h-8 shrink-0 rounded-md border border-border-subtle bg-card-bg px-2.5 text-xs font-medium text-text-primary transition-colors hover:bg-bg-elevated"
             >
               {t("settings.logsViewModal")}
             </button>
             <button
               type="button"
-              onClick={refreshLogs}
+              onClick={refreshDashboard}
               className="h-8 shrink-0 rounded-md border border-border-subtle bg-card-bg px-2.5 text-xs text-text-primary transition-colors hover:bg-bg-elevated"
             >
               {t("settings.logsRefresh")}
             </button>
-            <button
-              type="button"
-              onClick={handleCopyConnectionReport}
-              className="h-8 shrink-0 rounded-md border border-border-subtle bg-card-bg px-2.5 text-xs text-text-primary transition-colors hover:bg-bg-elevated"
-            >
-              {t("settings.diagnosticsCopyConnectionReport")}
-            </button>
-            <button
-              type="button"
-              onClick={handleCopySnapshot}
-              className="h-8 shrink-0 rounded-md border border-border-subtle bg-card-bg px-2.5 text-xs text-text-primary transition-colors hover:bg-bg-elevated"
-            >
-              {copySnapshotLabel}
-            </button>
+            <DiagnosticsCopyMenu key={workspaceOwnerKey} snapshot={diagnosticsSnapshot} />
           </div>
         </div>
       </header>
 
       <div className={`flex min-h-0 flex-1 flex-col overflow-auto p-2 ${SCROLL_AREA_CLASS}`}>
         <div className="flex flex-col gap-2">
+          <LogsPageOverview snapshot={diagnosticsSnapshot} />
           <LogsPageMemorySection
             memorySnapshot={memorySnapshot}
             onSnapshotChange={setMemorySnapshot}
-            refreshToken={memoryRefreshToken}
+            refreshToken={refreshToken}
           />
 
-          <LogsPageOverview
-            snapshot={diagnosticsSnapshot}
-            pingState={pingState}
-            pingLatencyMs={pingLatencyMs}
-            onPingServer={handlePingServer}
-            onOpenLogs={openLogsModal}
-          />
+          <LogsPageCacheSection cache={diagnosticsSnapshot.cache} />
 
-          <details className="rounded-lg border border-border-subtle bg-card-bg p-2">
+          <details
+            className="rounded-lg border border-border-subtle bg-card-bg p-2"
+            onToggle={(event) => setSnapshotOpen(event.currentTarget.open)}
+          >
             <summary className="cursor-pointer text-xs font-medium text-text-primary">
               {t("settings.diagnosticsAdvancedSnapshot")}
             </summary>
             <pre
               className={`mt-2 max-h-52 overflow-auto rounded bg-bg p-1.5 text-[11px] leading-snug text-text-muted ${SCROLL_AREA_CLASS}`}
             >
-              {diagnosticsSnapshotJson}
+              {snapshotOpen && JSON.stringify(diagnosticsSnapshot, null, 2)}
             </pre>
           </details>
         </div>
@@ -352,8 +249,9 @@ export const LogsPage: React.FC = () => {
 
       <LogsViewModal
         open={logsModalOpen}
-        onOpenChange={handleLogsModalOpenChange}
+        onOpenChange={setLogsModalOpen}
         entries={entries}
+        countsByLevel={diagnosticsSnapshot.logs.byLevel}
         recentErrors={diagnosticsSnapshot.logs.recentErrors}
         levelFilter={levelFilter}
         sourceFilter={sourceFilter}
@@ -367,10 +265,66 @@ export const LogsPage: React.FC = () => {
         onRuntimeFilterChange={setRuntimeFilter}
         onSearchQueryChange={setSearchQuery}
         onResetFilters={resetFilters}
-        onRefresh={refreshLogs}
-        onClear={clearLogs}
+        onRefresh={refreshDashboard}
+        onClear={clearLogHistory}
         onExport={exportLogs}
       />
     </div>
   );
 };
+
+function DiagnosticsCopyMenu({ snapshot }: { snapshot: DiagnosticsPageSnapshot }) {
+  const [copyMenuOpen, setCopyMenuOpen] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "report" | "snapshot" | "error">("idle");
+
+  const copyDiagnostics = async (target: "report" | "snapshot") => {
+    const data = target === "report" ? buildConnectionReportSnapshot(snapshot) : snapshot;
+    const ok = await writeText(JSON.stringify(data, null, 2));
+    setCopyState(ok ? target : "error");
+  };
+
+  useEffect(() => {
+    if (copyState === "idle") return;
+    const timer = window.setTimeout(() => setCopyState("idle"), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
+
+  const copyLabel = {
+    idle: t("settings.diagnosticsCopy"),
+    report: t("settings.diagnosticsCopyReportSuccess"),
+    snapshot: t("settings.diagnosticsCopySuccess"),
+    error: t("settings.diagnosticsCopyError"),
+  }[copyState];
+
+  return (
+    <DropdownMenu
+      open={copyMenuOpen}
+      onOpenChange={(open) => {
+        if (open) setCopyState("idle");
+        setCopyMenuOpen(open);
+      }}
+      contentProps={{ align: "end" }}
+      trigger={
+        <button
+          type="button"
+          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-border-subtle bg-card-bg px-2.5 text-xs text-text-primary transition-colors hover:bg-bg-elevated"
+        >
+          <span aria-live="polite">{copyLabel}</span>
+          <Icon name="chevron-down" size={14} />
+        </button>
+      }
+      items={[
+        {
+          type: "action",
+          label: t("settings.diagnosticsCopyConnectionReport"),
+          onSelect: () => void copyDiagnostics("report"),
+        },
+        {
+          type: "action",
+          label: t("settings.diagnosticsCopySnapshot"),
+          onSelect: () => void copyDiagnostics("snapshot"),
+        },
+      ]}
+    />
+  );
+}

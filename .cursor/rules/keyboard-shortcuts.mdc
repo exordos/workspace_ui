@@ -2,13 +2,13 @@
 description: "Use when adding or changing keyboard shortcuts and shortcut contexts."
 alwaysApply: false
 globs:
-  - "packages/web/src/shared/lib/shortcuts*"
+  - "packages/web/src/shared/lib/hotkeys/**"
   - "packages/web/src/shared/lib/navigation-history*"
 ---
 
 # Keyboard shortcuts
 
-Sources: `packages/web/src/shared/lib/shortcuts.ts` and `packages/web/src/shared/lib/navigation-history.ts`.
+Sources: [Hotkeys](../../packages/web/src/shared/lib/hotkeys/index.ts) and [navigation history](../../packages/web/src/shared/lib/navigation-history.ts).
 
 - Reuse the shortcut registry/hooks and platform-aware formatting. Inspect the current catalog before assigning a combination.
 - Scope screen-specific actions to the correct context and enabled state. Preserve editable-input guards and modal precedence.

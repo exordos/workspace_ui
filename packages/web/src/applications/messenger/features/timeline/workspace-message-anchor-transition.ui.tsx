@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
 import type { MessengerUuid } from "~/applications/messenger/model/messenger.types";
-import type { WorkspaceMessageAnchorPreviewPresentation } from "~/applications/messenger/pages/messenger/anchor-navigation/workspace-message-anchor-navigation.types";
 import { WorkspaceAvatar } from "~/features/workspace-avatar/workspace-avatar.ui";
 import { t } from "~/i18n/i18n";
 import { resolveUserPresenceVisual, selectUserDisplayName } from "~/modules/users/users-selectors";
@@ -10,7 +9,10 @@ import { FloatingScrollToBottomButton } from "~/shared/ui/floating-scroll-to-bot
 import { WorkspaceMessageBubbleSkeleton } from "./workspace-message-bubble-skeleton.ui";
 import { WorkspaceMessageBubble } from "./workspace-message-bubble.ui";
 import { createWorkspaceMessageListServerItem } from "./workspace-message-list-grouping.lib";
-import type { WorkspaceMessageListServerItem } from "./workspace-message-list.types";
+import type {
+  WorkspaceMessageAnchorPreviewPresentation,
+  WorkspaceMessageListServerItem,
+} from "./workspace-message-list.types";
 
 interface WorkspaceMessageAnchorTransitionProps {
   presentation: WorkspaceMessageAnchorPreviewPresentation;

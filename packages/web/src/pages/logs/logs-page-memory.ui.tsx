@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { t } from "~/i18n/i18n";
 import { SCROLL_AREA_CLASS } from "~/shared/config/constants";
 import {
@@ -7,8 +7,6 @@ import {
   type DiagnosticsMemorySnapshot,
 } from "~/shared/lib/diagnostics-memory.lib";
 import { formatBytes, formatKilobytes } from "~/shared/lib/format-bytes.lib";
-
-const MEMORY_POLL_INTERVAL_MS = 3000;
 
 export interface LogsPageMemorySectionProps {
   memorySnapshot: DiagnosticsMemorySnapshot | null;
@@ -23,44 +21,28 @@ export const LogsPageMemorySection: React.FC<LogsPageMemorySectionProps> = ({
 }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const isMountedRef = useRef(true);
 
-  const refreshMemory = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const snapshot = await collectDiagnosticsMemorySnapshot();
-      if (!isMountedRef.current) return;
-      onSnapshotChange(snapshot);
-    } catch {
-      if (!isMountedRef.current) return;
-      setError(t("settings.diagnosticsMemoryUnavailable"));
-    } finally {
-      if (isMountedRef.current) {
-        setLoading(false);
+  useEffect(() => {
+    let cancelled = false;
+
+    async function refreshMemory() {
+      setLoading(true);
+      setError(null);
+      try {
+        const snapshot = await collectDiagnosticsMemorySnapshot();
+        if (!cancelled) onSnapshotChange(snapshot);
+      } catch {
+        if (!cancelled) setError(t("settings.diagnosticsMemoryUnavailable"));
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     }
-  }, [onSnapshotChange]);
 
-  useEffect(() => {
-    isMountedRef.current = true;
+    void refreshMemory();
     return () => {
-      isMountedRef.current = false;
+      cancelled = true;
     };
-  }, []);
-
-  useEffect(() => {
-    void refreshMemory();
-    const intervalId = window.setInterval(() => {
-      void refreshMemory();
-    }, MEMORY_POLL_INTERVAL_MS);
-    return () => window.clearInterval(intervalId);
-  }, [refreshMemory]);
-
-  useEffect(() => {
-    if (refreshToken === 0) return;
-    void refreshMemory();
-  }, [refreshToken, refreshMemory]);
+  }, [refreshToken, onSnapshotChange]);
 
   const jsHeap = memorySnapshot?.jsHeap ?? null;
   const jsHeapPercent = getJsHeapUtilizationPercent(jsHeap);
@@ -71,18 +53,17 @@ export const LogsPageMemorySection: React.FC<LogsPageMemorySectionProps> = ({
       memorySnapshot.capabilities.processMetricsAvailable);
 
   return (
-    <section
-      className="rounded-lg border border-border-subtle bg-card-bg p-3"
-      aria-labelledby="diagnostics-memory-heading"
-    >
-      <div className="mb-2 flex items-center gap-2">
-        <h2 id="diagnostics-memory-heading" className="text-xs font-medium text-text-primary">
-          {t("settings.diagnosticsMemory")}
-        </h2>
-        {loading && <span className="text-[11px] text-text-muted">…</span>}
-      </div>
+    <details className="rounded-lg border border-border-subtle bg-card-bg p-2">
+      <summary className="cursor-pointer text-xs font-medium text-text-primary">
+        {t("settings.diagnosticsMemory")}
+        {loading && (
+          <span className="ml-2 text-[11px] text-text-muted" aria-hidden>
+            …
+          </span>
+        )}
+      </summary>
 
-      <div className="space-y-2">
+      <div className="mt-2 space-y-2">
         {!hasAnyMetric && !loading && (
           <p className="text-[11px] leading-snug text-text-muted">
             {error ?? t("settings.diagnosticsMemoryUnavailable")}
@@ -200,7 +181,7 @@ export const LogsPageMemorySection: React.FC<LogsPageMemorySectionProps> = ({
 
         {error != null && hasAnyMetric && <p className="text-[11px] text-text-muted">{error}</p>}
       </div>
-    </section>
+    </details>
   );
 };
 

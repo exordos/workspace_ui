@@ -2,34 +2,34 @@
  * Builds the diagnostics dashboard snapshot from runtime modules and page inputs.
  */
 
+import type { WorkspaceConnection } from "~/platform/realtime/workspace-connection.model";
 import { brand } from "~/shared/lib/brand";
-import type { ConnectionHealthSnapshot } from "~/shared/lib/connection-health";
 import type { ApiLatencySummary } from "~/shared/lib/diagnostics-api-latency.lib";
 import { summarizeApiLogs } from "~/shared/lib/diagnostics-api-latency.lib";
 import type { DiagnosticsMemorySnapshot } from "~/shared/lib/diagnostics-memory.lib";
-import type { DiagnosticRealtimeStats } from "~/shared/lib/diagnostics-realtime.lib";
 import type { DiagnosticVitalEntry } from "~/shared/lib/diagnostics-vitals.lib";
 import { isElectron } from "~/shared/lib/electron";
 import { env } from "~/shared/lib/env";
 import type { LogEntry } from "~/shared/lib/logger";
-import { isOnline } from "~/shared/lib/network";
 import { getIdleTimeMs, getLocalPresenceStatus } from "~/shared/lib/presence";
 import { getRuntime, isPwa } from "~/shared/lib/pwa";
 import { isTabVisible } from "~/shared/lib/visibility";
 import { getWebViewPlatform, isWebView } from "~/shared/lib/webview";
 import type { WorkspaceMessengerCacheDiagnostics } from "~/shared/lib/workspace-messenger-cache-db";
 
-export type DiagnosticsOverallStatus = "healthy" | "degraded" | "offline";
+export type DiagnosticsOverallStatus =
+  "healthy" | "degraded" | "offline" | "connecting" | "unavailable";
 
 export interface DiagnosticsPageSnapshot {
   collectedAt: string;
   overallStatus: DiagnosticsOverallStatus;
-  connection: ConnectionHealthSnapshot;
-  rateLimitBlockedUntil: number | null;
+  connection: {
+    phase: WorkspaceConnection["mode"] | "offline" | "unavailable";
+    reconnectAttempt: number;
+  };
   realtime: {
     online: boolean;
     tabVisible: boolean;
-    stats: DiagnosticRealtimeStats;
   };
   runtime: {
     mode: string;
@@ -79,13 +79,6 @@ export interface DiagnosticsPageSnapshot {
     sessionRemainingMs: number | null;
     authIdleTimeoutMs: number | null;
   };
-  stores: {
-    streamsCount: number;
-    conversationsCount: number;
-    foldersCount: number;
-    usersCount: number;
-    currentChatMessagesCount: number;
-  };
   workspaceSession: {
     count: number;
     accountId: string | null;
@@ -119,20 +112,14 @@ export interface DiagnosticsCollectInput {
   pathname: string;
   entries: readonly LogEntry[];
   filteredCount: number;
-  connection: ConnectionHealthSnapshot;
-  rateLimitBlockedUntil: number | null;
+  connection: WorkspaceConnection | null;
+  online: boolean;
   memorySnapshot: DiagnosticsMemorySnapshot | null;
   vitals: readonly DiagnosticVitalEntry[];
   cache: WorkspaceMessengerCacheDiagnostics | null;
-  realtimeStats: DiagnosticRealtimeStats;
   sessionRemainingMs: number | null;
   authIdleTimeoutMs: number | null;
   currentUserUuid: string | null;
-  streamsCount: number;
-  conversationsCount: number;
-  foldersCount: number;
-  usersCount: number;
-  currentChatMessagesCount: number;
   workspaceSessionsCount: number;
   workspaceAccountId: string | null;
   workspaceInstanceId: string | null;
@@ -153,25 +140,25 @@ export interface DiagnosticsCollectInput {
 const RECENT_ERROR_LIMIT = 8;
 const RECENT_ERROR_WINDOW_MS = 15 * 60 * 1000;
 
-/** Maps connection health and logs into an overall dashboard status. */
 export function resolveDiagnosticsOverallStatus(
-  connection: ConnectionHealthSnapshot,
-  online: boolean,
-  recentErrorCount: number,
+  phase: DiagnosticsPageSnapshot["connection"]["phase"],
 ): DiagnosticsOverallStatus {
-  if (connection.phase === "offline" || !online) {
-    return "offline";
+  switch (phase) {
+    case "connected":
+      return "healthy";
+    case "failed":
+    case "reconnecting":
+      return "degraded";
+    case "offline":
+      return "offline";
+    case "starting":
+    case "connecting":
+    case "catching_up":
+    case "auth_refreshing":
+      return "connecting";
+    default:
+      return "unavailable";
   }
-  if (
-    connection.phase === "degraded" ||
-    connection.phase === "blocked" ||
-    connection.phase === "rate_limited" ||
-    connection.phase === "connecting" ||
-    recentErrorCount > 0
-  ) {
-    return "degraded";
-  }
-  return "healthy";
 }
 
 function collectRecentErrors(entries: readonly LogEntry[]): LogEntry[] {
@@ -179,12 +166,6 @@ function collectRecentErrors(entries: readonly LogEntry[]): LogEntry[] {
   return entries
     .filter((entry) => entry.level === "error" && Date.parse(entry.timestamp) >= cutoff)
     .slice(0, RECENT_ERROR_LIMIT);
-}
-
-function countRecentErrors(entries: readonly LogEntry[]): number {
-  const cutoff = Date.now() - RECENT_ERROR_WINDOW_MS;
-  return entries.filter((entry) => entry.level === "error" && Date.parse(entry.timestamp) >= cutoff)
-    .length;
 }
 
 /** Pure snapshot builder for the diagnostics dashboard and copy/export actions. */
@@ -213,23 +194,20 @@ export function collectDiagnosticsPageSnapshot(
     (a, b) => a.localeCompare(b),
   );
 
-  const online = isOnline();
+  const { online } = input;
   const recentErrors = collectRecentErrors(input.entries);
-  const connection = input.connection;
+  const connection: DiagnosticsPageSnapshot["connection"] = {
+    phase: online ? (input.connection?.mode ?? "unavailable") : "offline",
+    reconnectAttempt: input.connection?.reconnectAttempt ?? 0,
+  };
 
   return {
     collectedAt: new Date().toISOString(),
-    overallStatus: resolveDiagnosticsOverallStatus(
-      connection,
-      online,
-      countRecentErrors(input.entries),
-    ),
+    overallStatus: resolveDiagnosticsOverallStatus(connection.phase),
     connection,
-    rateLimitBlockedUntil: input.rateLimitBlockedUntil,
     realtime: {
       online,
       tabVisible: isTabVisible(),
-      stats: input.realtimeStats,
     },
     runtime: {
       mode: env.MODE,
@@ -287,13 +265,6 @@ export function collectDiagnosticsPageSnapshot(
       sessionRemainingMs: input.sessionRemainingMs,
       authIdleTimeoutMs: input.authIdleTimeoutMs,
     },
-    stores: {
-      streamsCount: input.streamsCount,
-      conversationsCount: input.conversationsCount,
-      foldersCount: input.foldersCount,
-      usersCount: input.usersCount,
-      currentChatMessagesCount: input.currentChatMessagesCount,
-    },
     workspaceSession: {
       count: input.workspaceSessionsCount,
       accountId: input.workspaceAccountId,
@@ -332,7 +303,6 @@ export function buildConnectionReportSnapshot(
     collectedAt: snapshot.collectedAt,
     overallStatus: snapshot.overallStatus,
     connection: snapshot.connection,
-    rateLimitBlockedUntil: snapshot.rateLimitBlockedUntil,
     realtime: snapshot.realtime,
     workspaceSession: snapshot.workspaceSession,
     recentErrors: snapshot.logs.recentErrors.map((entry) => ({
