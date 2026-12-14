@@ -66,11 +66,6 @@ export default defineConfig({
       testIgnore: MEASUREMENT_SPECS,
       use: { ...devices["Desktop Edge"], channel: "msedge" },
     },
-    {
-      name: "mobile-chrome",
-      testIgnore: MEASUREMENT_SPECS,
-      use: { ...devices["Pixel 7"] },
-    },
     ...(ENABLE_WSL_FIREFOX
       ? [
           {

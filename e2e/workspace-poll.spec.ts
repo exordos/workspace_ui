@@ -164,9 +164,7 @@ test("creates and manages a poll without changing the draft @mock", async ({
 
 test("keeps poll controls within the bubble while voting and closing @mock", async ({
   authenticated: page,
-}, testInfo) => {
-  if (testInfo.project.name === "mobile-chrome")
-    await page.setViewportSize({ width: 360, height: 800 });
+}) => {
   const sockets: WebSocketRoute[] = [];
   await page.routeWebSocket(/\/api\/workspace\/v1\/events\/ws/, (socket) => {
     sockets.push(socket);
