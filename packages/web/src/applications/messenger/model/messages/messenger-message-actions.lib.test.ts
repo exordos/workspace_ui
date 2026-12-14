@@ -665,9 +665,10 @@ describe("messenger message actions", () => {
     };
 
     const first = setMessengerMessageStarred(options);
-    expect(
-      useWorkspaceMessageStore.getState().starredPendingByMessageId[MESSAGE_A]?.generation,
-    ).toBe(1);
+    expect(useWorkspaceMessageStore.getState().starredPendingByMessageId[MESSAGE_A]).toMatchObject({
+      generation: 1,
+      starred: true,
+    });
     await expect(setMessengerMessageStarred(options)).resolves.toMatchObject({
       status: "skipped",
       reason: "already-pending",

@@ -482,15 +482,6 @@ test.describe("Workspace message quick actions @mock", () => {
     authenticated: page,
   }) => {
     await installNarrowMessages(page, "own", "ку");
-    await page.route(
-      /\/messenger\/messages\/[^/]+\/actions\/(?:un)?star\/invoke/,
-      async (route) => {
-        const starred = new URL(route.request().url()).pathname.includes("/actions/star/");
-        await route.fulfill({
-          json: { ...messageSuccess("ку"), starred, created_at: "2026-07-16T10:01:00.000Z" },
-        });
-      },
-    );
     await openStreamChatWithComposer(page);
     const bubble = page.locator(
       `[data-message-uuid='${E2E_MESSAGE_UUID}'] [data-workspace-message-bubble]`,
@@ -502,13 +493,44 @@ test.describe("Workspace message quick actions @mock", () => {
     const button = bubble.locator("[data-message-starred] button");
     await expect(button).toHaveCSS("pointer-events", "none");
     await expect(bubble.locator("[data-message-starred]")).toHaveCSS("pointer-events", "none");
-    for (const starred of [true, false]) {
-      await bubble.hover();
-      await button.click();
-      await page.mouse.move(0, 0);
-      await expect(button).toHaveAttribute("aria-pressed", String(starred));
+    for (const [starred, reject] of [
+      [true, false],
+      [false, true],
+      [false, false],
+    ] as const) {
+      const response = Promise.withResolvers<void>();
+      await page.route(
+        /\/messenger\/messages\/[^/]+\/actions\/(?:un)?star\/invoke/,
+        async (route) => {
+          await response.promise;
+          if (reject) {
+            await route.fulfill({ status: 403, json: { detail: "Forbidden" } });
+            return;
+          }
+          await route.fulfill({
+            json: {
+              ...messageSuccess("ку"),
+              starred: new URL(route.request().url()).pathname.includes("/actions/star/"),
+              created_at: "2026-07-16T10:01:00.000Z",
+            },
+          });
+        },
+        { times: 1 },
+      );
+      try {
+        await bubble.hover();
+        await button.click();
+        await page.mouse.move(0, 0);
+        await expect(button).toBeDisabled();
+        await expect(button).toHaveAttribute("aria-pressed", String(starred));
+        await expect.poll(width).toBe(initial + (starred ? 28 : 0));
+      } finally {
+        response.resolve();
+      }
+      const confirmed = reject ? !starred : starred;
       await expect(button).toBeEnabled();
-      await expect.poll(width).toBe(initial + (starred ? 28 : 0));
+      await expect(button).toHaveAttribute("aria-pressed", String(confirmed));
+      await expect.poll(width).toBe(initial + (confirmed ? 28 : 0));
     }
   });
 

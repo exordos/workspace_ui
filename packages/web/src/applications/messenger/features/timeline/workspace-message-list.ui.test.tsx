@@ -216,11 +216,14 @@ function WorkspaceMessageSelectionHarness({
 }
 
 describe("starred messages", () => {
-  it("reflects pending operations from the message model across remounts", () => {
+  it.each([true, false])("shows pending starred=%s across remounts until rollback", (starred) => {
     setLocale("en");
     const onSetMessageStarred = vi.fn();
-    const message = createWorkspaceMessage();
-    const token = Symbol("star");
+    const message = createWorkspaceMessage({ starred: !starred });
+    const add = "Add to starred messages";
+    const remove = "Remove from starred messages";
+    const pendingName = starred ? remove : add;
+    const confirmedName = starred ? add : remove;
     const runtime: WorkspaceRuntimeContext = {
       accountId: "account",
       instanceId: "instance",
@@ -245,28 +248,28 @@ describe("starred messages", () => {
         />
       );
     }
-    act(() => {
-      useWorkspaceMessageStore.setState({
-        starredPendingByMessageId: { [message.uuid]: { generation: 1, token } },
-      });
-    });
+    const token = useWorkspaceMessageStore
+      .getState()
+      .beginStarredMessageAction(message.uuid, runtime.runtimeGeneration, starred);
+    if (!token) throw new Error("Expected a pending star action");
     const first = render(<List />);
-    const button = screen.getByRole("button", { name: "Add to starred messages" });
+    const button = screen.getByRole("button", { name: pendingName });
     expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-pressed", String(starred));
     expect(button).toHaveAttribute("aria-busy", "true");
 
     first.unmount();
     const next = render(<List />);
-    expect(screen.getByRole("button", { name: "Add to starred messages" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: pendingName })).toBeDisabled();
     auth.mockReturnValue({ ...runtime, runtimeGeneration: 2 });
     next.rerender(<List />);
-    expect(screen.getByRole("button", { name: "Add to starred messages" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: confirmedName })).toBeEnabled();
     auth.mockReturnValue(runtime);
     next.rerender(<List />);
     act(() => {
-      useWorkspaceMessageStore.setState({ starredPendingByMessageId: {} });
+      useWorkspaceMessageStore.getState().finishStarredMessageAction(message.uuid, token);
     });
-    expect(screen.getByRole("button", { name: "Add to starred messages" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: confirmedName })).toBeEnabled();
     next.unmount();
     useWorkspaceMessageStore.setState(previousMessageState, true);
     auth.mockRestore();
