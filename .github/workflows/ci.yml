@@ -50,9 +50,13 @@ jobs:
         run: npm ci --include=dev
 
       - name: Architecture imports
-        env:
-          ARCH_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: npm run arch:check
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            # The base branch may have advanced since the event was created.
+            ARCH_BASE_SHA=$(git rev-parse --verify 'HEAD^1')
+            export ARCH_BASE_SHA
+          fi
+          npm run arch:check
 
       - name: Report files outside the application graph
         run: npm run unused:report

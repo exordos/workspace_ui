@@ -20,7 +20,10 @@ function letter(index: number) {
     cc_addresses: [],
     bcc_addresses: [],
     subject: `Mail fixture ${index}`,
-    payload: { kind: "multipart", parts: [{ kind: "text", content: `Body ${index}` }] },
+    payload: {
+      kind: "multipart",
+      parts: [{ kind: "text", content: `Body ${index}` }],
+    },
     attachment_urns: [],
     read: true,
     starred: true,
@@ -61,6 +64,246 @@ async function stubCatalog(page: Page) {
 
 test.use({ viewport: { width: 1080, height: 600 } });
 
+test("renders HTML mail and loads external images only with consent", async ({
+  authenticatedPage: page,
+}) => {
+  await stubCatalog(page);
+  await page.setViewportSize({ width: 420, height: 700 });
+  const remoteOrigin = "https://mail-preview.example.test";
+  const destination = "https://workspace-links.example.test/details";
+  const inlineImageFile = "88888888-8888-4888-8888-888888888888";
+  const inlineImageUrn = `urn:file:${inlineImageFile}`;
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0foAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const remoteRequests: string[] = [];
+  const remoteHeaders: Record<string, string>[] = [];
+  const fileRequests: string[] = [];
+  await page.route(`${remoteOrigin}/**`, (route) => {
+    const url = route.request().url();
+    remoteRequests.push(url);
+    remoteHeaders.push(route.request().headers());
+    return [`${remoteOrigin}/logo.png`, `${remoteOrigin}/image-only.png`].includes(url)
+      ? route.fulfill({ contentType: "image/png", body: png })
+      : route.abort();
+  });
+  await page.route(`**/messenger/files/${inlineImageFile}/actions/download`, (route) => {
+    fileRequests.push(route.request().url());
+    return route.fulfill({ contentType: "image/png", body: png });
+  });
+  await page.context().route(destination, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<h1>External destination</h1>",
+    }),
+  );
+  const html = `
+    <!doctype html><html><head>
+      <link rel="stylesheet" href="${remoteOrigin}/styles.css">
+      <style>
+        @import "${remoteOrigin}/import.css";
+        @font-face { font-family: Fixture; src: url("${remoteOrigin}/font.woff2"); }
+        .newsletter-title { color: white; font-family: Fixture, sans-serif; }
+        .newsletter-title { background-image: url("${remoteOrigin}/heading.png"); }
+        @media only screen and (max-width: 500px) {
+          h3.newsletter-title { font-size: 16px !important; }
+          .responsive-column { display: block; width: 100%; box-sizing: border-box; }
+          .desktop-copy { display: none; }
+          .mobile-copy { display: block !important; }
+        }
+        @media (max-height: 10000px) { .newsletter-title { font-size: 8px !important; } }
+        #mail-content { padding: 300px; }
+      </style>
+    </head><body class="newsletter-theme" style="width: 800px; height: 24px; color: white; background-color: navy">
+      <style>
+        body.newsletter-theme .newsletter-title { color: gold; }
+        .newsletter-theme { display: none; }
+      </style>
+      <style media="print">.newsletter-title { color: red !important; }</style>
+      <h3 class="newsletter-title" style="font-size: 24px">Formatted newsletter</h3>
+      <p class="desktop-copy">Desktop copy</p>
+      <p class="mobile-copy" style="display: none">Mobile copy</p>
+      <table style="width: 720px">
+        <tr><td style="white-space: nowrap; background-image: url(${remoteOrigin}/background.png)">
+          ${"Wide newsletter column ".repeat(6)}
+        </td></tr>
+      </table>
+      <table width="100%"><tr>
+        <td class="responsive-column" width="50%">First column</td>
+        <td class="responsive-column" width="50%">Second column</td>
+      </tr></table>
+      <p><a href="${destination}">Read details</a></p>
+      <img alt="Logo text" width="120" height="36" src="${remoteOrigin}/logo.png" srcset="${remoteOrigin}/large.png 2x">
+      <img alt="Inline logo" src="cid:logo%40example.test">
+      <iframe src="${remoteOrigin}/embed"></iframe>
+    </body></html>
+  `;
+  const newsletter = {
+    ...letter(1),
+    subject: "Newsletter fixture",
+    attachment_urns: [inlineImageUrn],
+    payload: {
+      kind: "multipart",
+      inline_images: { "logo@example.test": inlineImageUrn },
+      parts: [
+        { kind: "text", content: "Newsletter text alternative" },
+        { kind: "html", content: html },
+      ],
+    },
+  };
+  const htmlOnly = {
+    ...letter(2),
+    subject: "HTML-only fixture",
+    payload: {
+      kind: "multipart",
+      parts: [
+        {
+          kind: "html",
+          content: `<p><strong>Selected quote</strong></p><p>Unselected paragraph</p><img src="${remoteOrigin}/only.png"><p><img src="cid:missing@example.test" alt="Unavailable logo"></p>`,
+        },
+      ],
+    },
+  };
+  const imageOnly = {
+    ...letter(3),
+    subject: "Image-only fixture",
+    payload: {
+      kind: "multipart",
+      parts: [{ kind: "html", content: `<img src="${remoteOrigin}/image-only.png">` }],
+    },
+  };
+  const letters = [newsletter, htmlOnly, imageOnly];
+  await page.route(/\/api\/workspace\/v1\/mail\/messages\/(\?|$)/, (route) => {
+    const { searchParams } = new URL(route.request().url());
+    return route.fulfill({
+      json: searchParams.get("folder_uuid") === inbox ? letters : [],
+      headers: { "X-Pagination-Limit": "20" },
+    });
+  });
+  for (const message of letters) {
+    await page.route(`**/mail/messages/${message.uuid}`, (route) =>
+      route.fulfill({ json: message }),
+    );
+  }
+
+  const viewer = page.getByTitle(/formatted email|форматированное письмо/i);
+  const frame = viewer.contentFrame();
+  const plainText = page.getByRole("button", {
+    name: /^(plain text|обычный текст)$/i,
+  });
+  const showImages = page.getByRole("button", {
+    name: /^(show images|показать изображения)$/i,
+  });
+  await page.goto(`/org/${E2E_ORGANIZATION_ID}/mail?account=${account}&folder=${inbox}`);
+  await page.getByRole("button", { name: /^Newsletter fixture\b/ }).click();
+  await expect(viewer).toHaveAttribute("sandbox", "allow-same-origin");
+  const heading = frame.getByRole("heading", { name: "Formatted newsletter" });
+  await expect(heading).toBeVisible();
+  await expect(heading).toHaveCSS("color", "rgb(255, 215, 0)");
+  await expect(heading).toHaveCSS("font-size", "16px");
+  await expect(heading).toHaveCSS("background-image", "none");
+  expect(await frame.locator("head style").textContent()).not.toContain(remoteOrigin);
+  const firstColumn = frame.getByRole("cell", { name: "First column" });
+  const secondColumn = frame.getByRole("cell", { name: "Second column" });
+  const desktopCopy = frame.getByText("Desktop copy", { exact: true });
+  const mobileCopy = frame.getByText("Mobile copy", { exact: true });
+  await expect(firstColumn).toHaveCSS("display", "block");
+  expect((await secondColumn.boundingBox())!.y).toBeGreaterThan(
+    (await firstColumn.boundingBox())!.y,
+  );
+  await expect(desktopCopy).toHaveCSS("display", "none");
+  await expect(mobileCopy).toBeVisible();
+  await page.setViewportSize({ width: 1080, height: 700 });
+  await expect(heading).toHaveCSS("font-size", "24px");
+  await expect(firstColumn).toHaveCSS("display", "table-cell");
+  await expect(desktopCopy).toBeVisible();
+  await expect(mobileCopy).toHaveCSS("display", "none");
+  await page.setViewportSize({ width: 420, height: 700 });
+  await expect(heading).toHaveCSS("font-size", "16px");
+  await expect(firstColumn).toHaveCSS("display", "block");
+
+  const canvas = frame.locator("main");
+  await expect(canvas).toHaveCSS("padding-top", "8px");
+  await expect(canvas).toHaveCSS("background-color", "rgb(0, 0, 128)");
+  await expect(canvas).toHaveCSS("color", "rgb(255, 255, 255)");
+  expect(await canvas.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+  expect((await viewer.boundingBox())?.width).toBeLessThan(420);
+  await expect(frame.getByText("Logo text")).toBeVisible();
+  await expect(frame.getByRole("img", { name: "Inline logo" })).toHaveJSProperty("naturalWidth", 1);
+  expect(fileRequests.length).toBeGreaterThan(0);
+  expect(remoteRequests).toEqual([]);
+
+  await showImages.click();
+  await expect(
+    page.getByRole("button", { name: /^(hide images|скрыть изображения)$/i }),
+  ).toBeFocused();
+  await expect(frame.getByRole("img", { name: "Logo text" })).toHaveJSProperty("naturalWidth", 1);
+  expect(remoteRequests).toEqual([`${remoteOrigin}/logo.png`]);
+
+  const externalTab = page.context().waitForEvent("page");
+  await frame.getByRole("link", { name: "Read details" }).press("Enter");
+  const opened = await externalTab;
+  await expect(opened.getByRole("heading", { name: "External destination" })).toBeVisible();
+  await opened.close();
+  await expect(frame.getByRole("heading", { name: "Formatted newsletter" })).toBeVisible();
+
+  await plainText.click();
+  await expect(viewer).toHaveCount(0);
+  await expect(
+    page.getByRole("article").getByText("Newsletter text alternative", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: /back to messages|к списку писем/i })
+    .last()
+    .click();
+  await page.getByRole("button", { name: /^Image-only fixture\b/ }).click();
+  await expect(showImages).toBeVisible();
+  await expect(frame.locator("img[data-mail-image]")).not.toHaveAttribute("src", /.+/);
+  expect(remoteRequests).toEqual([`${remoteOrigin}/logo.png`]);
+  await showImages.click();
+  await expect(frame.locator("img[data-mail-image]")).toHaveJSProperty("naturalWidth", 1);
+  await plainText.click();
+  await expect(
+    page.getByText(/This email has no plain-text content|В этом письме нет текстовой версии/i),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: /back to messages|к списку писем/i })
+    .last()
+    .click();
+
+  await page.getByRole("button", { name: /^HTML-only fixture\b/ }).click();
+  await expect(frame.getByText("Selected quote", { exact: true })).toBeVisible();
+  await expect(frame.getByText("Unavailable logo", { exact: true })).toBeVisible();
+  await plainText.click();
+  await expect(
+    page.getByRole("article").getByText(/Selected quote\s+Unselected paragraph/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /^(show html|показать html)$/i }).click();
+
+  await frame.locator("strong").evaluate((node) => {
+    const document = node.ownerDocument;
+    document.defaultView?.focus();
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = document.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await page
+    .getByRole("button", { name: /^(reply|ответить)$/i })
+    .last()
+    .click();
+  const compose = page.getByRole("dialog");
+  await expect(compose.getByText("Selected quote", { exact: true })).toBeVisible();
+  await expect(compose.getByText("Unselected paragraph", { exact: true })).toHaveCount(0);
+  expect(remoteRequests).toEqual([`${remoteOrigin}/logo.png`, `${remoteOrigin}/image-only.png`]);
+  for (const headers of remoteHeaders) {
+    expect(headers).not.toHaveProperty("referer");
+    expect(headers).not.toHaveProperty("authorization");
+  }
+});
+
 test("shows mail compose field outlines only during tab navigation", async ({
   authenticatedPage: page,
 }) => {
@@ -71,7 +314,9 @@ test("shows mail compose field outlines only during tab navigation", async ({
   await page.goto(`/org/${E2E_ORGANIZATION_ID}/mail?account=${account}&folder=${inbox}`);
   await page.getByRole("button", { name: /^(new message|написать письмо)$/i }).click();
 
-  const compose = page.getByRole("dialog", { name: /^(new message|новое письмо)$/i });
+  const compose = page.getByRole("dialog", {
+    name: /^(new message|новое письмо)$/i,
+  });
   const recipient = compose.getByRole("combobox", { name: /^(to|кому)$/i });
   const subject = compose.getByRole("textbox", { name: /^(subject|тема)$/i });
   const body = compose.getByRole("textbox", { name: /^(message|письмо)$/i });
@@ -117,7 +362,10 @@ for (const webview of [false, true]) {
         continuation.resolve();
         await readerOpened.promise;
         updated = true;
-        await route.fulfill({ status: 404, json: { type: "RecordNotFound" } });
+        await route.fulfill({
+          status: 404,
+          json: { type: "RecordNotFound" },
+        });
         return;
       }
       await route.fulfill(
@@ -145,7 +393,9 @@ for (const webview of [false, true]) {
 
     const scroller = page.locator(".mail-list-scroll");
     const selectedRow = scroller.locator(`[data-mail-message-id="${selected.uuid}"]`);
-    const selectedButton = selectedRow.getByRole("button", { name: /^mail fixture 17\b/i });
+    const selectedButton = selectedRow.getByRole("button", {
+      name: /^mail fixture 17\b/i,
+    });
     await selectedButton.focus();
     await scroller.evaluate((node) => {
       node.scrollTop = node.scrollHeight - node.clientHeight;
@@ -160,7 +410,10 @@ for (const webview of [false, true]) {
         (row) => row.getBoundingClientRect().bottom > top,
       );
       if (first == null) throw new Error("Expected a visible mail row");
-      return { id: first.dataset.mailMessageId, offset: first.getBoundingClientRect().top - top };
+      return {
+        id: first.dataset.mailMessageId,
+        offset: first.getBoundingClientRect().top - top,
+      };
     });
 
     await page.keyboard.press("Enter");
@@ -237,7 +490,10 @@ test("keeps the downloaded search and its row position after reading offline", a
       payload: {
         ...message.payload,
         parts: [
-          { kind: "text", content: index === 0 ? "Other text" : "x".repeat(165) + searchTerm },
+          {
+            kind: "text",
+            content: index === 0 ? "Other text" : "x".repeat(165) + searchTerm,
+          },
         ],
       },
     };
@@ -249,7 +505,10 @@ test("keeps the downloaded search and its row position after reading offline", a
     if (params.get("folder_uuid") !== inbox) return route.fulfill({ json: [], headers });
     if (params.get("read") !== "false") return route.fulfill({ json: snapshot, headers });
     unreadScope = params.get("external_account_uuid");
-    return route.fulfill({ json: snapshot.filter((message) => !message.read), headers });
+    return route.fulfill({
+      json: snapshot.filter((message) => !message.read),
+      headers,
+    });
   });
   const folderUrl = `/org/${E2E_ORGANIZATION_ID}/mail?account=${account}&folder=${inbox}`;
   await page.goto(folderUrl);

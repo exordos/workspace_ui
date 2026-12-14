@@ -27,7 +27,12 @@ export interface WorkspaceMailMessageDto {
   bcc_addresses: string[];
   reply_to_uuid?: string | null;
   subject: string;
-  payload: { kind: "multipart"; parts: { kind: "text" | "html"; content: string }[] };
+  payload: {
+    kind: "multipart";
+    parts: { kind: "text" | "html"; content: string }[];
+    // Optional reader metadata is checked when resolving its attachments.
+    inline_images?: unknown;
+  };
   attachment_urns: string[];
   read: boolean;
   starred: boolean;

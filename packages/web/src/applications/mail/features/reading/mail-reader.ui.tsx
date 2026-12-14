@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "~/i18n/i18n";
 import { formatDateJoined } from "~/shared/lib/datetime.lib";
 import { AttachmentCard, AttachmentCardList } from "~/shared/ui/attachment-card";
@@ -6,6 +6,9 @@ import { Avatar } from "~/shared/ui/avatar";
 import { Button } from "~/shared/ui/button";
 import { Icon } from "~/shared/ui/icon";
 import { ScrollArea } from "~/shared/ui/scroll-area";
+import { prepareMailReaderHtml } from "./mail-reader-html.lib";
+import { MailReaderHtml } from "./mail-reader-html.ui";
+import { useMailReaderInlineImages } from "./mail-reader-inline-images.hook";
 import "./mail-reader.css";
 import type {
   MailReaderInvitation,
@@ -144,6 +147,57 @@ function renderBodyParagraphs(text: string, links: readonly MailMessageLink[] = 
   });
 }
 
+const NO_INLINE_IMAGES: readonly string[] = [];
+
+function useReaderBody(
+  bodyHtml: string | undefined,
+  loadInlineImage: MailReaderMessage["loadInlineImage"],
+  fallbackLabel: string,
+) {
+  const [plainText, setPlainText] = useState(false);
+  const [unavailableHtml, setUnavailableHtml] = useState<string>();
+  const [externalImagesFor, setExternalImagesFor] = useState<string>();
+  const allowExternalImages = bodyHtml != null && externalImagesFor === bodyHtml;
+  const includeInlineImages = loadInlineImage != null;
+  const prepared = useMemo(
+    () => prepareMailReaderHtml(bodyHtml ?? "", { fallbackLabel, includeInlineImages }),
+    [bodyHtml, fallbackLabel, includeInlineImages],
+  );
+  const formatted = prepared && "document" in prepared ? prepared : undefined;
+  const hasHtml = formatted != null && unavailableHtml !== bodyHtml;
+  const showHtml = hasHtml && !plainText;
+  const mailDocument = useMemo(
+    () =>
+      allowExternalImages && formatted?.documentWithExternalImages
+        ? formatted.documentWithExternalImages()
+        : formatted?.document,
+    [formatted, allowExternalImages],
+  );
+  const inlineImageUrls = useMailReaderInlineImages(
+    formatted?.inlineImageIds ?? NO_INLINE_IMAGES,
+    loadInlineImage,
+    showHtml,
+  );
+  const visibleHtml =
+    showHtml && formatted != null && mailDocument != null
+      ? { document: mailDocument, images: formatted.images }
+      : undefined;
+  const plainTextFallback = formatted?.images.length ? "mail.reader.noPlainText" : undefined;
+  return {
+    visibleHtml,
+    imageFallback:
+      prepared && "imagesOnly" in prepared ? "mail.reader.imagesOnly" : plainTextFallback,
+    hasHtml,
+    showHtml,
+    canToggleExternalImages: showHtml && formatted?.documentWithExternalImages != null,
+    inlineImageUrls,
+    allowExternalImages,
+    togglePlainText: () => setPlainText((current) => !current),
+    toggleExternalImages: () => setExternalImagesFor(allowExternalImages ? undefined : bodyHtml),
+    markHtmlUnavailable: () => setUnavailableHtml(bodyHtml),
+  };
+}
+
 // Keeps author metadata, body, attachments, and response controls together.
 function ReaderMessage({
   message,
@@ -156,7 +210,20 @@ function ReaderMessage({
   const { t, locale } = useTranslation();
   const authorId = useId();
   const bodyRef = useRef<HTMLDivElement>(null);
-  const { sender, recipients, invitation, attachments, sentAt, createdAt } = message;
+  const htmlFrameRef = useRef<HTMLIFrameElement>(null);
+  const { sender, recipients, invitation, attachments, sentAt, createdAt, bodyHtml } = message;
+  const {
+    visibleHtml,
+    imageFallback,
+    hasHtml,
+    showHtml,
+    canToggleExternalImages,
+    inlineImageUrls,
+    allowExternalImages,
+    togglePlainText,
+    toggleExternalImages,
+    markHtmlUnavailable,
+  } = useReaderBody(bodyHtml, message.loadInlineImage, t("mail.reader.imagePlaceholder"));
   const senderName = sender.name || sender.email;
   const timestamp = sentAt ?? createdAt;
   const date = formatDateJoined(timestamp);
@@ -167,7 +234,7 @@ function ReaderMessage({
   const canReplyAll = message.canReplyAll ?? recipients.length > 1;
 
   function selectedQuote(): string {
-    const body = bodyRef.current;
+    const body = showHtml ? htmlFrameRef.current?.contentDocument?.body : bodyRef.current;
     const selection = body?.ownerDocument.getSelection();
     return body != null &&
       selection != null &&
@@ -181,6 +248,29 @@ function ReaderMessage({
     const quote = selectedQuote();
     if (quote) onRespond?.(mode, message, quote);
     else onRespond?.(mode, message);
+  }
+
+  let content: ReactNode = null;
+  if (visibleHtml != null) {
+    content = (
+      <MailReaderHtml
+        document={visibleHtml.document}
+        images={visibleHtml.images}
+        inlineImageUrls={inlineImageUrls}
+        allowExternalImages={allowExternalImages}
+        title={t("mail.reader.htmlBody")}
+        frameRef={htmlFrameRef}
+        onUnavailable={markHtmlUnavailable}
+      />
+    );
+  } else if (message.body) {
+    content = (
+      <div ref={bodyRef} className="mail-reader-message__body">
+        {renderBodyParagraphs(message.body, message.bodyLinks)}
+      </div>
+    );
+  } else if (imageFallback) {
+    content = <p className="mail-reader-message__body">{t(imageFallback)}</p>;
   }
 
   return (
@@ -216,11 +306,31 @@ function ReaderMessage({
             onRsvp={onRsvp && ((response) => onRsvp(response, invitation, message))}
           />
         ) : null}
-        {message.body ? (
-          <div ref={bodyRef} className="mail-reader-message__body">
-            {renderBodyParagraphs(message.body, message.bodyLinks)}
+        {hasHtml ? (
+          <div className="mail-reader-message__body-actions">
+            <Button
+              type="button"
+              size="sm"
+              variant="neutral"
+              appearance="outline"
+              onClick={togglePlainText}
+            >
+              {t(showHtml ? "mail.reader.plainText" : "mail.reader.showHtml")}
+            </Button>
+            {canToggleExternalImages ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="neutral"
+                appearance="outline"
+                onClick={toggleExternalImages}
+              >
+                {t(allowExternalImages ? "mail.reader.hideImages" : "mail.reader.showImages")}
+              </Button>
+            ) : null}
           </div>
         ) : null}
+        {content}
         {attachments?.length ? (
           <details className="mail-reader-message__attachments">
             <summary className="mail-reader-message__attachments-trigger">
@@ -228,7 +338,9 @@ function ReaderMessage({
               {t("mail.reader.attachments", { count: attachments.length })}
             </summary>
             <AttachmentCardList
-              ariaLabel={t("mail.reader.attachments", { count: attachments.length })}
+              ariaLabel={t("mail.reader.attachments", {
+                count: attachments.length,
+              })}
               className="mail-reader-message__files"
             >
               {attachments.map((attachment) =>
@@ -323,6 +435,7 @@ function ReaderThread({
         {firstMessage ? (
           <>
             <ReaderMessage
+              key={firstMessage.id}
               message={firstMessage}
               disclosure={
                 hiddenCount > 0 ? (

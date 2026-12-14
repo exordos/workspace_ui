@@ -89,6 +89,37 @@ describe("Workspace Mail messages API", () => {
     expect(await getMessage(options, imported.uuid)).toEqual(expected);
   });
 
+  it("keeps list and detail usable with malformed optional inline image metadata", async () => {
+    const imported = {
+      ...message,
+      payload: {
+        ...message.payload,
+        inline_images: { "logo@example.test": message.attachment_urns[0] },
+      },
+    };
+    const malformed = {
+      ...message,
+      uuid: "22222222-2222-4222-8222-222222222222",
+      payload: { ...message.payload, inline_images: { "logo@example.test": "report.png" } },
+    };
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json([imported, malformed], {
+          headers: { "X-Pagination-Marker": malformed.uuid, "X-Pagination-Limit": "20" },
+        }),
+      )
+      .mockResolvedValueOnce(Response.json(malformed));
+    const options = { accessToken: "token", fetchImpl };
+
+    await expect(listMessages(options, {}, { pageLimit: 20 })).resolves.toEqual({
+      items: [imported, malformed],
+      nextPageMarker: malformed.uuid,
+      pageLimit: 20,
+    });
+    await expect(getMessage(options, malformed.uuid)).resolves.toEqual(malformed);
+  });
+
   it("encodes exact search criteria and accepts an empty final page with a clamped limit", async () => {
     const fetchImpl = vi
       .fn<typeof fetch>()

@@ -131,6 +131,22 @@
   margin: 0;
 }
 
+.mail-reader-message__body-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-self: start;
+}
+
+.mail-reader-message__html {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 0;
+  border: 0;
+  border-radius: 6px;
+}
+
 .mail-reader-message__attachments {
   min-width: 0;
 }

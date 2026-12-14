@@ -94,3 +94,62 @@ export const DesktopThread: Story = {
   globals: { locale: "ru", mode: "dark", palette: "orange-warm" },
   render: () => <ReaderExample />,
 };
+
+function NewsletterExample() {
+  const { locale } = useTranslation();
+  const russian = locale === "ru";
+  const subject = russian ? "Новости команды за неделю" : "Weekly team update";
+  const introduction = russian
+    ? "Коротко о том, что изменилось."
+    : "A quick recap of what changed.";
+  const highlight = russian ? "Новый экран почты" : "New mail screen";
+  const secondHighlight = russian ? "Календарь команды" : "Team calendar";
+  const description = russian ? "Обновили недельный вид." : "The weekly view has been updated.";
+  const previewAlt = russian ? "Предпросмотр календаря" : "Calendar preview";
+  const linkLabel = russian ? "Подробности" : "Read the details";
+  const letter: MailReaderMessage = {
+    id: "newsletter",
+    sender: { name: "Workspace", email: "news@example.test" },
+    recipients: [{ name: russian ? "Миша Орлов" : "Miles Owens", email: "miles@example.test" }],
+    body: `${subject}\n\n${introduction}\n\n${highlight} · ${linkLabel}\n${secondHighlight} · ${description}`,
+    bodyHtml: `
+      <style>
+        .newsletter-heading { color: #172e4f; }
+        .newsletter-table { width: 540px; border: 1px solid #ccc; background-color: #edf4ff; }
+        .newsletter-column { width: 50%; vertical-align: top; }
+        @media (max-width: 460px) {
+          .newsletter-heading { font-size: 18px; }
+          .newsletter-table { width: 100%; }
+          .newsletter-column { display: block; box-sizing: border-box; width: 100%; }
+        }
+      </style>
+      <h2 class="newsletter-heading">${subject}</h2><p>${introduction}</p>
+      <table class="newsletter-table" cellpadding="10">
+        <tr>
+          <td class="newsletter-column">
+            <strong>${highlight}</strong><br>
+            <a href="https://example.test/team-update">${linkLabel}</a>
+          </td>
+          <td class="newsletter-column">
+            <strong>${secondHighlight}</strong><br>${description}<br>
+            <img src="https://newsletter-assets.example.test/calendar.png" width="180" height="100" alt="${previewAlt}">
+          </td>
+        </tr>
+      </table>
+    `,
+  };
+  return (
+    <div className="flex h-dvh min-h-0">
+      <MailReader
+        thread={{ id: letter.id, subject, messages: [letter] }}
+        actions={<MailActions onBack={goBack} onAction={messageAction} />}
+        onRespond={respond}
+      />
+    </div>
+  );
+}
+
+export const FormattedNewsletter: Story = {
+  globals: { locale: "ru", mode: "dark", palette: "orange-warm" },
+  render: () => <NewsletterExample />,
+};
