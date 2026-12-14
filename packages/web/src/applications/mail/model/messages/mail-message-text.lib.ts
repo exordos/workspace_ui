@@ -13,9 +13,13 @@ function readPlainText(parts: MailMessageParts): string | undefined {
   return parts.find((part) => part.kind === "text" && part.content.trim() !== "")?.content;
 }
 
+export function readMailMessageHtml(parts: MailMessageParts): string | undefined {
+  return parts.find((part) => part.kind === "html" && part.content.trim() !== "")?.content;
+}
+
 function readHtmlFragment(parts: MailMessageParts): DocumentFragment | null {
-  const html = parts.find((part) => part.kind === "html" && part.content.trim() !== "");
-  const fragment = html == null ? null : sanitizeHtmlToFragment(html.content);
+  const html = readMailMessageHtml(parts);
+  const fragment = html == null ? null : sanitizeHtmlToFragment(html);
   if (fragment == null) return null;
 
   for (const br of fragment.querySelectorAll("br")) br.replaceWith("\n");
@@ -29,8 +33,7 @@ export function readMailMessageText(parts: MailMessageParts): string {
   return readPlainText(parts) ?? readHtmlFragment(parts)?.textContent?.trim() ?? "";
 }
 
-function readExternalHref(anchor: Element): string | undefined {
-  const href = anchor.getAttribute("href");
+export function readMailExternalHref(href: string | null): string | undefined {
   if (href == null || href.includes("\\")) return;
   try {
     // Mail has no trusted base URL. Resolve only standalone URLs.
@@ -67,7 +70,7 @@ export function readMailMessageBody(parts: MailMessageParts): {
     const end = Math.min(text.length, nextOffset);
     if (anchor !== previousAnchor) {
       if (pending != null && pending.start < pending.end) links.push(pending);
-      const href = anchor == null ? undefined : readExternalHref(anchor);
+      const href = readMailExternalHref(anchor?.getAttribute("href") ?? null);
       pending = href == null ? undefined : { start: Math.max(0, offset), end, href };
       previousAnchor = anchor;
     } else if (pending != null) {

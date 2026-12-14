@@ -1,4 +1,12 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import * as workspaceDownload from "~/features/workspace-file-download/workspace-file-download.lib";
@@ -11,6 +19,10 @@ import type { MailMessageRecord } from "../../model/messages/mail-messages.model
 const createdAt = "2026-11-30T12:00:00Z";
 const fileUuid = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const filePath = `/api/workspace/v1/messenger/files/${fileUuid}`;
+const inlineAttachment = {
+  content_id: "<logo@example.test>",
+  file_urn: `urn:file:${fileUuid}`,
+};
 const record: MailMessageRecord = {
   createdAtKey: "2026-11-30T12:00:00.000000Z",
   message: {
@@ -60,6 +72,20 @@ function openAttachment() {
   fireEvent.click(screen.getByRole("button", { name: "Open Attachment 1" }));
 }
 
+function renderInlineImageLoader(inlineAttachments = [inlineAttachment], isAvailable = () => true) {
+  const letter = {
+    ...record,
+    message: { ...record.message, inline_attachments: inlineAttachments },
+  };
+  const { result } = renderHook(() =>
+    useMailReaderProps(letter, {
+      getRuntimeContext: useWorkspaceAuthStore.getState().getCurrentRuntimeContext,
+      isAvailable,
+    }),
+  );
+  return result.current?.thread.messages[0]?.loadInlineImage;
+}
+
 describe("Connected MailReader", () => {
   beforeEach(() => {
     setLocale("en");
@@ -85,7 +111,7 @@ describe("Connected MailReader", () => {
     vi.unstubAllGlobals();
   });
 
-  it("keeps sanitized HTML-only text readable without mounting HTML or loading resources", () => {
+  it("keeps HTML-only text readable in the plain-text mode", () => {
     const fetchImpl = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", fetchImpl);
     render(
@@ -112,6 +138,11 @@ describe("Connected MailReader", () => {
     );
 
     const article = screen.getByRole("article");
+    expect(within(article).getByTitle("Formatted email")).toHaveAttribute(
+      "sandbox",
+      "allow-same-origin",
+    );
+    fireEvent.click(within(article).getByRole("button", { name: "Plain text" }));
     expect(within(article).getByText("Hello & welcome Second line").textContent).toBe(
       "Hello & welcome\nSecond\nline",
     );
@@ -121,7 +152,7 @@ describe("Connected MailReader", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("preserves plain text when a multipart message includes HTML alternatives", () => {
+  it("shows HTML by default and preserves the plain-text alternative", () => {
     render(
       <ConnectedReader
         letter={{
@@ -143,12 +174,21 @@ describe("Connected MailReader", () => {
         }}
       />,
     );
+    expect(screen.getByTitle("Formatted email")).toHaveAttribute(
+      "srcdoc",
+      expect.stringContaining("Alternate HTML body"),
+    );
+    expect(screen.queryByText("Plain <br> text")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Plain text" }));
     expect(screen.getByText("Plain <br> text")).toBeVisible();
     expect(screen.queryByText("Alternate HTML body")).not.toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show HTML" }));
+    expect(screen.getByTitle("Formatted email")).toBeInTheDocument();
   });
 
-  it("preserves safe HTML-only links and displays other link labels as text", () => {
+  it("preserves safe HTML-only links in the plain-text mode", () => {
     render(
       <ConnectedReader
         letter={{
@@ -173,6 +213,7 @@ describe("Connected MailReader", () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Plain text" }));
     const article = within(screen.getByRole("article"));
     const invoice = article.getByRole("link", { name: "open invoice" });
     expect(invoice).toHaveAttribute("href", "https://example.test/invoice?a=1&b=2");
@@ -184,6 +225,48 @@ describe("Connected MailReader", () => {
     );
     expect(article.getAllByRole("link")).toHaveLength(2);
     expect(article.getByText(/unsafe label and relative link/)).toBeVisible();
+  });
+
+  it("uses the text alternative when the HTML has no displayable content", () => {
+    render(
+      <ConnectedReader
+        letter={{
+          ...record,
+          message: {
+            ...record.message,
+            payload: {
+              kind: "multipart",
+              parts: [
+                { kind: "text", content: "Visible text" },
+                { kind: "html", content: "<p><br></p><script>void 0</script>" },
+              ],
+            },
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText("Visible text")).toBeVisible();
+    expect(screen.queryByTitle("Formatted email")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show HTML" })).not.toBeInTheDocument();
+  });
+
+  it("explains why an image-only message has no visible text", () => {
+    render(
+      <ConnectedReader
+        letter={{
+          ...record,
+          message: {
+            ...record.message,
+            payload: {
+              kind: "multipart",
+              parts: [{ kind: "html", content: '<p><img src="cid:image"></p>' }],
+            },
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText("This email contains only images, which are blocked.")).toBeVisible();
+    expect(screen.queryByTitle("Formatted email")).not.toBeInTheDocument();
   });
 
   it("downloads an owner file only after explicit activation", async () => {
@@ -208,6 +291,80 @@ describe("Connected MailReader", () => {
       `${filePath}/actions/download`,
     ]);
     expect(screen.getByText("Message body")).toBeVisible();
+  });
+
+  it("loads a mapped inline file with the active Workspace credentials", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response("synthetic image", { headers: { "Content-Type": "image/png" } }),
+      );
+    vi.stubGlobal("fetch", fetchImpl);
+    const load = renderInlineImageLoader();
+    expect(load).toBeDefined();
+
+    await expect(load?.("unknown@example.test", new AbortController().signal)).resolves.toBe(
+      undefined,
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+    await expect(load?.("logo@example.test", new AbortController().signal)).resolves.toMatchObject({
+      type: "image/png",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const request = fetchImpl.mock.calls[0];
+    expect(request?.[0]).toBe(`${filePath}/actions/download`);
+    expect(request?.[1]?.cache).toBe("no-store");
+    expect(new Headers(request?.[1]?.headers).get("Authorization")).toBe("Bearer fixture-token");
+  });
+
+  it("accepts only mapped files that belong to the letter and return a raster type", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response("synthetic document", { headers: { "Content-Type": "text/html" } }),
+      );
+    vi.stubGlobal("fetch", fetchImpl);
+    const unrelated = {
+      ...inlineAttachment,
+      file_urn: "urn:file:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    };
+    expect(renderInlineImageLoader([unrelated])).toBeUndefined();
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    const load = renderInlineImageLoader();
+    await expect(
+      load?.("logo@example.test", new AbortController().signal),
+    ).resolves.toBeUndefined();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores an inline image finishing after access to the letter is lost", async () => {
+    const response = Promise.withResolvers<Response>();
+    const fetchImpl = vi.fn<typeof fetch>().mockReturnValueOnce(response.promise);
+    vi.stubGlobal("fetch", fetchImpl);
+    let allowed = true;
+    const load = renderInlineImageLoader([inlineAttachment], () => allowed);
+    const pending = load?.("logo@example.test", new AbortController().signal);
+    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
+
+    allowed = false;
+    response.resolve(new Response("synthetic image", { headers: { "Content-Type": "image/png" } }));
+    await expect(pending).resolves.toBeUndefined();
+  });
+
+  it("discards an inline response from before leaving and reselecting the account", async () => {
+    const response = Promise.withResolvers<Response>();
+    const fetchImpl = vi.fn<typeof fetch>().mockReturnValueOnce(response.promise);
+    vi.stubGlobal("fetch", fetchImpl);
+    const load = renderInlineImageLoader();
+    const pending = load?.("logo@example.test", new AbortController().signal);
+    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
+
+    const auth = useWorkspaceAuthStore.getState();
+    auth.setCurrentAccountId(null);
+    auth.setCurrentAccountId("mail-reader-test");
+    response.resolve(new Response("synthetic image", { headers: { "Content-Type": "image/png" } }));
+    await expect(pending).resolves.toBeUndefined();
   });
 
   it("marks an unavailable attachment while keeping the message open", async () => {

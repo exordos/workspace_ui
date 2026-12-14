@@ -89,6 +89,30 @@ describe("Workspace Mail messages API", () => {
     expect(await getMessage(options, imported.uuid)).toEqual(expected);
   });
 
+  it("preserves the proposed optional inline attachment mapping and validates its file URN", async () => {
+    const imported = {
+      ...message,
+      inline_attachments: [
+        { content_id: "<logo@example.test>", file_urn: message.attachment_urns[0] },
+      ],
+    };
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(imported))
+      .mockResolvedValueOnce(
+        Response.json({
+          ...imported,
+          inline_attachments: [{ content_id: "logo@example.test", file_urn: "report.png" }],
+        }),
+      );
+    const options = { accessToken: "token", fetchImpl };
+
+    await expect(getMessage(options, imported.uuid)).resolves.toEqual(imported);
+    await expect(getMessage(options, imported.uuid)).rejects.toBeInstanceOf(
+      WorkspaceMailResponseError,
+    );
+  });
+
   it("encodes exact search criteria and accepts an empty final page with a clamped limit", async () => {
     const fetchImpl = vi
       .fn<typeof fetch>()

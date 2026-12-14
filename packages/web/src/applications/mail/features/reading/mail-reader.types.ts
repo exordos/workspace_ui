@@ -38,6 +38,8 @@ export interface MailReaderMessage {
   createdAt?: string; // Workspace record time when the original send time is unknown.
   body: string; // Plain text with preserved line breaks.
   bodyLinks?: readonly MailMessageLink[]; // Ordered ranges in body with validated destinations.
+  bodyHtml?: string; // Untrusted HTML from the message payload.
+  loadInlineImage?: (contentId: string, signal: AbortSignal) => Promise<Blob | undefined>;
   invitation?: MailReaderInvitation;
   attachments?: readonly MailReaderAttachment[];
   canReplyAll?: boolean; // Override when the caller has more complete recipient information.

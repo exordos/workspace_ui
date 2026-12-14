@@ -13,6 +13,11 @@ export interface WorkspaceMailFolderDto {
   created_at?: string;
 }
 
+export interface WorkspaceMailInlineAttachmentDto {
+  content_id: string;
+  file_urn: string;
+}
+
 export interface WorkspaceMailMessageDto {
   uuid: string;
   project_id: string;
@@ -29,6 +34,7 @@ export interface WorkspaceMailMessageDto {
   subject: string;
   payload: { kind: "multipart"; parts: { kind: "text" | "html"; content: string }[] };
   attachment_urns: string[];
+  inline_attachments?: readonly WorkspaceMailInlineAttachmentDto[];
   read: boolean;
   starred: boolean;
   draft: boolean;
@@ -67,6 +73,15 @@ function isFileUrn(value: unknown): boolean {
   );
 }
 
+function isMailInlineAttachment(value: unknown): value is WorkspaceMailInlineAttachmentDto {
+  return (
+    isRecord(value) &&
+    typeof value.content_id === "string" &&
+    value.content_id.trim() !== "" &&
+    isFileUrn(value.file_urn)
+  );
+}
+
 function isMailPayload(value: unknown): value is WorkspaceMailMessageDto["payload"] {
   return (
     isRecord(value) &&
@@ -100,6 +115,9 @@ export function isMailMessage(value: unknown): value is WorkspaceMailMessageDto 
     isMailPayload(value.payload) &&
     Array.isArray(value.attachment_urns) &&
     value.attachment_urns.every(isFileUrn) &&
+    (value.inline_attachments === undefined ||
+      (Array.isArray(value.inline_attachments) &&
+        value.inline_attachments.every(isMailInlineAttachment))) &&
     typeof value.read === "boolean" &&
     typeof value.starred === "boolean" &&
     typeof value.draft === "boolean" &&

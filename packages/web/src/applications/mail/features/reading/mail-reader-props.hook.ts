@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   useWorkspaceAuthStore,
   workspaceAuthLoginId,
@@ -16,7 +16,11 @@ import { toast } from "~/shared/lib/toast/toast";
 import { parseWorkspaceMessageFileHref } from "~/shared/lib/workspace-message-render/workspace-message-file-reference.lib";
 import { mailReplyRecipients } from "../../model/drafts/mail-draft-response.lib";
 import { captureMailRequestContext } from "../../model/mail-request-context.lib";
-import { readMailMessageBody } from "../../model/messages/mail-message-text.lib";
+import {
+  readMailMessageBody,
+  readMailMessageHtml,
+} from "../../model/messages/mail-message-text.lib";
+import { getMailInlineImageFiles, isMailInlineImageBlob } from "./mail-reader-inline-images.lib";
 import type { MailReaderProps, MailReaderThread } from "./mail-reader.types";
 import type { MailDraftResponseMode } from "../../model/drafts/mail-draft-response.lib";
 import type { MailMessageRecord } from "../../model/messages/mail-messages.model";
@@ -33,6 +37,33 @@ interface MailReaderOptions {
   isAvailable: (messageUuid: string) => boolean;
 }
 
+function captureReaderFileRequest(
+  getRuntimeContext: WorkspaceRuntimeContextGetter,
+  signal: AbortSignal,
+  isAvailable: () => boolean,
+) {
+  const runtime = getRuntimeContext();
+  if (runtime == null) return;
+  const { sessionSelectionGeneration } = useWorkspaceAuthStore.getState();
+  const request = captureMailRequestContext(getRuntimeContext, signal);
+  if (request == null) return;
+
+  // Token rotation keeps the selection generation of the active login.
+  const isCurrent = () => {
+    const auth = useWorkspaceAuthStore.getState();
+    const session = auth.getRuntimeContextForOwner(runtime);
+    return (
+      !signal.aborted &&
+      auth.sessionSelectionGeneration === sessionSelectionGeneration &&
+      auth.currentAccountId === runtime.accountId &&
+      session != null &&
+      workspaceAuthLoginId(session) === request.loginId &&
+      isAvailable()
+    );
+  };
+  if (isCurrent()) return { messengerOptions: request.messengerOptions, isCurrent };
+}
+
 export function useMailReaderProps(
   record: MailMessageRecord | null,
   { actions, onRespond, senderEmail, getRuntimeContext, isAvailable }: MailReaderOptions,
@@ -41,15 +72,47 @@ export function useMailReaderProps(
   const message = record?.message;
   const messageUuid = message?.uuid;
   const parts = message?.payload.parts;
+  const attachmentUrns = message?.attachment_urns;
+  const inlineAttachments = message?.inline_attachments;
   const { text: body, links: bodyLinks } = useMemo(
     () => (parts == null ? { text: "" } : readMailMessageBody(parts)),
     [parts],
   );
   const pending = useRef(new Map<string, AbortController>());
+  const latestAvailability = useRef(isAvailable);
   const [unavailable, setUnavailable] = useState<{
     messageUuid: string;
     fileUuids: ReadonlySet<string>;
   }>();
+
+  useLayoutEffect(() => {
+    latestAvailability.current = isAvailable;
+  }, [isAvailable]);
+
+  const loadInlineImage = useMemo(() => {
+    if (messageUuid == null || inlineAttachments == null || attachmentUrns == null) return;
+    const files = getMailInlineImageFiles(inlineAttachments, attachmentUrns);
+    if (files.size === 0) return;
+
+    return async (contentId: string, signal: AbortSignal) => {
+      const fileUuid = files.get(contentId);
+      if (fileUuid == null) return;
+      const request = captureReaderFileRequest(getRuntimeContext, signal, () =>
+        latestAvailability.current(messageUuid),
+      );
+      if (request == null) return;
+
+      try {
+        const { blob } = await downloadWorkspaceFile(
+          { ...request.messengerOptions, binaryCache: "no-store" },
+          fileUuid,
+        );
+        if (request.isCurrent() && isMailInlineImageBlob(blob)) return blob;
+      } catch {
+        // A missing or unreadable inline attachment keeps its alternative text.
+      }
+    };
+  }, [attachmentUrns, getRuntimeContext, inlineAttachments, messageUuid]);
 
   useEffect(() => {
     const downloads = pending.current;
@@ -79,6 +142,8 @@ export function useMailReaderProps(
         createdAt: message.created_at,
         body,
         bodyLinks,
+        bodyHtml: parts == null ? undefined : readMailMessageHtml(parts),
+        loadInlineImage,
         attachments: message.attachment_urns.flatMap((urn, index) => {
           const file = parseWorkspaceMessageFileHref(urn, "");
           if (file == null) return [];
@@ -109,27 +174,14 @@ export function useMailReaderProps(
         : undefined,
     onOpenAttachment: (attachment, { id }) => {
       const downloads = pending.current;
-      const runtime = getRuntimeContext();
-      if (runtime == null || downloads.has(attachment.id)) return;
-      const { sessionSelectionGeneration } = useWorkspaceAuthStore.getState();
+      if (downloads.has(attachment.id)) return;
       const controller = new AbortController();
-      const request = captureMailRequestContext(getRuntimeContext, controller.signal);
+      const request = captureReaderFileRequest(getRuntimeContext, controller.signal, () =>
+        isAvailable(id),
+      );
       if (request == null) return;
 
-      // Token rotation keeps the selection generation of the active login.
-      const isCurrent = () => {
-        const auth = useWorkspaceAuthStore.getState();
-        const session = auth.getRuntimeContextForOwner(runtime);
-        return (
-          !controller.signal.aborted &&
-          auth.sessionSelectionGeneration === sessionSelectionGeneration &&
-          auth.currentAccountId === runtime.accountId &&
-          session != null &&
-          workspaceAuthLoginId(session) === request.loginId &&
-          isAvailable(id)
-        );
-      };
-      if (!isCurrent()) return;
+      const { isCurrent } = request;
       downloads.set(attachment.id, controller);
       void (async () => {
         try {
