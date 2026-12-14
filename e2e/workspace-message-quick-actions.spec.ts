@@ -650,7 +650,11 @@ test.describe("Workspace message quick actions @mock", () => {
       );
       expect(reactionBounds.y).toBeLessThanOrEqual(bubbleBounds.y + bubbleBounds.height);
       expect(replyBounds.height).toBe(24);
-      expect(bubbleBounds.width).toBeLessThan(112);
+      const accepted = bubble.locator('[data-outgoing-delivery-status="accepted"]');
+      await expect(accepted).toHaveCount(owner === "own" ? 1 : 0);
+      // Own messages add a 12px check and a 4px gap after the time.
+      const receiptSpace = owner === "own" ? 16 : 0;
+      expect(bubbleBounds.width).toBeLessThan(112 + receiptSpace);
       const textToTimeGap = await bubble.evaluate((element) => {
         const paragraph = element.querySelector("[data-message-body] p");
         const time = element.querySelector("[data-message-time]");
@@ -700,7 +704,7 @@ test.describe("Workspace message quick actions @mock", () => {
             const paragraph = element.querySelector(
               "[data-message-body] p, [data-message-body] pre code",
             );
-            const time = element.querySelector("[data-message-time]");
+            const time = element.querySelector("span[data-message-meta-placement]");
             if (!marker || !paragraph || !time) throw new Error("Message content is missing");
             const range = document.createRange();
             range.selectNodeContents(paragraph);
