@@ -2250,6 +2250,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
                 </>
               ) : (
                 <MessageComposerPreviewBody
+                  fillAvailableHeight={composerResize.height != null}
                   outgoingBodyTrim={previewOutgoingBody.trim()}
                   previewLoading={previewLoading}
                   previewError={previewError}

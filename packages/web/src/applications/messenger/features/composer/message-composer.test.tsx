@@ -1099,6 +1099,14 @@ describe("MessageComposer textarea autosize", () => {
     expect(composer.style.height).toBe("");
     expect(editor).toHaveClass("self-end");
     expect(screen.getByRole("button", { name: /expand message editor/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /expand message editor/i }));
+    openComposerPreview();
+    expect(screen.getByRole("region", { name: "Preview" })).not.toHaveClass("max-h-32");
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    const restoredTextbox = screen.getByRole("textbox");
+    expect(restoredTextbox).toHaveValue("A long message");
+    expect(restoredTextbox.style.height).toBe("100%");
   });
 
   it("keeps fullscreen after content shrinks to one line", () => {
@@ -2082,7 +2090,7 @@ describe("MessageComposer preview mode", () => {
     expect(previewButton).toBeInTheDocument();
     fireEvent.click(previewButton);
 
-    expect(screen.getByRole("region", { name: "Preview" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Preview" })).toHaveClass("max-h-32");
 
     fireEvent.click(screen.getByRole("button", { name: "Write" }));
     expect(screen.getByRole("textbox")).toHaveValue("**Hello** world");
