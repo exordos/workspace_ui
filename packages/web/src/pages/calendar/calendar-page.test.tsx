@@ -1,7 +1,8 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { setLocale } from "~/i18n/i18n";
+import { moveLocalDay, startOfLocalWeek } from "~/shared/lib/local-calendar-date.lib";
 import { renderWithProviders } from "~/test/render";
 import { CalendarPage } from "./calendar-page.ui";
 
@@ -21,12 +22,16 @@ const calendar = {
   read_only: false,
 };
 
-function installCalendarApi() {
-  const fetchImpl = vi.fn<typeof fetch>((input) => {
+function installCalendarApi(
+  readEvents?: (url: URL, init?: RequestInit) => Promise<Response> | undefined,
+) {
+  const fetchImpl = vi.fn<typeof fetch>((input, init) => {
     const url = new URL(input instanceof Request ? input.url : input, owner.organizationOrigin);
     if (url.pathname.endsWith("/calendar/calendars/"))
       return Promise.resolve(Response.json([calendar]));
-    if (url.pathname.endsWith("/calendar/events/")) return Promise.resolve(Response.json([]));
+    if (url.pathname.endsWith("/calendar/events/")) {
+      return readEvents?.(url, init) ?? Promise.resolve(Response.json([]));
+    }
     if (url.pathname.endsWith("/external_accounts/")) return Promise.resolve(Response.json([]));
     throw new Error(`Unexpected request path: ${url.pathname}`);
   });
@@ -70,6 +75,55 @@ describe("CalendarPage", () => {
       expect(fetchImpl).toHaveBeenCalled();
     },
   );
+
+  it("releases only the week that leaves the data window when navigating", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const activeWeek = startOfLocalWeek(new Date());
+    function holdWeek(offset: number) {
+      const start = moveLocalDay(activeWeek, offset);
+      const signals: AbortSignal[] = [];
+      return {
+        from: start.toISOString(),
+        to: moveLocalDay(start, 7).toISOString(),
+        response: Promise.withResolvers<Response>(),
+        signals,
+      };
+    }
+    const evicted = holdWeek(-14);
+    const retained = holdWeek(14);
+    const weeks = [evicted, retained];
+    installCalendarApi((url, init) => {
+      const week = weeks.find(
+        ({ from, to }) =>
+          url.searchParams.get("ends_after") === from &&
+          url.searchParams.get("starts_before") === to,
+      );
+      if (week && init?.signal) week.signals.push(init.signal);
+      return week?.response.promise;
+    });
+
+    try {
+      renderWithProviders(<CalendarPage />, { route: "/calendar" });
+      await waitFor(() => {
+        expect(evicted.signals).toHaveLength(1);
+        expect(retained.signals).toHaveLength(1);
+      });
+      expect(evicted.signals[0]?.aborted).toBe(false);
+      expect(retained.signals[0]?.aborted).toBe(false);
+
+      fireEvent.click(screen.getByRole("button", { name: "Next period" }));
+
+      await waitFor(() => expect(evicted.signals[0]?.aborted).toBe(true));
+      expect(retained.signals).toHaveLength(1);
+      expect(retained.signals[0]?.aborted).toBe(false);
+    } finally {
+      await act(async () => {
+        for (const week of weeks) week.response.resolve(Response.json([]));
+        await Promise.all(weeks.map(({ response }) => response.promise));
+      });
+      vi.useRealTimers();
+    }
+  });
 
   it("resizes calendar sidebars independently and restores their widths", async () => {
     installCalendarApi();

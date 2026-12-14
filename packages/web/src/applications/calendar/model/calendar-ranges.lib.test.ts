@@ -3,6 +3,7 @@ import {
   CALENDAR_AGENDA_RANGE_DAYS,
   getCalendarAgendaRange,
   getCalendarGridRange,
+  getCalendarGridRanges,
 } from "./calendar-ranges.lib";
 
 const iso = (year: number, month: number, date: number, hour = 0): string =>
@@ -29,6 +30,30 @@ describe("calendar ranges", () => {
       from: iso(2026, 7, 27),
       to: iso(2026, 9, 7),
     });
+  });
+
+  it("uses the same weekly ranges as the window crosses New Year", () => {
+    const date = new Date(2026, 11, 31);
+    const ranges = getCalendarGridRanges("week", date);
+    const moved = getCalendarGridRanges("week", new Date(2027, 0, 7));
+
+    expect(ranges).toEqual([
+      { from: iso(2026, 12, 28), to: iso(2027, 1, 4) },
+      { from: iso(2026, 12, 21), to: iso(2026, 12, 28) },
+      { from: iso(2027, 1, 4), to: iso(2027, 1, 11) },
+      { from: iso(2026, 12, 14), to: iso(2026, 12, 21) },
+      { from: iso(2027, 1, 11), to: iso(2027, 1, 18) },
+    ]);
+    const [active, previous, next, , afterNext] = ranges;
+    expect(moved).toEqual([
+      next,
+      active,
+      afterNext,
+      previous,
+      { from: iso(2027, 1, 18), to: iso(2027, 1, 25) },
+    ]);
+    expect(getCalendarGridRanges("day", date)).toEqual([getCalendarGridRange("day", date)]);
+    expect(getCalendarGridRanges("month", date)).toEqual([getCalendarGridRange("month", date)]);
   });
 
   it("anchors past and upcoming chunks at now without overlapping or skipping boundaries", () => {

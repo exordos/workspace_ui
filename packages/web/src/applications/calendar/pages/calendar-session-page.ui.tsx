@@ -122,7 +122,13 @@ export function CalendarSessionPage({
 
   return (
     <>
-      <CalendarRangeSubscription events={events} range={schedule.gridRange} />
+      {schedule.gridRanges.map((range) => (
+        <CalendarRangeSubscription
+          key={calendarEventRangeKey(range)}
+          events={events}
+          range={range}
+        />
+      ))}
       {schedule.agendaRanges.map((range) => (
         <CalendarRangeSubscription
           key={calendarEventRangeKey(range)}

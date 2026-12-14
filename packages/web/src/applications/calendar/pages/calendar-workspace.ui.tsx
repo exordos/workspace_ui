@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "~/i18n/i18n";
 import { Button } from "~/shared/ui/button";
+import { FloatingLoadingOverlay } from "~/shared/ui/loading";
 import { Sidebar } from "~/shared/ui/sidebar";
 import { CalendarMeetingDetails, CalendarMeetingDialog } from "../features/meeting";
 import { CalendarSidebar, CalendarToolbar } from "../features/navigation";
@@ -8,10 +9,10 @@ import { CalendarAgenda, CalendarDayAgenda } from "../features/schedule/calendar
 import { CalendarMonth } from "../features/schedule/calendar-month.ui";
 import { CalendarWeek } from "../features/schedule/calendar-week.ui";
 import { calendarDayKey } from "../model/calendar-dates.lib";
+import { calendarSidebarResize } from "./calendar-sidebar-resize.ui";
 import type { CalendarMeetingDetailsProps, CalendarEventDialogProps } from "../features/meeting";
 import type { CalendarFilterGroup, CalendarSidebarCatalogProps } from "../features/navigation";
 import type { CalendarAgendaData } from "../features/schedule/calendar-agenda.ui";
-import { calendarSidebarResize } from "./calendar-sidebar-resize.ui";
 import type { CalendarEvent, CalendarView } from "../model/calendar.types";
 import "./calendar-workspace.css";
 
@@ -125,6 +126,16 @@ export function CalendarWorkspace({
   const hasDetails = details != null || detailsStatus != null;
   const rightVisible = hasDetails || agendaVisible;
   const agendaCovered = !agendaVisible || hasDetails;
+  const loadError = onRetryEvents ? (
+    <>
+      <p role="alert" className="text-text-muted">
+        {t("calendarUi.schedule.loadError")}
+      </p>
+      <Button appearance="ghost" variant="neutral" onClick={onRetryEvents}>
+        {t("calendarUi.schedule.retry")}
+      </Button>
+    </>
+  ) : null;
 
   return (
     <section
@@ -165,23 +176,37 @@ export function CalendarWorkspace({
             menuButtonRef={menuButton}
           />
         </div>
-        {view !== "day" && eventsLoading ? (
+        {view === "month" && eventsLoading ? (
           <p role="status" className="calendar-workspace__toolbar text-text-muted">
             {t("calendarUi.schedule.loading")}
           </p>
         ) : null}
-        {view !== "day" && onRetryEvents ? (
+        {view === "month" && loadError ? (
           <div className="calendar-workspace__toolbar flex flex-wrap items-center gap-2">
-            <p role="alert" className="text-text-muted">
-              {t("calendarUi.schedule.loadError")}
-            </p>
-            <Button appearance="ghost" variant="neutral" onClick={onRetryEvents}>
-              {t("calendarUi.schedule.retry")}
-            </Button>
+            {loadError}
           </div>
         ) : null}
         {view === "week" ? (
-          <CalendarWeek {...scheduleProps} events={events} onSelectDate={showGridDate} />
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            <CalendarWeek
+              {...scheduleProps}
+              events={events}
+              onSelectDate={showGridDate}
+              onWeekChange={onDateChange}
+            />
+            <FloatingLoadingOverlay
+              visible={Boolean(eventsLoading) && loadError == null}
+              label={t("calendarUi.schedule.loading")}
+              position="bottom-center"
+            />
+            {loadError ? (
+              <div className="pointer-events-none absolute inset-x-2 bottom-2 z-float flex justify-center">
+                <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-lg border border-border-subtle bg-bg-elevated px-3 py-1 shadow-sm">
+                  {loadError}
+                </div>
+              </div>
+            ) : null}
+          </div>
         ) : null}
         {view === "month" ? (
           <CalendarMonth {...scheduleProps} events={events} onSelectDate={showGridDate} />

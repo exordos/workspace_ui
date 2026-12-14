@@ -67,6 +67,13 @@ const weekEvents: readonly PreviewEventSeed[] = [
   [7, 12, 0, 13, 0, "planning"],
 ];
 
+const swipeWeekEvents: readonly PreviewEventSeed[] = [
+  ...weekEvents,
+  [-7, 6, 30, 7, 30, "delivery", ["Ранний запуск", "Early launch"]],
+  [8, 21, 30, 22, 15, "team", ["Вечерняя встреча", "Evening meeting"]],
+  [14, 12, 0, 13, 0, "design", ["Обзор макетов", "Design review"]],
+];
+
 const monthEvents: readonly PreviewEventSeed[] = [
   [-2, 9, 30, 10, 0, "team", ["Планёрка", "Standup"]],
   [-1, 11, 0, 12, 0, "project", ["Дизайн-ревью", "Design review"]],
@@ -88,9 +95,9 @@ export function previewEvents(
   russian: boolean,
   calendars: CalendarFilterGroup["calendars"],
   today: Date,
-  monthOverview: boolean,
+  layout: "month" | "week" | "week-swipe",
 ): CalendarEvent[] {
-  const dates = monthOverview ? monthEvents : weekEvents;
+  const dates = { month: monthEvents, week: weekEvents, "week-swipe": swipeWeekEvents }[layout];
   const sync = russian ? "Синхронизация" : "Sync";
   return dates.map(([offset, hour, minute, endHour, endMinute, calendarId, names], index) => {
     const date = moveCalendarDay(today, offset);

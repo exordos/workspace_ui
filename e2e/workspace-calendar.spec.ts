@@ -197,6 +197,257 @@ async function localMidnight(page: Page, offsetDays: number) {
   }, offsetDays);
 }
 
+async function swipeCalendarWeek(page: Page, direction: -1 | 1) {
+  const viewport = await page.locator(".calendar-week").boundingBox();
+  if (!viewport) throw new Error("Calendar week viewport is missing");
+  const touch = await page.context().newCDPSession(page);
+  try {
+    await touch.send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 1,
+    });
+    const y = Math.round(viewport.y + 100);
+    const near = viewport.x + 82;
+    const far = viewport.x + viewport.width - 12;
+    const from = direction > 0 ? far : near;
+    const to = direction > 0 ? near : far;
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: Math.round(from), y }],
+    });
+    for (let step = 1; step <= 12; step++) {
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: Math.round(from + ((to - from) * step) / 12), y }],
+      });
+    }
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+  } finally {
+    await touch.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await touch.detach();
+  }
+}
+
+test("calendar swipes across New Year and keeps at most five weeks mounted", async ({
+  authenticatedPage: page,
+  isMobile,
+  browserName,
+}) => {
+  test.skip(
+    isMobile || browserName !== "chromium",
+    "Uses a desktop wheel and Chromium touch emulation.",
+  );
+  test.slow();
+  await mockCalendar(page);
+  await page.setViewportSize({ width: 1680, height: 780 });
+  await page.clock.setFixedTime(new Date("2026-12-30T06:00:00Z"));
+  await page.goto(calendarPagePath);
+
+  const week = page.locator(".calendar-week");
+  const toolbar = page.getByRole("group", {
+    name: /calendar navigation|навигация по календарю/i,
+  });
+  const miniCalendar = page.locator(".calendar-workspace__left").getByRole("grid");
+  await expect(week).toHaveAttribute("data-active-week", "2026-11-28");
+  const viewport = await week.boundingBox();
+  if (!viewport) throw new Error("Calendar week viewport is missing");
+  await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + 100);
+  await page.mouse.wheel(viewport.width, 0);
+  await expect(week).toHaveAttribute("data-active-week", "2027-0-4");
+  await expect(miniCalendar.getByRole("gridcell", { selected: true })).toHaveCount(7);
+  await expect(miniCalendar.getByRole("gridcell", { selected: true }).first()).toHaveText("4");
+
+  await swipeCalendarWeek(page, -1);
+  await expect(week).toHaveAttribute("data-active-week", /^2026-11-(21|28)$/);
+  const touchedWeek = await week.getAttribute("data-active-week");
+  await expect(miniCalendar.getByRole("gridcell", { selected: true }).first()).toHaveText(
+    touchedWeek?.slice(-2) ?? "",
+  );
+  await toolbar.getByRole("button", { name: /^(today|сегодня)$/i }).click();
+  await expect(week).toHaveAttribute("data-active-week", "2026-11-28");
+
+  await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + 100);
+  await page.mouse.wheel(viewport.width * 2.1, 0);
+  await expect(week).toHaveAttribute("data-active-week", "2027-0-11");
+  await expect(miniCalendar.getByRole("gridcell", { selected: true }).first()).toHaveText("11");
+  await page.mouse.wheel(-viewport.width * 2.1, 0);
+  await expect(week).toHaveAttribute("data-active-week", "2026-11-28");
+
+  await miniCalendar.locator('button[data-day="2026-11-8"]').click();
+  await expect(week).toHaveAttribute("data-active-week", "2026-11-7");
+  await toolbar.getByRole("button", { name: /^(today|сегодня)$/i }).click();
+  await expect(week).toHaveAttribute("data-active-week", "2026-11-28");
+
+  const start = Date.UTC(2026, 11, 28);
+  const weekMs = 7 * 86_400_000;
+  const columns = week.locator(".calendar-week__column");
+  const next = toolbar.getByRole("button", {
+    name: /next period|следующий период/i,
+  });
+  const previous = toolbar.getByRole("button", {
+    name: /previous period|предыдущий период/i,
+  });
+  for (let index = 1; index <= 100; index++) {
+    const goingForward = index <= 50;
+    await (goingForward ? next : previous).click();
+    const offset = goingForward ? index : 100 - index;
+    const monday = new Date(start + offset * weekMs);
+    const weekKey = `${monday.getUTCFullYear()}-${monday.getUTCMonth()}-${monday.getUTCDate()}`;
+    await expect(week).toHaveAttribute("data-active-week", weekKey);
+    expect(await columns.count()).toBeLessThanOrEqual(35);
+  }
+  await expect(week.locator('[data-week-start="2027-11-13"]')).toHaveCount(0);
+});
+
+test("calendar keeps the last day reachable before changing weeks on a narrow grid", async ({
+  authenticatedPage: page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Uses a desktop wheel and a narrow calendar grid.");
+  await mockCalendar(page);
+  await page.setViewportSize({ width: 1000, height: 760 });
+  await page.clock.setFixedTime(fixedTime);
+  await page.goto(calendarPagePath);
+  const week = page.locator(".calendar-week");
+  await expect(week).toHaveAttribute("data-active-week", "2026-10-30");
+  const viewport = await week.boundingBox();
+  const sunday = week.getByRole("button", {
+    name: /(?:December 6, 2026|(?<!\d)6 декабря 2026)/i,
+  });
+  const sundayStart = await sunday.boundingBox();
+  if (!viewport || !sundayStart) throw new Error("Calendar viewport or Sunday is missing");
+  const edge = viewport.x + viewport.width;
+  expect(sundayStart.x + sundayStart.width).toBeGreaterThan(edge);
+
+  await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + 100);
+  await page.mouse.wheel(sundayStart.x + sundayStart.width - edge + 8, 0);
+  await expect
+    .poll(async () => {
+      const remainingDay = await sunday.boundingBox();
+      return remainingDay ? remainingDay.x + remainingDay.width - edge : Number.POSITIVE_INFINITY;
+    })
+    .toBeLessThanOrEqual(1);
+  await expect(week).toHaveAttribute("data-active-week", "2026-10-30");
+  const weekGroup = await week
+    .locator(".calendar-week__body .calendar-week__days")
+    .first()
+    .boundingBox();
+  if (!weekGroup) throw new Error("Calendar week group is missing");
+  await page.mouse.wheel(weekGroup.width, 0);
+  await expect(week).toHaveAttribute("data-active-week", "2026-11-7");
+});
+
+test("calendar keeps the visible hour when a prefetched week arrives late", async ({
+  authenticatedPage: page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Uses a desktop wheel and viewport.");
+  const api = await mockCalendar(page);
+  await page.setViewportSize({ width: 1680, height: 620 });
+  await page.clock.setFixedTime(fixedTime);
+  const calendarId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  api.calendars.set(calendarId, {
+    uuid: calendarId,
+    name: "Project team",
+    primary: true,
+    read_only: false,
+  });
+  for (const [uuid, title, starts_at, ends_at] of [
+    [
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "Current week meeting",
+      "2026-12-04T09:00:00Z",
+      "2026-12-04T10:00:00Z",
+    ],
+    [
+      "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "Early next week",
+      "2026-12-09T04:30:00Z",
+      "2026-12-09T05:30:00Z",
+    ],
+    [
+      "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      "Late next week",
+      "2026-12-09T19:00:00Z",
+      "2026-12-09T19:15:00Z",
+    ],
+  ] as const) {
+    api.events.set(uuid, {
+      uuid,
+      calendar_uuid: calendarId,
+      payload: { kind: "event", title, starts_at, ends_at },
+    });
+  }
+
+  const from = "2026-12-06T21:00:00.000Z";
+  const to = "2026-12-13T21:00:00.000Z";
+  const deferredRange = Promise.withResolvers<void>();
+  let requested = 0;
+  await page.route(calendarRoute, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get("ends_after") === from && query.get("starts_before") === to) {
+      requested++;
+      await deferredRange.promise;
+    }
+    await route.fallback();
+  });
+
+  try {
+    await page.goto(calendarPagePath);
+    const week = page.locator(".calendar-week");
+    await expect(week).toHaveAttribute("data-active-week", "2026-10-30");
+    await expect(week.getByRole("button", { name: /^Current week meeting/ })).toBeVisible();
+    const gridLoading = page.locator(".calendar-workspace__center [role='status']");
+    await expect(gridLoading).toHaveCount(0);
+    await expect.poll(() => requested).toBe(1);
+
+    const hours = week.locator(".calendar-week__hour");
+    const noon = hours.filter({ hasText: /^12:00$/ });
+    await expect(hours.first()).toHaveText(/^(09|9):00$/);
+    await week.evaluate((element) => {
+      element.scrollTop = 90;
+    });
+    const noonBefore = await noon.boundingBox();
+    const viewport = await week.boundingBox();
+    if (!viewport || !noonBefore) throw new Error("Calendar viewport or noon hour is missing");
+    await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + 100);
+    await page.mouse.wheel(viewport.width, 0);
+    await expect(week).toHaveAttribute("data-active-week", "2026-11-7");
+    await expect(gridLoading).toHaveCount(1);
+    expect((await week.boundingBox())?.y).toBe(viewport.y);
+    deferredRange.resolve();
+    await expect(gridLoading).toHaveCount(0);
+    expect((await week.boundingBox())?.y).toBe(viewport.y);
+    await expect(hours.first()).toHaveText(/^(07|7):00$/);
+    await expect(hours.last()).toHaveText("22:00");
+    await expect(week.getByRole("button", { name: /^Early next week/ })).toHaveCount(1);
+    await expect(week.getByRole("button", { name: /^Late next week/ })).toHaveCount(1);
+    expect(requested).toBe(1);
+    await expect
+      .poll(async () => {
+        const box = await noon.boundingBox();
+        return box ? Math.abs(box.y - noonBefore.y) : Number.POSITIVE_INFINITY;
+      })
+      .toBeLessThanOrEqual(2);
+
+    await page.mouse.wheel(-viewport.width, 0);
+    await expect(week).toHaveAttribute("data-active-week", "2026-10-30");
+    await expect(hours.first()).toHaveText(/^(09|9):00$/);
+    await expect(hours.last()).toHaveText("20:00");
+    await expect
+      .poll(async () => {
+        const box = await noon.boundingBox();
+        return box ? Math.abs(box.y - noonBefore.y) : Number.POSITIVE_INFINITY;
+      })
+      .toBeLessThanOrEqual(2);
+  } finally {
+    deferredRange.resolve();
+  }
+});
+
 test("calendar creates the first personal calendar, preserves a rejected event and supports edit, move and delete", async ({
   authenticatedPage: page,
 }) => {
@@ -473,6 +724,7 @@ test("calendar places event tooltips inside the viewport without overlapping tal
   await page.getByRole("button", { name: /close events|закрыть события/i }).click();
   await page.setViewportSize({ width: 1180, height: 540 });
   await hoverVisiblePart(edge);
+  await expect(week).toHaveAttribute("data-active-week", "2026-10-30");
   const nearEdge = await expectPlacement(edge, /^Imported edge event/);
   await testInfo.attach("tooltip at right edge", {
     body: await page.screenshot(),

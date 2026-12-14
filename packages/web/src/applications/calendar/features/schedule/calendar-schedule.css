@@ -91,6 +91,9 @@
   min-inline-size: 0;
   scroll-padding-block-start: 37px;
   scroll-padding-inline-start: var(--calendar-hour-gutter);
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-inline: contain;
+  overflow-anchor: none;
 }
 
 [data-theme="dark"] .calendar-week {
@@ -98,11 +101,16 @@
 }
 
 .calendar-week__surface {
-  --calendar-week-columns: var(--calendar-hour-gutter) repeat(5, minmax(94px, 1.85fr))
-    repeat(2, minmax(68px, 1fr));
+  --calendar-week-min: calc(5 * 94px + 2 * 68px);
   display: flex;
   flex-direction: column;
-  min-inline-size: max-content;
+  inline-size: max(
+    calc(
+      var(--calendar-week-window-size) * (100% - var(--calendar-hour-gutter)) +
+        var(--calendar-hour-gutter)
+    ),
+    calc(var(--calendar-week-window-size) * var(--calendar-week-min) + var(--calendar-hour-gutter))
+  );
   min-block-size: 100%;
 }
 
@@ -110,7 +118,20 @@
 .calendar-week__body {
   position: relative;
   display: grid;
-  grid-template-columns: var(--calendar-week-columns);
+  grid-template-columns: var(--calendar-hour-gutter) repeat(
+      var(--calendar-week-window-size),
+      minmax(0, 1fr)
+    );
+}
+
+.calendar-week__days {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(94px, 1.85fr)) repeat(2, minmax(68px, 1fr));
+}
+
+.calendar-week__body > .calendar-week__days {
+  /* A longer gesture can pass intermediate weeks before snapping. */
+  scroll-snap-align: start;
 }
 
 .calendar-week__headings {
@@ -138,8 +159,8 @@
   line-height: 28px;
 }
 
-.calendar-week__day-heading:last-child,
-.calendar-week__column:last-child {
+.calendar-week__days:last-child > .calendar-week__day-heading:last-child,
+.calendar-week__days:last-child > .calendar-week__column:last-child {
   border-inline-end-color: transparent;
 }
 

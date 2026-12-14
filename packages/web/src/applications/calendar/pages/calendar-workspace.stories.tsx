@@ -5,7 +5,11 @@ import { brand } from "~/shared/lib/brand";
 import { Avatar } from "~/shared/ui/avatar";
 import { Badge } from "~/shared/ui/badge";
 import { Icon } from "~/shared/ui/icon";
-import { moveCalendarDay, moveCalendarMonth } from "../model/calendar-dates.lib";
+import {
+  moveCalendarDay,
+  moveCalendarMonth,
+  startOfCalendarWeek,
+} from "../model/calendar-dates.lib";
 import {
   editPreviewMeeting,
   newPreviewMeeting,
@@ -21,7 +25,7 @@ import type { CalendarAgendaMode } from "../model/calendar-ranges.lib";
 import type { CalendarEvent, CalendarView } from "../model/calendar.types";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-type InitialScreen = CalendarView | "create" | "edit";
+type InitialScreen = CalendarView | "create" | "edit" | "week-swipe";
 interface PreviewEditor {
   key: string;
   mode: "create" | "edit";
@@ -97,8 +101,10 @@ function CalendarPreviewHeader() {
 function CalendarPreview({ initialScreen = "week" }: Readonly<{ initialScreen?: InitialScreen }>) {
   const { locale } = useTranslation();
   const russian = locale === "ru";
-  const monthOverview = initialScreen === "month";
-  const today = monthOverview ? previewMonth : previewDay;
+  const layout =
+    initialScreen === "month" || initialScreen === "week-swipe" ? initialScreen : "week";
+  const [localToday] = useState(() => new Date());
+  const today = { month: previewMonth, week: previewDay, "week-swipe": localToday }[layout];
   const groups = useMemo(() => previewGroups(russian), [russian]);
   const availableCalendars = useMemo(() => groups.flatMap((group) => group.calendars), [groups]);
   const calendars = useMemo(
@@ -112,13 +118,15 @@ function CalendarPreview({ initialScreen = "week" }: Readonly<{ initialScreen?: 
       ),
     [groups],
   );
-  const seeds = useMemo(
-    () => previewEvents(russian, availableCalendars, today, monthOverview),
-    [russian, availableCalendars, today, monthOverview],
-  );
+  const seeds = useMemo(() => {
+    // Keep the swipe fixtures on the same weekdays whenever the story is opened.
+    const eventDate =
+      layout === "week-swipe" ? moveCalendarDay(startOfCalendarWeek(today), 1) : today;
+    return previewEvents(russian, availableCalendars, eventDate, layout);
+  }, [russian, availableCalendars, today, layout]);
   const [date, setDate] = useState(today);
   const [view, setView] = useState<CalendarView>(() =>
-    initialScreen === "edit" || initialScreen === "create" ? "week" : initialScreen,
+    initialScreen === "month" || initialScreen === "day" ? initialScreen : "week",
   );
   const [showAgenda, setShowAgenda] = useState(true);
   const [agendaMode, setAgendaMode] = useState<CalendarAgendaMode>("upcoming");
@@ -303,6 +311,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Week: Story = { args: { initialScreen: "week" } };
+export const WeekSwipe: Story = { args: { initialScreen: "week-swipe" } };
 export const Day: Story = { args: { initialScreen: "day" } };
 export const Month: Story = { args: { initialScreen: "month" } };
 export const Create: Story = { args: { initialScreen: "create" } };
