@@ -51,7 +51,6 @@ import { SidebarChatRowMeta } from "./sidebar-chat-row-meta.ui";
 import { SidebarChatTitleWithStatus } from "./sidebar-chat-title-with-status.ui";
 import { useSidebarConfigStore } from "./sidebar-config.model";
 import { normalizeSidebarSearchQuery } from "./sidebar-filtering.lib";
-import { SIDEBAR_SYSTEM_ALL_FOLDER_ID } from "./sidebar-folder.constants";
 import { SidebarSearchHeader } from "./sidebar-search-header.ui";
 import { useSidebarTopicCollapse } from "./sidebar-topic-collapse.hook";
 import { SidebarTopicShowMoreButton } from "./sidebar-topic-show-more.ui";
@@ -735,7 +734,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   const location = useLocation();
   const navigate = useNavigate();
   const rightDrawer = useRightDrawer();
-  const setSelectedFolderId = useSidebarConfigStore((s) => s.setSelectedFolderId);
+  const showAllChatsTemporarily = useSidebarConfigStore((s) => s.showAllChatsTemporarily);
   const activityOpen = useSidebarConfigStore((s) => s.activityOpen);
   const setActivityOpen = useSidebarConfigStore((s) => s.setActivityOpen);
   const createChatOpen = useSidebarConfigStore((s) => s.createChatOpen);
@@ -804,7 +803,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
       if (routeMatch == null) return;
       setCreateChatOpen(false);
       if (encryption === true) {
-        setSelectedFolderId(SIDEBAR_SYSTEM_ALL_FOLDER_ID);
+        showAllChatsTemporarily();
         setSearchQuery("");
         setActivityOpen(false);
       }
@@ -824,7 +823,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
       navigate,
       routeMatch,
       setCreateChatOpen,
-      setSelectedFolderId,
+      showAllChatsTemporarily,
       setSearchQuery,
       setActivityOpen,
       rightDrawer,

@@ -1,3 +1,5 @@
+import { localStore } from "~/shared/lib/local-store";
+
 const STORAGE_KEY = "workspace-message-quick-reactions:v1";
 const USAGE_WINDOW_DAYS = 7;
 const DAY_MILLISECONDS = 24 * 60 * 60 * 1000;
@@ -5,7 +7,16 @@ const DAY_MILLISECONDS = 24 * 60 * 60 * 1000;
 type DailyReactionCounts = Record<string, number>;
 type ReactionUsageByDay = Record<string, DailyReactionCounts>;
 
-let cachedUsageByDay: ReactionUsageByDay | null = null;
+const history = localStore.define<{ days: ReactionUsageByDay }>({
+  key: STORAGE_KEY,
+  defaults: { days: {} },
+  parse: (value) => ({ days: parseUsageByDay(value) }),
+});
+let cachedUsageByDay = history.get().days;
+history.subscribe(({ days }) => {
+  cachedUsageByDay = days;
+  notifyUsageChanged();
+});
 let usageRevision = 0;
 const usageListeners = new Set<() => void>();
 
@@ -59,23 +70,6 @@ function parseUsageByDay(value: unknown): ReactionUsageByDay {
   return usageByDay;
 }
 
-function readUsageByDay(): ReactionUsageByDay {
-  if (cachedUsageByDay != null) return cachedUsageByDay;
-  if (typeof window === "undefined") {
-    cachedUsageByDay = {};
-    return cachedUsageByDay;
-  }
-
-  try {
-    const rawValue = window.localStorage.getItem(STORAGE_KEY);
-    cachedUsageByDay = rawValue == null ? {} : parseUsageByDay(JSON.parse(rawValue) as unknown);
-  } catch {
-    cachedUsageByDay = {};
-  }
-
-  return cachedUsageByDay;
-}
-
 function getWindowStartDateKey(now: Date): string {
   const todayStart = Date.parse(`${getUtcDateKey(now)}T00:00:00.000Z`);
   return getUtcDateKey(new Date(todayStart - (USAGE_WINDOW_DAYS - 1) * DAY_MILLISECONDS));
@@ -85,7 +79,7 @@ function getRecentUsageByDay(now: Date): ReactionUsageByDay {
   const today = getUtcDateKey(now);
   const windowStart = getWindowStartDateKey(now);
   return Object.fromEntries(
-    Object.entries(readUsageByDay()).filter(
+    Object.entries(cachedUsageByDay).filter(
       ([dateKey]) => dateKey >= windowStart && dateKey <= today,
     ),
   );
@@ -105,7 +99,7 @@ export function getWorkspaceMessageQuickReactionUsageCounts(
 
 export function recordWorkspaceMessageQuickReactionUse(emojiName: string, now = new Date()): void {
   const normalizedEmojiName = emojiName.trim();
-  if (normalizedEmojiName.length === 0) return;
+  if (!localStore.hasOwner() || normalizedEmojiName.length === 0) return;
 
   const recentUsage = getRecentUsageByDay(now);
   const today = getUtcDateKey(now);
@@ -117,22 +111,8 @@ export function recordWorkspaceMessageQuickReactionUse(emojiName: string, now = 
       [normalizedEmojiName, (todayCounts[normalizedEmojiName] ?? 0) + 1],
     ]),
   };
-  cachedUsageByDay = nextUsage;
-  notifyUsageChanged();
-
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ days: nextUsage }));
-  } catch {
-    // Reaction tracking is optional and must not block the reaction action.
+  if (!history.set({ days: nextUsage })) {
+    cachedUsageByDay = nextUsage;
+    notifyUsageChanged();
   }
-}
-
-if (typeof window !== "undefined") {
-  window.addEventListener("storage", (event) => {
-    if (event.key === STORAGE_KEY || event.key == null) {
-      cachedUsageByDay = null;
-      notifyUsageChanged();
-    }
-  });
 }

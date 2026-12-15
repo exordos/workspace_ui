@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { AuthenticatedAppRoutes, WebViewAppRoutes } from "~/app/app-route-definitions";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { setLocale } from "~/i18n/i18n";
+import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import type {
   WorkspaceMailAccountDto,
   WorkspaceMailFolderDto,
@@ -13,6 +14,7 @@ import type {
 import type { WorkspaceMailMessageDto } from "~/shared/api/mail-messages.api";
 import { resetToastStateForTests, useToastStore } from "~/shared/lib/toast/toast.model";
 import { ToastHost } from "~/shared/ui/toast";
+import { createSession } from "~/test/workspace-session.fixture";
 
 vi.mock("~/widgets/layout/layout.ui", () => ({ Layout: () => <Outlet /> }));
 vi.mock("~/shared/lib/env", async (importOriginal) => {
@@ -159,19 +161,12 @@ beforeAll(async () => {
 beforeEach(() => {
   setLocale("en");
   window.localStorage.clear();
-  useWorkspaceAuthStore.getState().setSession({
-    ...owner,
-    login: "owner@example.test",
-    accessToken: "fixture-access-token",
-    expiresAtMs: Date.now() + 3_600_000,
-    profile: {
-      uuid: owner.userUuid,
-      username: "owner",
-      firstName: null,
-      lastName: null,
-      email: null,
-    },
-  });
+  useWorkspaceAuthStore.getState().setSession(
+    createSession("owner", {
+      ...owner,
+      expiresAtMs: Date.now() + 3_600_000,
+    }),
+  );
 });
 
 afterEach(() => {
@@ -423,6 +418,20 @@ it.each(["/mail", "/org/example.test/mail", "/webview/mail", "/webview/org/examp
     expect(screen.queryByTitle("Mail")).not.toBeInTheDocument();
   },
 );
+
+it("restores the owner’s last folder and gives an explicit link priority", async () => {
+  installMailApi();
+  const key = `workspace-last-mail-destination:${workspaceRuntimeOwnerKey(owner)}`;
+  const archive = `?account=${accountUuid}&folder=${archiveUuid}`;
+  const inbox = `?account=${accountUuid}&folder=${inboxUuid}`;
+  localStorage.setItem(key, archive);
+  const first = renderMail("/mail");
+  await waitFor(() => expect(currentLocation()).toContain(archive));
+  first.unmount();
+  renderMail(`/mail${inbox}`);
+  await waitFor(() => expect(localStorage.getItem(key)).toBe(inbox));
+  expect(currentLocation()).toContain(inbox);
+});
 
 it("keeps a manual unread mark until reopening a cached starred message", async () => {
   const fetchImpl = installMailApi();

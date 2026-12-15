@@ -1,37 +1,19 @@
 import { create } from "zustand";
-import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
-import {
-  buildLegacyWorkspaceSessionStorageKey,
-  buildWorkspaceSessionStorageKey,
-  getCurrentWorkspaceSessionStorageScope,
-  getWorkspaceSessionStorageScopeFromAuthState,
-  type WorkspaceSessionStorageScope,
-} from "~/entities/workspace-auth/workspace-session-storage-scope.lib";
-import { SIDEBAR_SYSTEM_ALL_FOLDER_ID } from "./sidebar-folder.constants";
+import { MESSENGER_ALL_CHATS_FOLDER_UUID } from "~/applications/messenger/model/chats/messenger-folder-system-type.lib";
+import { localStore } from "~/shared/lib/local-store";
+import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
 import type { SidebarConfig, SidebarConfigState, SidebarUiState } from "./sidebar-config.types";
 
-const SIDEBAR_CONFIG_STORAGE_KEY = "workspace-sidebar-config";
-
 const DEFAULT_CONFIG: SidebarConfig = {
+  selectedFolderId: MESSENGER_ALL_CHATS_FOLDER_UUID,
   activityOpen: false,
   expandedStreamUuids: [],
 };
 
 const DEFAULT_UI_STATE: SidebarUiState = {
-  selectedFolderId: SIDEBAR_SYSTEM_ALL_FOLDER_ID,
   searchQuery: "",
   createChatOpen: false,
 };
-
-function getStorageKeysForScope(scope: WorkspaceSessionStorageScope): {
-  key: string;
-  legacyKey: string | null;
-} {
-  return {
-    key: buildWorkspaceSessionStorageKey(SIDEBAR_CONFIG_STORAGE_KEY, scope),
-    legacyKey: buildLegacyWorkspaceSessionStorageKey(SIDEBAR_CONFIG_STORAGE_KEY, scope),
-  };
-}
 
 function normalizeExpandedStreamUuids(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -45,147 +27,86 @@ function normalizeExpandedStreamUuids(value: unknown): string[] {
   return [...unique];
 }
 
-function buildPersistedConfig(state: Pick<SidebarConfigState, keyof SidebarConfig>): SidebarConfig {
+function parseSidebarConfig(value: unknown): SidebarConfig {
+  if (value == null || typeof value !== "object") return structuredClone(DEFAULT_CONFIG);
   return {
-    activityOpen: state.activityOpen,
-    expandedStreamUuids: normalizeExpandedStreamUuids(state.expandedStreamUuids),
+    selectedFolderId:
+      "selectedFolderId" in value && isWorkspaceUuid(value.selectedFolderId)
+        ? value.selectedFolderId
+        : DEFAULT_CONFIG.selectedFolderId,
+    activityOpen: "activityOpen" in value && value.activityOpen === true,
+    expandedStreamUuids: normalizeExpandedStreamUuids(
+      "expandedStreamUuids" in value ? value.expandedStreamUuids : null,
+    ),
   };
 }
 
-function readConfigRaw(key: string, legacyKey: string | null): string | null {
-  const raw = window.localStorage.getItem(key);
-  if (raw != null || legacyKey == null || legacyKey === key) return raw;
-  return window.localStorage.getItem(legacyKey);
-}
+const sidebar = localStore.define<SidebarConfig>({
+  key: "workspace-sidebar-config",
+  defaults: DEFAULT_CONFIG,
+  parse: parseSidebarConfig,
+  parseLegacy: (value) => ({
+    ...parseSidebarConfig(value),
+    selectedFolderId: DEFAULT_CONFIG.selectedFolderId,
+  }),
+});
 
-function loadConfig(
-  scope: WorkspaceSessionStorageScope = getCurrentWorkspaceSessionStorageScope(),
-): SidebarConfig {
-  if (typeof window === "undefined") return DEFAULT_CONFIG;
-  try {
-    const { key, legacyKey } = getStorageKeysForScope(scope);
-    const raw = readConfigRaw(key, legacyKey);
-    if (!raw) return DEFAULT_CONFIG;
-    // Ignore legacy single-stream format; read expandedStreamUuids and activityOpen only.
-    const parsed = JSON.parse(raw) as Partial<SidebarConfig>;
-    return {
-      activityOpen: parsed.activityOpen === true,
-      expandedStreamUuids: normalizeExpandedStreamUuids(parsed.expandedStreamUuids),
-    };
-  } catch {
-    return DEFAULT_CONFIG;
-  }
-}
-
-function saveConfig(
-  config: SidebarConfig,
-  scope: WorkspaceSessionStorageScope = getCurrentWorkspaceSessionStorageScope(),
-): void {
-  if (typeof window === "undefined") return;
-  try {
-    const { key } = getStorageKeysForScope(scope);
-    window.localStorage.setItem(key, JSON.stringify(config));
-  } catch {
-    // ignore
-  }
-}
-
-export const useSidebarConfigStore = create<SidebarConfigState>((set) => ({
+export const useSidebarConfigStore = create<SidebarConfigState>((set, get) => ({
   ...DEFAULT_UI_STATE,
-  ...loadConfig(),
+  ...sidebar.get(),
 
-  setActivityOpen: (activityOpen) =>
-    set((state) => {
-      const next = { ...state, activityOpen };
-      saveConfig(buildPersistedConfig(next));
-      return next;
-    }),
+  setConfig: (patch) => {
+    const next =
+      patch.expandedStreamUuids == null
+        ? patch
+        : {
+            ...patch,
+            expandedStreamUuids: normalizeExpandedStreamUuids(patch.expandedStreamUuids),
+          };
+    // Update the visible panel even if the browser refused persistence.
+    sidebar.patch(next);
+    set(next);
+  },
 
-  toggleExpandedStreamUuid: (uuid) =>
-    set((state) => {
-      const streamUuid = uuid.trim();
-      if (streamUuid.length === 0) return state;
-      const expandedStreamUuids = state.expandedStreamUuids.includes(streamUuid)
-        ? state.expandedStreamUuids.filter((value) => value !== streamUuid)
-        : [...state.expandedStreamUuids, streamUuid];
-      const next = { ...state, expandedStreamUuids };
-      saveConfig(buildPersistedConfig(next));
-      return next;
-    }),
+  setActivityOpen: (activityOpen) => get().setConfig({ activityOpen }),
 
-  expandStreamUuid: (uuid) =>
-    set((state) => {
-      const streamUuid = uuid.trim();
-      if (streamUuid.length === 0 || state.expandedStreamUuids.includes(streamUuid)) {
-        return state;
-      }
-      const next = { ...state, expandedStreamUuids: [...state.expandedStreamUuids, streamUuid] };
-      saveConfig(buildPersistedConfig(next));
-      return next;
-    }),
+  toggleExpandedStreamUuid: (uuid) => {
+    const streamUuid = uuid.trim();
+    if (!streamUuid) return;
+    const { expandedStreamUuids, setConfig } = get();
+    setConfig({
+      expandedStreamUuids: expandedStreamUuids.includes(streamUuid)
+        ? expandedStreamUuids.filter((value) => value !== streamUuid)
+        : [...expandedStreamUuids, streamUuid],
+    });
+  },
 
-  collapseExpandedStreamsExcept: (uuid) =>
-    set((state) => {
-      // Navigation: keep only the target stream expanded.
-      const streamUuid = uuid.trim();
-      if (streamUuid.length === 0) {
-        if (state.expandedStreamUuids.length === 0) return state;
-        const next = { ...state, expandedStreamUuids: [] };
-        saveConfig(buildPersistedConfig(next));
-        return next;
-      }
-      if (state.expandedStreamUuids.length === 1 && state.expandedStreamUuids[0] === streamUuid) {
-        return state;
-      }
-      const next = { ...state, expandedStreamUuids: [streamUuid] };
-      saveConfig(buildPersistedConfig(next));
-      return next;
-    }),
+  expandStreamUuid: (uuid) => {
+    const streamUuid = uuid.trim();
+    const { expandedStreamUuids, setConfig } = get();
+    if (!streamUuid || expandedStreamUuids.includes(streamUuid)) return;
+    setConfig({ expandedStreamUuids: [...expandedStreamUuids, streamUuid] });
+  },
 
-  collapseAllExpandedStreams: () =>
-    set((state) => {
-      if (state.expandedStreamUuids.length === 0) return state;
-      const next = { ...state, expandedStreamUuids: [] };
-      saveConfig(buildPersistedConfig(next));
-      return next;
-    }),
+  collapseExpandedStreamsExcept: (uuid) => {
+    const streamUuid = uuid.trim();
+    const { expandedStreamUuids, setConfig, collapseAllExpandedStreams } = get();
+    if (!streamUuid) return collapseAllExpandedStreams();
+    if (expandedStreamUuids.length === 1 && expandedStreamUuids[0] === streamUuid) return;
+    setConfig({ expandedStreamUuids: [streamUuid] });
+  },
 
-  setConfig: (patch) =>
-    set((state) => {
-      const next = {
-        ...state,
-        ...patch,
-        expandedStreamUuids:
-          patch.expandedStreamUuids == null
-            ? state.expandedStreamUuids
-            : normalizeExpandedStreamUuids(patch.expandedStreamUuids),
-      };
-      saveConfig(buildPersistedConfig(next));
-      return next;
-    }),
+  collapseAllExpandedStreams: () => {
+    if (get().expandedStreamUuids.length > 0) get().setConfig({ expandedStreamUuids: [] });
+  },
 
-  setSelectedFolderId: (selectedFolderId) => set((state) => ({ ...state, selectedFolderId })),
-
-  setSearchQuery: (searchQuery) => set((state) => ({ ...state, searchQuery })),
-
-  setCreateChatOpen: (createChatOpen) => set((state) => ({ ...state, createChatOpen })),
+  setSelectedFolderId: (selectedFolderId) => get().setConfig({ selectedFolderId }),
+  showAllChatsTemporarily: () => set({ selectedFolderId: MESSENGER_ALL_CHATS_FOLDER_UUID }),
+  setSearchQuery: (searchQuery) => set({ searchQuery }),
+  setCreateChatOpen: (createChatOpen) => set({ createChatOpen }),
 }));
 
-if (typeof window !== "undefined") {
-  let previousOwnerKey = getCurrentWorkspaceSessionStorageScope().ownerKey;
-  useWorkspaceAuthStore.subscribe((state) => {
-    const nextScope = getWorkspaceSessionStorageScopeFromAuthState(state);
-    if (nextScope.ownerKey === previousOwnerKey) {
-      return;
-    }
-
-    previousOwnerKey = nextScope.ownerKey;
-    // On owner switch: reload scoped persist and reset transient UI flags.
-    useSidebarConfigStore.setState((prev) => ({
-      ...DEFAULT_UI_STATE,
-      ...loadConfig(nextScope),
-      // Preserve the current selection while persisted sidebar flags are reloaded.
-      selectedFolderId: prev.selectedFolderId,
-    }));
-  });
-}
+sidebar.subscribe((config, reason) => {
+  if (reason === "write") return;
+  useSidebarConfigStore.setState(reason === "owner" ? { ...DEFAULT_UI_STATE, ...config } : config);
+});

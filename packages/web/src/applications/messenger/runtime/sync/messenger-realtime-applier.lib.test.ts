@@ -5,10 +5,7 @@ import {
   selectWorkspaceMessagesForConversation,
   useWorkspaceMessageStore,
 } from "~/applications/messenger/model/messages/message.model";
-import {
-  useWorkspaceAuthStore,
-  type WorkspaceAuthSession,
-} from "~/entities/workspace-auth/workspace-auth.model";
+import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import type {
   WorkspaceRealtimeEventContext,
   WorkspaceRealtimeRuntimeOwner,
@@ -24,6 +21,7 @@ import type {
   WorkspaceRealtimeEvent,
 } from "~/shared/api/messenger.types";
 import { subscribeWorkspaceFileResourceInvalidation } from "~/shared/lib/workspace-file-loader.lib";
+import { createSession } from "~/test/workspace-session.fixture";
 import {
   selectMessengerSidebarFolders,
   selectMessengerSidebarStreams,
@@ -99,19 +97,7 @@ function createSelectedModelApplier(options: MessengerRealtimeApplierOptions = {
 }
 
 function authorizeBackgroundModel(owner: WorkspaceRealtimeRuntimeOwner) {
-  const session: WorkspaceAuthSession = {
-    ...owner,
-    organizationOrigin: "https://background.example.invalid",
-    accessToken: "test-token",
-    login: "tester",
-    profile: {
-      uuid: owner.userUuid,
-      username: "tester",
-      firstName: null,
-      lastName: null,
-      email: null,
-    },
-  };
+  const session = createSession("background", owner);
   useWorkspaceAuthStore.setState(({ sessions }) => ({ sessions: [...sessions, session] }));
   const ownerKey = workspaceRuntimeOwnerKey(owner);
   const catalog = getMessengerStoreForOwner(ownerKey);
@@ -1309,7 +1295,9 @@ describe("messenger realtime owner applier", () => {
     applier.onTransportStateChange(transportState("catching_up"), context);
     expect(useMessengerStore.getState().realtimeReadyRuntimeGeneration).toBeNull();
 
+    useMessengerStore.getState().finishBootstrapSilently(context.ownerKey);
     applier.onTransportStateChange(transportState("failed"), context);
+    expect(useMessengerStore.getState().foldersConfirmed).toBe(false);
     expect(useMessengerStore.getState().realtimeReadyRuntimeGeneration).toBe(
       context.owner.runtimeGeneration,
     );
@@ -1318,6 +1306,8 @@ describe("messenger realtime owner applier", () => {
     expect(useMessengerStore.getState().realtimeReadyRuntimeGeneration).toBe(
       context.owner.runtimeGeneration,
     );
+    applier.onTransportStateChange(transportState("connected"), context);
+    expect(useMessengerStore.getState().foldersConfirmed).toBe(true);
   });
 
   it("applies message created, updated, and deleted events", () => {

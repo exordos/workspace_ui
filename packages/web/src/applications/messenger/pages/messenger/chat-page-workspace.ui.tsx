@@ -3205,7 +3205,11 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
             emojiName,
           }),
         );
-        if (result.status === "applied" && result.operation === "added") {
+        if (
+          result.status === "applied" &&
+          result.operation === "added" &&
+          isWorkspaceRuntimeRequestContextCurrent(runtimeContext, getCurrentWorkspaceRuntimeContext)
+        ) {
           recordWorkspaceMessageQuickReactionUse(result.emojiName);
         }
       } catch (error) {
@@ -3214,7 +3218,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
         }
       }
     },
-    [captureWorkspaceChatUiAction, runtimeContext],
+    [captureWorkspaceChatUiAction, getCurrentWorkspaceRuntimeContext, runtimeContext],
   );
 
   const handleDownloadFile = useCallback(

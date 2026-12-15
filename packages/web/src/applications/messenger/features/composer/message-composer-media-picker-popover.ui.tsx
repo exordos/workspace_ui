@@ -1,37 +1,27 @@
 import EmojiPicker, { EmojiStyle, Theme } from "emoji-picker-react";
 import React, { useState } from "react";
+import { create } from "zustand";
 import { StickerAdmin } from "~/applications/messenger/features/manage-stickers/sticker-admin.ui";
 import { StickerPicker } from "~/applications/messenger/features/sticker-picker/sticker-picker.ui";
 import { buildStickerMarkdown } from "~/applications/messenger/model/stickers/sticker.api";
 import { t } from "~/i18n/i18n";
+import { localStore } from "~/shared/lib/local-store";
 import { AnchoredPopover } from "~/shared/ui/anchored-popover";
 import { Icon } from "~/shared/ui/icon";
 import { MEDIA_PICKER_TAB_STORAGE_KEY } from "./message-composer-constants.lib";
 import type { MessageComposerMediaPickerPopoverProps } from "./message-composer-media-picker-popover.types";
 import type { MediaPickerTab } from "./message-composer.types";
 
-let unsavedTab: MediaPickerTab | undefined;
+const lastTab = localStore.define<{ tab: MediaPickerTab }>({
+  key: MEDIA_PICKER_TAB_STORAGE_KEY,
+  defaults: { tab: "emoji" },
+  format: "text",
+  parse: (value) => ({ tab: value === "sticker" ? "sticker" : "emoji" }),
+  serialize: ({ tab }) => tab,
+});
 
-function readLastMediaPickerTab(): MediaPickerTab {
-  if (unsavedTab !== undefined) return unsavedTab;
-  try {
-    return window.localStorage.getItem(MEDIA_PICKER_TAB_STORAGE_KEY) === "sticker"
-      ? "sticker"
-      : "emoji";
-  } catch {
-    return "emoji";
-  }
-}
-
-function rememberMediaPickerTab(tab: MediaPickerTab): void {
-  try {
-    window.localStorage.setItem(MEDIA_PICKER_TAB_STORAGE_KEY, tab);
-    unsavedTab = undefined;
-  } catch {
-    // Keep the preference for this window if storage is unavailable.
-    unsavedTab = tab;
-  }
-}
+const useMediaPickerTab = create<MediaPickerTab>(() => lastTab.get().tab);
+lastTab.subscribe(({ tab }) => useMediaPickerTab.setState(tab));
 
 export const MessageComposerMediaPickerPopover = React.memo(
   function MessageComposerMediaPickerPopover({
@@ -41,10 +31,9 @@ export const MessageComposerMediaPickerPopover = React.memo(
     onStickerSelect,
   }: MessageComposerMediaPickerPopoverProps) {
     const [adminOpen, setAdminOpen] = useState(false);
-    const [mediaPickerTab, setMediaPickerTab] = useState(readLastMediaPickerTab);
+    const mediaPickerTab = useMediaPickerTab();
     const selectTab = (tab: MediaPickerTab) => {
-      setMediaPickerTab(tab);
-      rememberMediaPickerTab(tab);
+      if (!lastTab.set({ tab })) useMediaPickerTab.setState(tab);
     };
     return (
       <AnchoredPopover

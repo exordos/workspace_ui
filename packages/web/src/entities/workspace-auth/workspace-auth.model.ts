@@ -7,6 +7,7 @@ import type {
   WorkspaceRuntimeContext,
   WorkspaceRuntimeOwner,
 } from "~/platform/sessions/workspace-runtime.types";
+import { configureLocalStore } from "~/shared/lib/local-store";
 import { logStoreAction } from "~/shared/lib/logger";
 import {
   WORKSPACE_AUTH_CURRENT_ACCOUNT_KEY,
@@ -234,8 +235,7 @@ function loadFromStorage(): StoredWorkspaceAuthState {
 }
 
 type StoredWorkspaceAuthAccount =
-  | WorkspaceAuthSession
-  | (WorkspaceReauthRequiredAccount & { reauthRequired: true });
+  WorkspaceAuthSession | (WorkspaceReauthRequiredAccount & { reauthRequired: true });
 
 interface WorkspaceAuthStorageChange {
   accountId: string;
@@ -636,6 +636,20 @@ export const useWorkspaceAuthStore = create<WorkspaceAuthState>((set, get) => ({
     return state.sessions.find((session) => workspaceRuntimeOwnerKey(session) === key) ?? null;
   },
 }));
+
+configureLocalStore({
+  resolve(ownerKey) {
+    const state = useWorkspaceAuthStore.getState();
+    if (state.runtimeSuspended) return null;
+    const owner =
+      ownerKey == null
+        ? selectCurrentWorkspaceRuntimeContext(state)
+        : state.sessions.find((session) => workspaceRuntimeOwnerKey(session) === ownerKey);
+    if (!owner) return null;
+    return { ownerKey: workspaceRuntimeOwnerKey(owner), legacyInstanceId: owner.instanceId };
+  },
+  subscribe: (listener) => useWorkspaceAuthStore.subscribe(listener),
+});
 
 // Revoke all request contexts without persisting any change to the IAM sessions.
 export function suspendWorkspaceRuntimeForColdStart(): void {

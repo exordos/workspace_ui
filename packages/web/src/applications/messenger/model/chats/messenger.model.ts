@@ -82,6 +82,7 @@ export interface MessengerStoreState extends MessengerDomainData {
   isLoading: boolean;
   error: string | null;
   lastLoadedAt: number | null;
+  foldersConfirmed: boolean;
   bootstrapRequestVersion: number;
   realtimeReadyOwnerKey: string | null;
   realtimeReadyRuntimeGeneration: number | null;
@@ -128,6 +129,7 @@ export interface MessengerStoreState extends MessengerDomainData {
     ownerKey: string,
     runtimeGeneration: number,
     ready: boolean,
+    transportMode?: "connected" | "failed",
   ) => void;
   setRealtimeCursor: (ownerKey: string, epochVersion: number) => void;
   markRealtimeEventSkipped: (ownerKey: string, epochVersion: number, reason: string) => void;
@@ -255,6 +257,7 @@ function createInitialState(): Omit<
     isLoading: false,
     error: null,
     lastLoadedAt: null,
+    foldersConfirmed: false,
     bootstrapRequestVersion: 0,
     realtimeReadyOwnerKey: null,
     realtimeReadyRuntimeGeneration: null,
@@ -714,6 +717,7 @@ const messengerStores = createWorkspaceSessionStore((ownerKey) =>
         if (state.ownerKey === ownerKey) {
           return {
             isLoading: true,
+            foldersConfirmed: false,
             error: null,
             bootstrapRequestVersion,
           };
@@ -726,6 +730,7 @@ const messengerStores = createWorkspaceSessionStore((ownerKey) =>
           isLoading: true,
           error: null,
           lastLoadedAt: null,
+          foldersConfirmed: false,
           bootstrapRequestVersion,
           realtimeReadyOwnerKey:
             state.realtimeReadyOwnerKey === ownerKey ? state.realtimeReadyOwnerKey : null,
@@ -790,6 +795,8 @@ const messengerStores = createWorkspaceSessionStore((ownerKey) =>
           isLoading: false,
           error: null,
           lastLoadedAt: Date.now(),
+          // Bootstrap can publish partial cache or preserved folders before the API responds.
+          foldersConfirmed: false,
         };
       });
     },
@@ -817,6 +824,7 @@ const messengerStores = createWorkspaceSessionStore((ownerKey) =>
         return {
           foldersById,
           folderIds,
+          foldersConfirmed: true,
         };
       });
     },
@@ -1243,7 +1251,7 @@ const messengerStores = createWorkspaceSessionStore((ownerKey) =>
       });
     },
 
-    setRealtimeInitialSyncReady(ownerKey, runtimeGeneration, ready) {
+    setRealtimeInitialSyncReady(ownerKey, runtimeGeneration, ready, transportMode) {
       logStoreAction("messenger", "setRealtimeInitialSyncReady", {
         ownerKey,
         runtimeGeneration,
@@ -1251,13 +1259,19 @@ const messengerStores = createWorkspaceSessionStore((ownerKey) =>
       });
       set((state) => {
         if (ready) {
+          // Failed catch-up unblocks history but cannot confirm a missing folder.
+          const foldersConfirmed =
+            state.foldersConfirmed ||
+            (transportMode === "connected" && state.ownerKey === ownerKey && !state.isLoading);
           if (
+            state.foldersConfirmed === foldersConfirmed &&
             state.realtimeReadyOwnerKey === ownerKey &&
             state.realtimeReadyRuntimeGeneration === runtimeGeneration
           ) {
             return state;
           }
           return {
+            foldersConfirmed,
             realtimeReadyOwnerKey: ownerKey,
             realtimeReadyRuntimeGeneration: runtimeGeneration,
           };

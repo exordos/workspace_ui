@@ -7,6 +7,7 @@ import { e2eOrgBasePath } from "./helpers/navigate-messenger";
 import {
   E2E_STREAM_UUID,
   E2E_TOPIC_UUID,
+  foldersSuccess,
   messageSuccess,
   streamsSuccess,
   topicsSuccess,
@@ -46,6 +47,28 @@ async function expectConversationFocusStyle(item: Locator) {
 }
 
 test.describe("Sidebar", () => {
+  test("remembers a custom folder and an explicit return to All chats after reload @mock", async ({
+    authenticatedPage: page,
+  }) => {
+    const [all, custom] = foldersSuccess();
+    await page.route(/\/messenger\/folders\/?(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        json: [
+          { ...all, uuid: "00000000-0000-0000-0000-000000000000", title: "All chats" },
+          { ...custom, uuid: "443a91a9-a55b-430e-a463-f2a20ab7f98f", title: "Release team" },
+        ],
+      }),
+    );
+    await page.goto(`${e2eOrgBasePath()}/messenger`);
+    for (const title of ["Release team", "All chats"]) {
+      const folder = page.locator(`button[title="${title}"]`);
+      await folder.click();
+      await expect(folder).toHaveAttribute("aria-pressed", "true");
+      await page.reload();
+      await expect(folder).toHaveAttribute("aria-pressed", "true");
+    }
+  });
+
   test("switches chat-card navigation to the latest topic and keeps avatar navigation @mock", async ({
     authenticatedPage: page,
   }, testInfo) => {

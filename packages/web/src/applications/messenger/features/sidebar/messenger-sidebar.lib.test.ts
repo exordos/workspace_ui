@@ -239,6 +239,7 @@ function state(overrides: Partial<MessengerStoreState> = {}): MessengerStoreStat
     isLoading: false,
     error: null,
     lastLoadedAt: 1,
+    foldersConfirmed: true,
     bootstrapRequestVersion: 1,
     realtimeReadyOwnerKey: null,
     realtimeReadyRuntimeGeneration: null,

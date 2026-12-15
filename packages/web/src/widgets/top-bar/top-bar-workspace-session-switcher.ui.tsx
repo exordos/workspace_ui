@@ -224,6 +224,7 @@ export const InstanceSwitcher: React.FC = () => {
       }
 
       const messengerPath = resolveMessengerNavigationPath({
+        ownerKey: workspaceRuntimeOwnerKey(selectedSession),
         instanceId: selectedSession.instanceId,
         projectId: selectedSession.projectId,
       });

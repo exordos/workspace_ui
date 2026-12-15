@@ -18,6 +18,7 @@ import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.
 import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
 import { AUTH_IMAGE_PLACEHOLDER_SRC } from "~/shared/lib/media-display-url.lib";
 import { buildWorkspaceForwardUrn } from "~/shared/lib/workspace-reference-urn.lib";
+import { createSession, resetWorkspaceSessionScope } from "~/test/workspace-session.fixture";
 import { WorkspaceMessageListWithPreparation as WorkspaceMessageList } from "./workspace-message-list-with-preparation.ui";
 import { recordWorkspaceMessageQuickReactionUse } from "./workspace-message-quick-reaction-history.lib";
 import type { WorkspaceMessageListProps } from "./workspace-message-list.types";
@@ -4889,8 +4890,11 @@ describe("WorkspaceMessageList", () => {
     const resolveAuthorLabel = vi.fn(() => "Test author");
     const onToggleMessageReaction = vi.fn();
     const message = createWorkspaceMessage({ uuid: "reaction-order" });
-    const key = "workspace-message-quick-reactions:v1";
-    const previous = localStorage.getItem(key);
+    const session = createSession("reactions", {
+      projectId: message.projectId,
+      userUuid: "current-user-uuid",
+    });
+    useWorkspaceAuthStore.getState().setSession(session);
     try {
       const { container, unmount } = render(
         <WorkspaceMessageList
@@ -4913,13 +4917,11 @@ describe("WorkspaceMessageList", () => {
       if (!button) throw new Error("Missing reaction trigger");
       fireEvent.click(button);
       expect(onToggleMessageReaction).toHaveBeenCalledWith(message.uuid, "👏");
+      act(() => useWorkspaceAuthStore.getState().setSession({ ...session, projectId: "another" }));
+      expect(trigger()).toHaveAttribute("data-workspace-message-quick-reaction", "❤️");
       unmount();
     } finally {
-      if (previous == null) localStorage.removeItem(key);
-      else localStorage.setItem(key, previous);
-      act(() => {
-        window.dispatchEvent(new StorageEvent("storage", { key }));
-      });
+      resetWorkspaceSessionScope();
     }
   });
 

@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
+import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import {
-  clearLastMessengerRoutes,
+  createSession,
+  resetWorkspaceSessionScope,
+  setWorkspaceSessionScope,
+} from "~/test/workspace-session.fixture";
+import {
   extractPersistableMessengerChatPath,
   loadLastMessengerRoute,
   resolveMessengerNavigationPath,
@@ -9,89 +15,67 @@ import {
 } from "./last-messenger-route.lib";
 
 describe("last-messenger-route", () => {
-  afterEach(() => {
-    clearLastMessengerRoutes();
+  const instanceId = "instance-a";
+  const projectId = "project-a";
+  const context = { instanceId, projectId };
+  const root = "/project/project-a/messenger";
+  const stream = "/project/project-a/stream/stream-uuid";
+  afterEach(resetWorkspaceSessionScope);
+
+  it.each([root, stream, `${stream}/topic/topic-uuid`, "/project/project-a/message/message-uuid"])(
+    "extracts %s without org prefix",
+    (path) => {
+      expect(extractPersistableMessengerChatPath(`/org/acme${path}`)).toBe(path);
+    },
+  );
+
+  it.each([
+    "/calendar",
+    "/inbox",
+    "/activity/starred",
+    "/stream/5-engineering/topic/bugs",
+    "/dm/12-34",
+    "/message/12345",
+  ])("rejects non-chat and legacy paths like %s", (path) => {
+    setWorkspaceSessionScope();
+    expect(extractPersistableMessengerChatPath(`/org/acme${path}`)).toBeNull();
+    saveLastMessengerRoute(instanceId, path);
+    expect(loadLastMessengerRoute(instanceId)).toBeNull();
   });
 
-  it("extracts persistable Workspace messenger paths without org prefix", () => {
+  it("isolates switch targets and ignores legacy routes with no known owner", () => {
+    const { setSession, setCurrentAccountId } = useWorkspaceAuthStore.getState();
+    const project = { ...context, organizationId: "acme", organizationOrigin: "https://acme.test" };
+    const sessionA = createSession("a", project);
+    setSession(sessionA);
+    localStorage.setItem(
+      "workspace-last-messenger-route",
+      JSON.stringify({ [instanceId]: stream }),
+    );
+    expect(loadLastMessengerRoute(instanceId)).toBeNull();
+    saveLastMessengerRoute(instanceId, stream);
+    setSession(createSession("b", project));
+    expect(resolveMessengerNavigationPath(context)).toBe(root);
     expect(
-      extractPersistableMessengerChatPath(
-        "/org/acme/project/project-a/stream/86edc085-cb69-4dfd-8fcb-2f4388c2e301/topic/381189d7-61c2-45e8-b88a-9c9b75af1994",
-      ),
-    ).toBe(
-      "/project/project-a/stream/86edc085-cb69-4dfd-8fcb-2f4388c2e301/topic/381189d7-61c2-45e8-b88a-9c9b75af1994",
+      resolveMessengerNavigationPath({ ...context, ownerKey: workspaceRuntimeOwnerKey(sessionA) }),
+    ).toBe(stream);
+    setCurrentAccountId(sessionA.accountId);
+    expect(resolveMessengerNavigationPath(context)).toBe(stream);
+  });
+
+  it("falls back to the requested project or app root when the context differs", () => {
+    setWorkspaceSessionScope();
+    saveLastMessengerRoute(instanceId, stream);
+    expect(resolveMessengerNavigationPath({ instanceId: null, projectId })).toBe(root);
+    expect(resolveMessengerNavigationPath({ instanceId: "other", projectId })).toBe(root);
+    expect(resolveMessengerNavigationPath({ instanceId, projectId: "b" })).toBe(
+      "/project/b/messenger",
     );
-    expect(extractPersistableMessengerChatPath("/org/acme/project/project-a/messenger")).toBe(
-      "/project/project-a/messenger",
-    );
-  });
-
-  it("ignores non-chat messenger sections", () => {
-    expect(extractPersistableMessengerChatPath("/org/acme/calendar")).toBeNull();
-    expect(extractPersistableMessengerChatPath("/org/acme/inbox")).toBeNull();
-    expect(extractPersistableMessengerChatPath("/org/acme/activity/starred")).toBeNull();
-  });
-
-  it("does not persist legacy routes", () => {
-    expect(
-      extractPersistableMessengerChatPath("/org/acme/stream/5-engineering/topic/bugs"),
-    ).toBeNull();
-    expect(extractPersistableMessengerChatPath("/org/acme/dm/12-34")).toBeNull();
-    expect(extractPersistableMessengerChatPath("/org/acme/message/12345")).toBeNull();
-    expect(extractPersistableMessengerChatPath("/message/12345")).toBeNull();
-  });
-
-  it("persists and restores last route per instance", () => {
-    saveLastMessengerRoute("inst-a", "/project/project-a/stream/stream-uuid");
-    saveLastMessengerRoute("inst-b", "/project/project-b/message/message-uuid");
-
-    expect(loadLastMessengerRoute("inst-a")).toBe("/project/project-a/stream/stream-uuid");
-    expect(loadLastMessengerRoute("inst-b")).toBe("/project/project-b/message/message-uuid");
-    expect(resolveMessengerNavigationPath({ instanceId: "inst-a", projectId: "project-a" })).toBe(
-      "/project/project-a/stream/stream-uuid",
-    );
-  });
-
-  it("falls back to project messenger root when nothing saved", () => {
-    expect(
-      resolveMessengerNavigationPath({ instanceId: "missing", projectId: "engineering" }),
-    ).toBe("/project/engineering/messenger");
-    expect(resolveMessengerNavigationPath({ instanceId: null, projectId: "project-a" })).toBe(
-      "/project/project-a/messenger",
-    );
-  });
-
-  it("falls back to app root without Workspace project", () => {
-    expect(resolveMessengerNavigationPath({ instanceId: "inst-a", projectId: null })).toBe("/");
-    expect(resolveMessengerNavigationPath({ instanceId: "inst-a", projectId: " " })).toBe("/");
-  });
-
-  it("does not restore a saved route from another project", () => {
-    saveLastMessengerRoute("inst-a", "/project/project-a/stream/stream-uuid");
-
-    expect(resolveMessengerNavigationPath({ instanceId: "inst-a", projectId: "project-b" })).toBe(
-      "/project/project-b/messenger",
-    );
+    expect(resolveMessengerNavigationPath({ instanceId, projectId: null })).toBe("/");
+    expect(resolveMessengerNavigationPath({ instanceId, projectId: " " })).toBe("/");
   });
 
   it("exposes tray open sentinel route", () => {
     expect(TRAY_MESSENGER_OPEN_ROUTE).toBe("/open/messenger");
-  });
-
-  it("ignores non-persistable paths on save", () => {
-    saveLastMessengerRoute("inst-a", "/calendar");
-    saveLastMessengerRoute("inst-a", "/inbox");
-    saveLastMessengerRoute("inst-a", "/stream/1-general");
-    saveLastMessengerRoute("inst-a", "/dm/42");
-    expect(loadLastMessengerRoute("inst-a")).toBeNull();
-  });
-
-  it("recovers from corrupted localStorage payload", () => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem("workspace-last-messenger-route", "{not-json");
-    }
-    expect(loadLastMessengerRoute("inst-a")).toBeNull();
-    saveLastMessengerRoute("inst-a", "/project/project-a/stream/stream-uuid");
-    expect(loadLastMessengerRoute("inst-a")).toBe("/project/project-a/stream/stream-uuid");
   });
 });

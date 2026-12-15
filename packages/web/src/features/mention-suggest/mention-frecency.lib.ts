@@ -2,14 +2,9 @@
  * Mention frecency — how often and how recently you picked someone from the "@" dropdown.
  *
  * Counts decay with a half-life, so a person you mentioned daily last year does not
- * outrank the one you mention this week. Stored per organization in localStorage;
- * losing the store only costs ranking quality, never correctness.
+ * outrank the one you mention this week.
  */
-
-import {
-  buildOrgScopedStorageKey,
-  getActiveOrganizationIdFromStorage,
-} from "~/shared/lib/org-scoped-storage";
+import { localStore } from "~/shared/lib/local-store";
 
 const STORAGE_KEY = "workspace-mention-frecency";
 const HALF_LIFE_MS = 14 * 24 * 60 * 60 * 1000;
@@ -23,10 +18,6 @@ interface MentionFrecencyEntry {
 }
 
 type MentionFrecencyStore = Record<string, MentionFrecencyEntry>;
-
-function resolveStorageKey(): string {
-  return buildOrgScopedStorageKey(STORAGE_KEY, getActiveOrganizationIdFromStorage());
-}
 
 function decay(count: number, ageMs: number): number {
   if (count <= 0) return 0;
@@ -46,35 +37,25 @@ function isEntry(value: unknown): value is MentionFrecencyEntry {
   );
 }
 
-function readStore(): MentionFrecencyStore {
-  try {
-    const raw = window.localStorage.getItem(resolveStorageKey());
-    if (raw == null || raw.length === 0) return {};
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed == null) return {};
-    const store: MentionFrecencyStore = {};
-    for (const [userUuid, entry] of Object.entries(parsed)) {
-      if (isEntry(entry)) store[userUuid] = entry;
-    }
-    return store;
-  } catch {
-    return {};
-  }
-}
+const mentionHistory = localStore.define<MentionFrecencyStore>({
+  key: STORAGE_KEY,
+  defaults: {},
+  parse(value) {
+    if (typeof value !== "object" || value == null || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter(([, entry]) => isEntry(entry)));
+  },
+});
 
-function writeStore(store: MentionFrecencyStore): void {
-  try {
-    window.localStorage.setItem(resolveStorageKey(), JSON.stringify(store));
-  } catch {
-    /* quota exceeded or restricted storage */
-  }
-}
+let unsavedHistory: MentionFrecencyStore | undefined;
+mentionHistory.subscribe(() => {
+  unsavedHistory = undefined;
+});
 
 /** Records one pick, folding the previous count through its decay first. */
 export function recordMentionPick(userUuid: string, now: number = Date.now()): void {
-  if (typeof window === "undefined" || userUuid.length === 0) return;
+  if (!localStore.hasOwner() || userUuid.length === 0) return;
 
-  const store = readStore();
+  const store = unsavedHistory ?? mentionHistory.get();
   const previous = store[userUuid];
   const decayed = previous == null ? 0 : decay(previous.count, now - previous.lastUsedAt);
   store[userUuid] = { count: decayed + 1, lastUsedAt: now };
@@ -85,7 +66,8 @@ export function recordMentionPick(userUuid: string, now: number = Date.now()): v
     .sort((left, right) => right.score - left.score)
     .slice(0, MAX_ENTRIES);
 
-  writeStore(Object.fromEntries(entries.map(({ uuid, entry }) => [uuid, entry])));
+  const next = Object.fromEntries(entries.map(({ uuid, entry }) => [uuid, entry]));
+  if (!mentionHistory.set(next)) unsavedHistory = next;
 }
 
 /** Decayed score per user, ready to be fed into mention ranking. */
@@ -93,7 +75,7 @@ export function loadMentionFrecency(now: number = Date.now()): Record<string, nu
   if (typeof window === "undefined") return {};
 
   const scores: Record<string, number> = {};
-  for (const [userUuid, entry] of Object.entries(readStore())) {
+  for (const [userUuid, entry] of Object.entries(unsavedHistory ?? mentionHistory.get())) {
     const score = decay(entry.count, now - entry.lastUsedAt);
     if (score >= MIN_KEPT_SCORE) scores[userUuid] = score;
   }

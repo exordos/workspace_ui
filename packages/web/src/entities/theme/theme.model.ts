@@ -5,14 +5,7 @@
  * Listens to OS prefers-color-scheme changes when mode is "system".
  */
 import { create } from "zustand";
-import {
-  buildLegacyWorkspaceSessionStorageKey,
-  buildWorkspaceSessionStorageKey,
-  getCurrentWorkspaceSessionStorageScope,
-  getWorkspaceSessionStorageScopeFromAuthState,
-  type WorkspaceSessionStorageScope,
-} from "~/entities/workspace-auth/workspace-session-storage-scope.lib";
-import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
+import { localStore } from "~/shared/lib/local-store";
 import { applyTheme, getResolvedMode } from "~/shared/lib/themes/engine";
 import { defaultPaletteId } from "~/shared/lib/themes/registry";
 import type { ThemeMode } from "~/shared/lib/themes/tokens";
@@ -26,112 +19,56 @@ interface ThemeState {
   toggleMode: () => void;
 }
 
-const STORAGE_KEY_PALETTE = "workspace-palette";
-const STORAGE_KEY_MODE = "workspace-theme-mode";
-const DEFAULT_MODE: ThemeMode = "system";
-
-function getStorageKeysForScope(scope: WorkspaceSessionStorageScope): {
-  paletteKey: string;
-  modeKey: string;
-  legacyPaletteKey: string | null;
-  legacyModeKey: string | null;
-} {
-  return {
-    paletteKey: buildWorkspaceSessionStorageKey(STORAGE_KEY_PALETTE, scope),
-    modeKey: buildWorkspaceSessionStorageKey(STORAGE_KEY_MODE, scope),
-    legacyPaletteKey: buildLegacyWorkspaceSessionStorageKey(STORAGE_KEY_PALETTE, scope),
-    legacyModeKey: buildLegacyWorkspaceSessionStorageKey(STORAGE_KEY_MODE, scope),
-  };
+function parsePalette(value: unknown) {
+  return { paletteId: typeof value === "string" ? value : defaultPaletteId };
 }
 
-function readStorageWithFallback(primaryKey: string, fallbackKey: string | null): string | null {
-  const primary = localStorage.getItem(primaryKey);
-  if (primary != null || fallbackKey == null || fallbackKey === primaryKey) return primary;
-  return localStorage.getItem(fallbackKey);
+function parseMode(value: unknown): { mode: ThemeMode } {
+  return { mode: value === "light" || value === "dark" ? value : "system" };
 }
 
-function loadStored(
-  scope: WorkspaceSessionStorageScope = getCurrentWorkspaceSessionStorageScope(),
-): { paletteId: string; mode: ThemeMode } {
-  if (typeof window === "undefined") return { paletteId: defaultPaletteId, mode: DEFAULT_MODE };
-  try {
-    const { paletteKey, modeKey, legacyPaletteKey, legacyModeKey } = getStorageKeysForScope(scope);
-    const storedMode = readStorageWithFallback(modeKey, legacyModeKey);
-    const storedPaletteId = readStorageWithFallback(paletteKey, legacyPaletteKey);
+const palette = localStore.define({
+  key: "workspace-palette",
+  defaults: { paletteId: defaultPaletteId },
+  format: "text",
+  parse: parsePalette,
+  parseLegacy: parsePalette,
+  serialize: ({ paletteId }) => paletteId,
+});
 
-    const mode: ThemeMode =
-      storedMode === "light" || storedMode === "dark" || storedMode === "system"
-        ? storedMode
-        : DEFAULT_MODE;
-    return {
-      paletteId: storedPaletteId ?? defaultPaletteId,
-      mode,
-    };
-  } catch {
-    return { paletteId: defaultPaletteId, mode: DEFAULT_MODE };
-  }
-}
-
-function persist(
-  paletteId: string,
-  mode: ThemeMode,
-  scope: WorkspaceSessionStorageScope = getCurrentWorkspaceSessionStorageScope(),
-): void {
-  if (typeof window === "undefined") return;
-  try {
-    const { paletteKey, modeKey } = getStorageKeysForScope(scope);
-    localStorage.setItem(paletteKey, paletteId);
-    localStorage.setItem(modeKey, mode);
-  } catch {
-    /* quota exceeded or restricted storage */
-  }
-}
-
-const initial = loadStored();
+const themeMode = localStore.define<{ mode: ThemeMode }>({
+  key: "workspace-theme-mode",
+  defaults: { mode: "system" },
+  format: "text",
+  parse: parseMode,
+  parseLegacy: parseMode,
+  serialize: ({ mode }) => mode,
+});
 
 export const useThemeStore = create<ThemeState>((set, get) => ({
-  paletteId: initial.paletteId,
-  mode: initial.mode,
+  ...palette.get(),
+  ...themeMode.get(),
 
   setPalette(paletteId) {
-    const { mode } = get();
-    persist(paletteId, mode);
-    applyTheme(paletteId, mode);
-    set({ paletteId });
+    if (!palette.set({ paletteId })) set({ paletteId });
   },
 
   setMode(mode) {
-    const { paletteId } = get();
-    persist(paletteId, mode);
-    applyTheme(paletteId, mode);
-    set({ mode });
+    if (!themeMode.set({ mode })) set({ mode });
   },
 
   toggleMode() {
-    const { paletteId, mode } = get();
-    const resolved = getResolvedMode(mode);
-    const next = resolved === "dark" ? "light" : "dark";
-    persist(paletteId, next);
-    applyTheme(paletteId, next);
-    set({ mode: next });
+    const { mode, setMode } = get();
+    setMode(getResolvedMode(mode) === "dark" ? "light" : "dark");
   },
 }));
 
 if (typeof window !== "undefined") {
-  applyTheme(initial.paletteId, initial.mode);
-
-  let previousOwnerKey = getCurrentWorkspaceSessionStorageScope().ownerKey;
-  useWorkspaceAuthStore.subscribe((state) => {
-    const nextScope = getWorkspaceSessionStorageScopeFromAuthState(state);
-    if (nextScope.ownerKey === previousOwnerKey) {
-      return;
-    }
-
-    previousOwnerKey = nextScope.ownerKey;
-    const nextTheme = loadStored(nextScope);
-    useThemeStore.setState(nextTheme);
-    applyTheme(nextTheme.paletteId, nextTheme.mode);
-  });
+  const { paletteId, mode } = useThemeStore.getState();
+  applyTheme(paletteId, mode);
+  useThemeStore.subscribe((theme) => applyTheme(theme.paletteId, theme.mode));
+  palette.subscribe((next) => useThemeStore.setState(next));
+  themeMode.subscribe((next) => useThemeStore.setState(next));
 
   const colorSchemeMediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
   const handleColorSchemeChange = () => {

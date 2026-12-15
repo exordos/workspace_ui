@@ -1,10 +1,10 @@
 import { act, screen } from "@testing-library/react";
 import { useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MESSENGER_ALL_CHATS_FOLDER_UUID } from "~/applications/messenger/model/chats/messenger-folder-system-type.lib";
 import { RightDrawerContext } from "~/shared/contexts/right-drawer";
 import { renderWithProviders } from "~/test/render";
 import { useSidebarConfigStore } from "./sidebar-config.model";
-import { SIDEBAR_SYSTEM_ALL_FOLDER_ID } from "./sidebar-folder.constants";
 import { WorkspaceSidebar } from "./sidebar-workspace.ui";
 import type { CreateChatDialogProps } from "./create-chat/create-chat-dialog.types";
 
@@ -31,7 +31,7 @@ afterEach(() =>
     createChatOpen: false,
     searchQuery: "",
     activityOpen: false,
-    selectedFolderId: SIDEBAR_SYSTEM_ALL_FOLDER_ID,
+    selectedFolderId: MESSENGER_ALL_CHATS_FOLDER_UUID,
   }),
 );
 
@@ -79,7 +79,7 @@ describe("normal encrypted creation navigation", () => {
       createChatOpen: false,
       searchQuery: "",
       activityOpen: false,
-      selectedFolderId: SIDEBAR_SYSTEM_ALL_FOLDER_ID,
+      selectedFolderId: MESSENGER_ALL_CHATS_FOLDER_UUID,
     });
     act(() => useSidebarConfigStore.setState({ searchQuery: "changed" }));
     expect(openInfo).toHaveBeenCalledTimes(1);

@@ -153,7 +153,6 @@ export const Layout: React.FC<{
     workspaceMessengerRoute != null &&
     workspaceMessengerRoute.orgId === currentWorkspaceRuntimeContext?.organizationId &&
     workspaceMessengerRoute.projectId === currentWorkspaceRuntimeContext.projectId;
-  const workspaceInstanceId = currentWorkspaceRuntimeContext?.instanceId ?? null;
   const currentWorkspaceOwnerKey =
     currentWorkspaceRuntimeContext == null
       ? null
@@ -223,7 +222,9 @@ export const Layout: React.FC<{
     organizationId: workspaceMessengerActive ? workspaceNotificationScopeKey : null,
   });
 
-  useLayoutLastMessengerRoutePersistence(workspaceInstanceId);
+  useLayoutLastMessengerRoutePersistence(
+    workspaceRouteReady ? currentWorkspaceRuntimeContext : null,
+  );
 
   const activeSection = getSectionFromPathname(location.pathname);
   const shouldShowChatShell =

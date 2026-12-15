@@ -29,23 +29,3 @@ export function getWorkspaceSessionStorageScopeFromAuthState(
 export function getCurrentWorkspaceSessionStorageScope(): WorkspaceSessionStorageScope {
   return getWorkspaceSessionStorageScopeFromAuthState(useWorkspaceAuthStore.getState());
 }
-
-export function buildWorkspaceSessionStorageKey(
-  baseKey: string,
-  scope: WorkspaceSessionStorageScope = getCurrentWorkspaceSessionStorageScope(),
-): string {
-  if (scope.ownerKey == null || scope.ownerKey.length === 0) {
-    return baseKey;
-  }
-  return `${baseKey}:${scope.ownerKey}`;
-}
-
-export function buildLegacyWorkspaceSessionStorageKey(
-  baseKey: string,
-  scope: WorkspaceSessionStorageScope = getCurrentWorkspaceSessionStorageScope(),
-): string | null {
-  if (scope.legacyInstanceId == null || scope.legacyInstanceId.length === 0) {
-    return null;
-  }
-  return `${baseKey}:${scope.legacyInstanceId}`;
-}

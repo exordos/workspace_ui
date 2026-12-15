@@ -11,7 +11,7 @@ export const CHAT_BACKGROUNDS = [
 export type ChatBackgroundValue = { preset: string } | { image: string } | null;
 const MAX_STORED_LENGTH = 2_000_000;
 const MAX_STORED_IMAGE_LENGTH = MAX_STORED_LENGTH - '{"image":""}'.length;
-export const chatBackgroundStorageKey = (scope: string) => `workspace-chat-background-v1:${scope}`;
+export const CHAT_BACKGROUND_KEY = "workspace-chat-background-v1";
 
 export function chatBackgroundUrl(value: ChatBackgroundValue): string | undefined {
   if (value == null) return undefined;
@@ -65,11 +65,6 @@ export function parseChatBackgroundPreferences(raw: string | null): ChatBackgrou
   } catch {
     return empty;
   }
-}
-export function saveChatBackgroundPreferences(key: string, value: ChatBackgroundPreferences): void {
-  const raw = JSON.stringify(value);
-  if (raw.length > 4_000_000) throw new BackgroundImageError("storage");
-  localStorage.setItem(key, raw);
 }
 export type ChatBackgroundError = "type" | "size" | "decode" | "storage";
 export class BackgroundImageError extends Error {

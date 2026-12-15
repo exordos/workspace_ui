@@ -1,18 +1,12 @@
-/**
- * Persists the last opened Workspace messenger route per instance.
- *
- * Used when returning to the messenger section from the tray, top bar, or shortcuts.
- */
-import { createLogger } from "~/shared/lib/logger";
-import { extractOrgRouteFromPathname } from "~/shared/lib/org-route";
-
-const log = createLogger("last-messenger-route");
+import { localStore } from "./local-store";
+import { extractOrgRouteFromPathname } from "./org-route";
 
 const STORAGE_KEY = "workspace-last-messenger-route";
 const WORKSPACE_MESSENGER_PATH =
   /^\/project\/([^/]+)\/(?:messenger|stream\/[^/]+(?:\/topic\/[^/]+)?|message\/[^/]+)\/?$/;
 
 export interface MessengerNavigationContext {
+  ownerKey?: string;
   instanceId: string | null;
   projectId: string | null;
 }
@@ -61,72 +55,22 @@ function defaultWorkspaceMessengerPath(projectId: string): string {
   return `/project/${encodeURIComponent(projectId)}/messenger`;
 }
 
-function loadAll(): Record<string, string> {
-  if (typeof window === "undefined") {
-    return {};
-  }
-  const raw = window.localStorage.getItem(STORAGE_KEY);
-  if (!raw) {
-    return {};
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    log.warn("Failed to parse stored routes, resetting", { key: STORAGE_KEY });
-    return {};
-  }
-  if (parsed == null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    log.warn("Stored routes have invalid shape, resetting", { key: STORAGE_KEY });
-    return {};
-  }
-  const result: Record<string, string> = {};
-  for (const [instanceId, route] of Object.entries(parsed)) {
-    if (typeof route !== "string" || !isPersistableMessengerChatPath(route)) {
-      continue;
-    }
-    result[instanceId] = route;
-  }
-  return result;
+// Earlier instance-only routes cannot be attributed to one account on a shared server.
+const lastRoute = localStore.define({
+  key: STORAGE_KEY,
+  defaults: { instanceId: "", path: "" },
+});
+
+export function loadLastMessengerRoute(instanceId: string, ownerKey?: string): string | null {
+  const saved = ownerKey == null ? lastRoute.get() : lastRoute.getForOwner(ownerKey);
+  return saved.instanceId === instanceId && isPersistableMessengerChatPath(saved.path)
+    ? saved.path
+    : null;
 }
 
-function saveAll(routes: Record<string, string>): void {
-  if (typeof window === "undefined") {
-    return;
-  }
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(routes));
-  } catch (error) {
-    log.warn("Failed to persist routes", { error: String(error) });
-  }
-}
-
-export function loadLastMessengerRoute(instanceId: string): string | null {
-  const route = loadAll()[instanceId];
-  return route ?? null;
-}
-
-export function saveLastMessengerRoute(instanceId: string, scopedRoute: string): void {
-  if (!isPersistableMessengerChatPath(scopedRoute)) {
-    return;
-  }
-  const routes = loadAll();
-  if (routes[instanceId] === scopedRoute) {
-    return;
-  }
-  routes[instanceId] = scopedRoute;
-  saveAll(routes);
-}
-
-export function clearLastMessengerRoutes(): void {
-  if (typeof window === "undefined") {
-    return;
-  }
-  try {
-    window.localStorage.removeItem(STORAGE_KEY);
-  } catch (error) {
-    log.warn("Failed to clear routes", { error: String(error) });
-  }
+export function saveLastMessengerRoute(instanceId: string, path: string): void {
+  if (!isPersistableMessengerChatPath(path) || loadLastMessengerRoute(instanceId) === path) return;
+  lastRoute.set({ instanceId, path });
 }
 
 /** Org-stripped messenger path: last opened Workspace route, project root, or app root. */
@@ -137,7 +81,7 @@ export function resolveMessengerNavigationPath(context: MessengerNavigationConte
   }
 
   if (context.instanceId != null) {
-    const saved = loadLastMessengerRoute(context.instanceId);
+    const saved = loadLastMessengerRoute(context.instanceId, context.ownerKey);
     if (saved != null && routeProjectId(saved) === projectId) {
       return saved;
     }

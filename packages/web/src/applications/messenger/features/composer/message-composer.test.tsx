@@ -17,8 +17,8 @@ import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.
 import { computeFloatingPickerPosition } from "~/shared/lib/floating-panel-position.lib";
 import { HotkeysProvider, type HotkeyOverrides } from "~/shared/lib/hotkeys";
 import { renderWithProviders } from "~/test/render";
+import { createSession } from "~/test/workspace-session.fixture";
 import { ChatPageComposerSection } from "./chat-page-composer-section.ui";
-import { MEDIA_PICKER_TAB_STORAGE_KEY } from "./message-composer-constants.lib";
 import { resetComposerSavedSnippetsModelForTests } from "./message-composer-saved-snippets.model";
 import { MessageComposer } from "./message-composer.ui";
 import { buildWorkspaceReplyMarkdown } from "./reply/workspace-reply.lib";
@@ -121,7 +121,6 @@ afterEach(() => {
 });
 
 beforeEach(() => {
-  window.localStorage.removeItem(MEDIA_PICKER_TAB_STORAGE_KEY);
   useSettingsStore.setState({ composerToolbarExpanded: false });
   resetComposerSavedSnippetsModelForTests();
 });
@@ -171,23 +170,7 @@ function createWorkspaceUser(overrides: Partial<User> = {}): User {
 
 const COMPOSER_STREAM_UUID = "11111111-1111-4111-8111-111111111111";
 const COMPOSER_TOPIC_UUID = "22222222-2222-4222-8222-222222222222";
-const composerSession = {
-  accountId: "composer-account",
-  instanceId: "composer-instance",
-  organizationId: "composer-org",
-  organizationOrigin: "https://workspace.example.com",
-  projectId: "project-uuid",
-  userUuid: "user-uuid",
-  accessToken: "test-token",
-  login: "composer@example.com",
-  profile: {
-    uuid: "user-uuid",
-    username: "composer",
-    firstName: null,
-    lastName: null,
-    email: null,
-  },
-};
+const composerSession = createSession("uuid");
 const COMPOSER_OWNER_KEY = workspaceRuntimeOwnerKey(composerSession);
 
 function createComposerStream(): MessengerStream {
@@ -4335,6 +4318,7 @@ describe("MessageComposer AI context wiring", () => {
   });
 
   it("reopens the last tab and shares the preference with a different chat", () => {
+    seedComposerWorkspaceStore();
     const first = renderWithProviders(
       <MessageComposer onSend={vi.fn()} draftSessionKey="topic-a" />,
     );
@@ -4352,6 +4336,11 @@ describe("MessageComposer AI context wiring", () => {
     renderWithProviders(<MessageComposer onSend={vi.fn()} draftSessionKey="topic-b" />);
     fireEvent.click(screen.getByRole("button", { name: "Emoji and stickers" }));
     expect(screen.getByRole("tab", { name: /stickers/i, selected: true })).toBeVisible();
+
+    act(() =>
+      useWorkspaceAuthStore.getState().setSession({ ...composerSession, projectId: "other" }),
+    );
+    expect(screen.getByRole("tab", { name: /emoji/i, selected: true })).toBeVisible();
   });
 
   it("sends a selected sticker separately and keeps the draft", () => {

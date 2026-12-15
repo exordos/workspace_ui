@@ -1,6 +1,5 @@
-import { Sidebar } from "~/shared/ui/sidebar";
-import type { SidebarResize } from "~/shared/ui/sidebar";
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useEffect, useMemo } from "react";
+import { readActiveChats } from "~/applications/messenger/model/chats/chats";
 import { MESSENGER_ALL_CHATS_FOLDER_UUID } from "~/applications/messenger/model/chats/messenger-folder-system-type.lib";
 import { isWorkspaceSelfChat } from "~/applications/messenger/model/chats/messenger-self-chat.lib";
 import type { MessengerSidebarStreamItem } from "~/applications/messenger/model/messenger.types";
@@ -11,6 +10,8 @@ import {
 import { useSettingsStore } from "~/features/settings/settings.model";
 import { useTranslation } from "~/i18n/i18n";
 import { parseWorkspaceMessengerRoute } from "~/shared/lib/workspace-messenger-route.lib";
+import type { SidebarResize } from "~/shared/ui/sidebar";
+import { Sidebar } from "~/shared/ui/sidebar";
 import { FolderRail } from "./folder-rail/folder-rail.ui";
 import {
   selectMessengerSidebarActivityCounts,
@@ -110,18 +111,37 @@ export const SidebarShell: React.FC<SidebarShellProps> = ({
       workspaceTopicsById,
     ],
   );
-  const workspaceEffectiveFolder = workspaceFolders.some(
+  const selectedFolder = workspaceFolders.find(
     (folder) => folder.folderUuid === workspaceSelectedFolderId,
-  )
-    ? (workspaceFolders.find((folder) => folder.folderUuid === workspaceSelectedFolderId) ?? null)
-    : (workspaceFolders.find((folder) => folder.folderUuid === MESSENGER_ALL_CHATS_FOLDER_UUID) ??
-      workspaceFolders[0] ??
-      null);
+  );
+  const allChats = workspaceFolders.find(
+    (folder) => folder.folderUuid === MESSENGER_ALL_CHATS_FOLDER_UUID,
+  );
+  const workspaceEffectiveFolder = selectedFolder ?? allChats ?? workspaceFolders[0] ?? null;
+  useEffect(() => {
+    if (selectedFolder || !allChats || !messenger.foldersConfirmed || messenger.error) return;
+    // The projected catalog can lag behind a more recent selection or owner change.
+    const active = readActiveChats();
+    if (
+      active.foldersById !== workspaceFoldersById ||
+      !active.foldersConfirmed ||
+      active.error ||
+      useSidebarConfigStore.getState().selectedFolderId !== workspaceSelectedFolderId
+    )
+      return;
+    setSelectedFolderId(MESSENGER_ALL_CHATS_FOLDER_UUID);
+  }, [
+    selectedFolder,
+    allChats,
+    messenger.foldersConfirmed,
+    messenger.error,
+    workspaceFoldersById,
+    workspaceSelectedFolderId,
+    setSelectedFolderId,
+  ]);
   const workspaceEffectiveFolderId = workspaceEffectiveFolder?.folderUuid ?? null;
   const workspaceSearchActive = normalizeSidebarSearchQuery(workspaceSearchQuery).length > 0;
-  const workspaceAllFolderId =
-    workspaceFolders.find((folder) => folder.folderUuid === MESSENGER_ALL_CHATS_FOLDER_UUID)
-      ?.folderUuid ?? null;
+  const workspaceAllFolderId = allChats?.folderUuid ?? null;
   const workspaceTotalStreamCount = workspaceStreamIds.filter((streamUuid) => {
     const stream = workspaceStreamsById[streamUuid];
     return stream != null && !isWorkspaceSelfChat(stream, currentUserUuid);

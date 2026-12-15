@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { localStore } from "~/shared/lib/local-store";
 
 export interface SidebarWidthBounds {
   min: number;
@@ -12,21 +13,27 @@ export interface SidebarWidthOptions {
   getBounds: () => SidebarWidthBounds;
 }
 
-function loadWidth(storageKey: string, defaultWidth: number): number {
-  try {
-    const value = window.localStorage.getItem(storageKey);
-    if (value !== null && value.trim() !== "" && Number.isFinite(Number(value)))
-      return Number(value);
-  } catch {
-    // Width remains usable when storage is unavailable.
-  }
-  return defaultWidth;
-}
-
 export function useSidebarWidth({ storageKey, defaultWidth, getBounds }: SidebarWidthOptions) {
+  const widths = useMemo(
+    () =>
+      localStore.define({
+        key: storageKey,
+        scope: "global",
+        defaults: { width: defaultWidth },
+        format: "text",
+        serialize: ({ width }) => String(width),
+        parse: (raw) => ({
+          width:
+            typeof raw === "string" && raw.trim() && Number.isFinite(Number(raw))
+              ? Number(raw)
+              : defaultWidth,
+        }),
+      }),
+    [storageKey, defaultWidth],
+  );
   const [stored, setStored] = useState(() => ({
     key: storageKey,
-    value: loadWidth(storageKey, defaultWidth),
+    value: widths.get().width,
   }));
   const [, updateViewport] = useState(0);
   useEffect(() => {
@@ -35,16 +42,12 @@ export function useSidebarWidth({ storageKey, defaultWidth, getBounds }: Sidebar
     return () => window.removeEventListener("resize", update);
   }, []);
   const bounds = getBounds();
-  const preferred = stored.key === storageKey ? stored.value : loadWidth(storageKey, defaultWidth);
+  const preferred = stored.key === storageKey ? stored.value : widths.get().width;
   const clamp = (width: number) => Math.min(bounds.max, Math.max(bounds.min, Math.round(width)));
   const onWidthChange = (width: number) => {
     const value = clamp(width);
     setStored({ key: storageKey, value });
-    try {
-      window.localStorage.setItem(storageKey, String(value));
-    } catch {
-      // Width remains usable when storage is unavailable.
-    }
+    widths.set({ width: value });
   };
   return { width: clamp(preferred), min: bounds.min, max: bounds.max, onWidthChange };
 }
