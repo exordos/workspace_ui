@@ -31,6 +31,7 @@ const PROJECT_ID = "22222222-2222-4222-8222-222222222222";
 const STREAM_A = "75309057-419c-4b12-a7c1-3932429ec4a6";
 const STREAM_B = "37a28696-153d-431e-a5fb-36f0c0209765";
 const STREAM_C = "f1a37d93-38f8-4d47-9be8-22dc63d77a7d";
+const STREAM_D = "a61fe468-a9da-48c8-8eb2-305f9ca97f18";
 const TOPIC_A = "4ec0b996-b778-45f8-8ef4-ef863be0c047";
 const TOPIC_B = "ed25f944-8106-4386-b2f9-65e9db32d465";
 const TOPIC_C = "a5bde5af-8228-4b88-8e6d-e8dfe59e9b56";
@@ -40,6 +41,7 @@ const FOLDER_A = MESSENGER_ALL_CHATS_FOLDER_UUID;
 const FOLDER_ITEM_A = "9f41b1a7-77f9-4c12-bdc6-d3cebc5dbf50";
 const FOLDER_ITEM_B = "5f5b9a9d-0e57-4775-849b-c8308f95a809";
 const FOLDER_ITEM_C = "e89320c1-e1e8-4382-bef9-df411693b068";
+const FOLDER_ITEM_D = "3928eef2-7f03-4f66-87b6-6b964858db55";
 const MESSAGE_A = "a93dca35-3061-4748-bda4-7f6f8c660ea5";
 const MESSAGE_B = "78105b9e-f1ac-41f1-baf5-2975486cc7dc";
 const MESSAGE_C = "9ac6a4e1-4688-4549-b273-d3946ec2b0a3";
@@ -475,14 +477,15 @@ describe("messenger preview text cache", () => {
 });
 
 describe("messenger sidebar selectors", () => {
-  it("sorts pinned chats first and all others by name regardless of activity or mute", () => {
+  it("groups alphabetical chats by pin and mute before sorting by name", () => {
     const baseFolder = folder();
     const catalog = state({
-      streamIds: [STREAM_A, STREAM_B, STREAM_C],
+      streamIds: [STREAM_A, STREAM_B, STREAM_C, STREAM_D],
       streamsById: {
-        [STREAM_A]: stream({ name: "Zulu" }),
-        [STREAM_B]: stream({ uuid: STREAM_B, name: "Beta", notificationMode: "muted" }),
-        [STREAM_C]: stream({ uuid: STREAM_C, name: "Alpha", updatedAt: DATE_B }),
+        [STREAM_A]: stream({ name: "Zulu", notificationMode: "muted" }),
+        [STREAM_B]: stream({ uuid: STREAM_B, name: "Alpha", notificationMode: "muted" }),
+        [STREAM_C]: stream({ uuid: STREAM_C, name: "Delta", createdAt: DATE_B }),
+        [STREAM_D]: stream({ uuid: STREAM_D, name: "Beta" }),
       },
       foldersById: {
         [FOLDER_A]: {
@@ -491,6 +494,7 @@ describe("messenger sidebar selectors", () => {
             { ...baseFolder.items[0]!, pinnedAt: DATE_A },
             { ...baseFolder.items[1]!, pinnedAt: null },
             { ...baseFolder.items[0]!, uuid: FOLDER_ITEM_C, streamUuid: STREAM_C, pinnedAt: null },
+            { ...baseFolder.items[0]!, uuid: FOLDER_ITEM_D, streamUuid: STREAM_D, pinnedAt: null },
           ],
         },
       },
@@ -501,7 +505,7 @@ describe("messenger sidebar selectors", () => {
       selectedFolderUuid: FOLDER_A,
       sortMode: "alphabetical",
     });
-    expect(rows.map((row) => row.title)).toEqual(["Zulu", "Alpha", "Beta"]);
+    expect(rows.map((row) => row.title)).toEqual(["Zulu", "Beta", "Delta", "Alpha"]);
   });
 
   afterEach(() => {

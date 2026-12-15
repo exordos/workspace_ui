@@ -222,6 +222,10 @@ function compareSidebarStreams(
   if (a.pinnedAt != null && b.pinnedAt == null) return -1;
   if (a.pinnedAt == null && b.pinnedAt != null) return 1;
 
+  const groupA = streamGroupRank(a);
+  const groupCompare = groupA - streamGroupRank(b);
+  if (groupCompare !== 0) return groupCompare;
+
   if (sortMode === "alphabetical") {
     return (
       a.title.localeCompare(b.title, getLocale(), { sensitivity: "base", numeric: true }) ||
@@ -229,12 +233,9 @@ function compareSidebarStreams(
     );
   }
 
-  const groupCompare = streamGroupRank(a) - streamGroupRank(b);
-  if (groupCompare !== 0) return groupCompare;
-
   const activityA = activityOverrides?.get(a.streamUuid);
   const activityB = activityOverrides?.get(b.streamUuid);
-  if (sortMode === "unread_first" && streamGroupRank(a) === 0) {
+  if (sortMode === "unread_first" && groupA === 0) {
     const unreadCompare =
       Number(activityB?.hasActiveUnreadTopics ?? streamHasActiveUnreadTopics(b)) -
       Number(activityA?.hasActiveUnreadTopics ?? streamHasActiveUnreadTopics(a));

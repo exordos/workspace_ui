@@ -232,6 +232,36 @@ describe("WorkspaceSidebar search mode", () => {
     });
   });
 
+  it("separates pinned and unpinned chats only in the normal list", () => {
+    const pinned = { ...stream("stream-a", "Project Alpha"), pinnedAt: DATE };
+    const unpinned = stream("stream-b", "Project Beta");
+    renderSidebar({ streams: [pinned, unpinned] });
+
+    const divider = screen.getByRole("separator");
+    expect(divider.previousElementSibling).toHaveAttribute("data-sidebar-pinned-card");
+    expect(divider.nextElementSibling).not.toHaveAttribute("data-sidebar-pinned-card");
+    expect(divider.previousElementSibling).toContainElement(
+      screen.getByRole("link", { name: pinned.title }),
+    );
+    expect(divider.nextElementSibling).toContainElement(
+      screen.getByRole("link", { name: unpinned.title }),
+    );
+
+    act(() => useSidebarConfigStore.getState().setSearchQuery("Project"));
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+  });
+
+  it.each([null, DATE])("omits the divider when all chats have pinnedAt %s", (pinnedAt) => {
+    renderSidebar({
+      streams: [
+        { ...stream("stream-a", "Project Alpha"), pinnedAt },
+        { ...stream("stream-b", "Project Beta"), pinnedAt },
+      ],
+    });
+
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+  });
+
   it("derives search mode from content and restores Activity and collapse state after clearing", () => {
     const engineering = stream("stream-a", "Engineering", [
       topic("stream-a", "topic-release", "Release plan"),

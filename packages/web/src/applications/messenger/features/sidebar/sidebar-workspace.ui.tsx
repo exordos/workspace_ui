@@ -548,9 +548,11 @@ const WorkspaceSidebarStreamRow = React.memo(function WorkspaceSidebarStreamRow(
     onToggleStream,
   });
 
-  // Always wrap in the card shell so collapsed rows keep the same `card-bg` base.
   return (
-    <div className={SIDEBAR_STREAM_GROUP_CLASS}>
+    <div
+      className={SIDEBAR_STREAM_GROUP_CLASS}
+      data-sidebar-pinned-card={stream.pinnedAt != null ? "" : undefined}
+    >
       <WorkspaceStreamContextMenu
         stream={stream}
         folderScope={folderScope}
@@ -850,29 +852,37 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
       forceSearchExpansion: boolean,
       folderScope: "selected" | "all",
     ) =>
-      items.map((stream) => {
+      items.map((stream, index) => {
         const sourceStream =
           (folderScope === "all" ? allStreamsByUuid : localStreamsByUuid).get(stream.streamUuid) ??
           stream;
         return (
-          <WorkspaceSidebarStreamRow
-            key={stream.id}
-            stream={stream}
-            expanded={
-              forceSearchExpansion
-                ? stream.topics.length > 0
-                : expandedStreamUuids.includes(stream.streamUuid)
-            }
-            activeStreamUuid={activeStreamUuid}
-            activeTopicUuid={activeTopicUuid}
-            normalizedQuery={normalizedQuery}
-            searchMode={forceSearchExpansion}
-            folderScope={folderScope}
-            notificationTopics={sourceStream.topics}
-            compact={compact}
-            onToggleStream={toggleExpandedStreamUuid}
-            onTopicCreated={handleWorkspaceTopicCreated}
-          />
+          <React.Fragment key={stream.id}>
+            {!forceSearchExpansion &&
+              stream.pinnedAt == null &&
+              items[index - 1]?.pinnedAt != null && (
+                <div role="separator" className="px-2 py-1">
+                  <div className="bg-border-subtle/70 h-px" />
+                </div>
+              )}
+            <WorkspaceSidebarStreamRow
+              stream={stream}
+              expanded={
+                forceSearchExpansion
+                  ? stream.topics.length > 0
+                  : expandedStreamUuids.includes(stream.streamUuid)
+              }
+              activeStreamUuid={activeStreamUuid}
+              activeTopicUuid={activeTopicUuid}
+              normalizedQuery={normalizedQuery}
+              searchMode={forceSearchExpansion}
+              folderScope={folderScope}
+              notificationTopics={sourceStream.topics}
+              compact={compact}
+              onToggleStream={toggleExpandedStreamUuid}
+              onTopicCreated={handleWorkspaceTopicCreated}
+            />
+          </React.Fragment>
         );
       }),
     [
