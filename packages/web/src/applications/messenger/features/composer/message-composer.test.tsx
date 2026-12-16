@@ -589,6 +589,7 @@ describe("MessageComposer async send behavior", () => {
   it.each([
     { value: "@ali", query: "ali", seed: "mention" },
     { value: "#eng", query: "eng", seed: "reference" },
+    { value: ":smi", query: "smi", seed: "emoji" },
   ])("closes stale $seed suggestions after a successful send", async ({ value, query, seed }) => {
     const onSend = vi.fn().mockResolvedValue(undefined);
     if (seed === "mention") {
@@ -599,7 +600,7 @@ describe("MessageComposer async send behavior", () => {
           username: "alice",
         }),
       ]);
-    } else {
+    } else if (seed === "reference") {
       seedComposerWorkspaceStore();
     }
 
@@ -1429,7 +1430,7 @@ describe("MessageComposer mention suggestions", () => {
 
     const textbox = screen.getByRole("textbox");
     fireEvent.change(textbox, { target: { value: "@Оте", selectionStart: 4 } });
-    fireEvent.mouseDown(await screen.findByRole("option", { name: /Отец/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /Отец/ }));
     expect(textbox).toHaveValue("@Отец ");
     fireEvent.click(screen.getByRole("button", { name: /write a message/i }));
 
@@ -4080,6 +4081,134 @@ describe("MessageComposer send shortcuts", () => {
 
     expect(onSend).not.toHaveBeenCalled();
     expect(textbox).toHaveValue("");
+  });
+});
+
+describe("MessageComposer emoji shortcode suggestions", () => {
+  it("opens on a standalone colon and selects a filtered emoji with the keyboard", async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn();
+    renderWithProviders(<MessageComposer onSend={onSend} />);
+
+    const textbox = screen.getByRole("textbox");
+    await user.type(textbox, "Привет :");
+    expect(screen.getByRole("option", { name: ":heart:" })).toBeInTheDocument();
+
+    await user.type(textbox, "smi");
+    expect(screen.queryByRole("option", { name: ":heart:" })).not.toBeInTheDocument();
+    const smile = screen.getByRole("option", { name: ":smile:" });
+    expect(smile).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{ArrowDown}");
+    expect(smile).toHaveAttribute("aria-selected", "false");
+    await user.keyboard("{ArrowUp}{Enter}");
+
+    expect(textbox).toHaveValue("Привет 😄");
+    expect(textbox).toHaveFocus();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("replaces the full emoji query at the cursor and keeps the punctuation and text", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<MessageComposer onSend={vi.fn()} />);
+
+    const textbox = screen.getByRole("textbox");
+    if (!(textbox instanceof HTMLTextAreaElement)) {
+      throw new Error("Expected textarea element");
+    }
+    act(() => textbox.focus());
+    fireEvent.change(textbox, {
+      target: { value: "Before :smile, after", selectionStart: 11, selectionEnd: 11 },
+    });
+    const smile = screen.getByRole("option", { name: ":smile:" });
+    await user.pointer({ target: smile, keys: "[MouseLeft>]" });
+    expect(textbox).toHaveFocus();
+    expect(textbox).toHaveValue("Before :smile, after");
+    await user.pointer("[/MouseLeft]");
+
+    expect(textbox).toHaveValue("Before 😄, after");
+    await waitFor(() => {
+      expect(textbox.selectionStart).toBe("Before 😄".length);
+      expect(textbox.selectionEnd).toBe(textbox.selectionStart);
+      expect(textbox).toHaveFocus();
+    });
+  });
+
+  it("closes on Tab and reopens when returning to the same caret", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<MessageComposer onSend={vi.fn()} />);
+
+    const textbox = screen.getByRole("textbox");
+    await user.type(textbox, ":smi");
+    expect(screen.getByRole("option", { name: ":smile:" })).toHaveAttribute("tabindex", "-1");
+    await user.tab();
+    expect(textbox).not.toHaveFocus();
+    expect(textbox).toHaveValue(":smi");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    await user.click(textbox);
+    expect(screen.getByRole("option", { name: ":smile:" })).toBeVisible();
+  });
+
+  it("dismisses suggestions with Escape and keeps invalid or completed shortcodes literal", () => {
+    renderWithProviders(<MessageComposer onSend={vi.fn()} />);
+
+    const textbox = screen.getByRole("textbox");
+    fireEvent.change(textbox, { target: { value: ":", selectionStart: 1 } });
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    fireEvent.keyDown(textbox, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    const drafts = [
+      { value: "Привет:", selectionStart: 7 },
+      { value: "12:30", selectionStart: 5 },
+      { value: ": ", selectionStart: 2 },
+      { value: ":\n", selectionStart: 2 },
+      { value: "::", selectionStart: 2 },
+      { value: ":smile:", selectionStart: 4 },
+    ];
+    for (const draft of drafts) {
+      fireEvent.change(textbox, { target: draft });
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    }
+    expect(textbox).toHaveValue(":smile:");
+  });
+
+  it("opens again in a new draft after sending a dismissed colon", async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    renderWithProviders(<MessageComposer onSend={onSend} />);
+
+    const textbox = screen.getByRole("textbox");
+    await user.type(textbox, ":");
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    await user.keyboard("{Escape}{Enter}");
+    await waitFor(() => expect(textbox).toHaveValue(""));
+    expect(onSend).toHaveBeenCalledWith(":", "", undefined);
+
+    await user.type(textbox, ":");
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+  });
+
+  it("clears dismissal when switching to a draft with the same text and caret", () => {
+    const onSend = vi.fn();
+    const { rerender } = renderWithProviders(
+      <MessageComposer onSend={onSend} draftSessionKey="first" initialValue=":" />,
+    );
+
+    const textbox = screen.getByRole("textbox");
+    if (!(textbox instanceof HTMLTextAreaElement)) {
+      throw new Error("Expected textarea element");
+    }
+    textbox.setSelectionRange(1, 1);
+    fireEvent.click(textbox);
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    fireEvent.keyDown(textbox, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    rerender(<MessageComposer onSend={onSend} draftSessionKey="second" initialValue=":" />);
+    fireEvent.click(textbox);
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
   });
 });
 

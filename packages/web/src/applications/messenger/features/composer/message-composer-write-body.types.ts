@@ -21,6 +21,7 @@ export interface MessageComposerWriteBodyProps {
   onActiveMentionIndexChange: Dispatch<SetStateAction<number>>;
   onMentionSelect: (suggestion: ComposerSuggestion) => void;
   onHideMentionDropdown: () => void;
+  onBlur: () => void;
   onValueChange: (next: string) => void;
   onDetectMention: (text: string, cursorPosition: number) => void;
   applyFormattingShortcut: (delimiter: string) => void;

@@ -1618,7 +1618,7 @@ describe("ChatPage Workspace route", () => {
       const textbox = screen.getByRole("textbox");
       const query = `${original}@bob`;
       fireEvent.change(textbox, { target: { value: query, selectionStart: query.length } });
-      fireEvent.mouseDown(await screen.findByRole("option", { name: /Bob Reed/ }));
+      fireEvent.click(await screen.findByRole("option", { name: /Bob Reed/ }));
       expect(textbox).toHaveValue(`${original}@Bob Reed `);
       fireEvent.click(
         screen.getByRole("button", { name: t(isEdit ? "common.save" : "chat.sendPlaceholder") }),

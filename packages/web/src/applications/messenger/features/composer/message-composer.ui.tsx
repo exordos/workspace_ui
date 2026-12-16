@@ -58,6 +58,7 @@ import {
   SCHEDULE_RETRY_DELAY_MS,
 } from "./message-composer-constants.lib";
 import { useComposerDraft } from "./message-composer-draft.hook";
+import { getComposerEmojiSuggestions, getComposerEmojiTrigger } from "./message-composer-emoji.lib";
 import { getFloatingPickerStyle } from "./message-composer-floating.lib";
 import {
   MessageComposerAttachIcon,
@@ -714,13 +715,40 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
     workspaceReferenceQuery,
     workspaceReferencesEnabled,
   ]);
-  const composerSuggestions = showWorkspaceReferences
-    ? workspaceReferenceSuggestions
-    : mentionSuggestions;
-  const showComposerSuggestions = showMentions || showWorkspaceReferences;
-  const activeComposerSuggestionIndex = showWorkspaceReferences
-    ? activeWorkspaceReferenceIndex
-    : activeMentionIndex;
+  const composerScope = useMemo(
+    () => ({
+      draftSessionKey,
+      editKey: editSession?.sessionKey,
+      editMessageId: editSession?.messageId,
+    }),
+    [draftSessionKey, editSession?.sessionKey, editSession?.messageId],
+  );
+  const [emojiTrigger, setEmojiTrigger] = useState<{
+    scope: typeof composerScope;
+    value: string;
+    cursor: number;
+    query: string;
+    activeIndex: number;
+  } | null>(null);
+  const dismissedEmojiTrigger = useRef<{ value: string; cursor: number } | null>(null);
+  const activeEmojiTrigger =
+    emojiTrigger?.scope === composerScope && emojiTrigger.value === value ? emojiTrigger : null;
+  const emojiQuery = activeEmojiTrigger?.query ?? null;
+  const showEmojiSuggestions = activeEmojiTrigger != null;
+  const emojiSuggestions = useMemo(
+    () => (emojiQuery == null ? [] : getComposerEmojiSuggestions(emojiQuery)),
+    [emojiQuery],
+  );
+  let composerSuggestions: ComposerSuggestion[] = mentionSuggestions;
+  let activeComposerSuggestionIndex = activeMentionIndex;
+  if (activeEmojiTrigger != null) {
+    composerSuggestions = emojiSuggestions;
+    activeComposerSuggestionIndex = activeEmojiTrigger.activeIndex;
+  } else if (showWorkspaceReferences) {
+    composerSuggestions = workspaceReferenceSuggestions;
+    activeComposerSuggestionIndex = activeWorkspaceReferenceIndex;
+  }
+  const showComposerSuggestions = showEmojiSuggestions || showMentions || showWorkspaceReferences;
   const preservesWorkspaceReplyContext = editSession?.preserveWorkspaceReplyContext === true;
   const effectiveReplyQuote = isEditing && !preservesWorkspaceReplyContext ? null : replyQuote;
   const composerRef = useRef<HTMLDivElement>(null);
@@ -843,22 +871,16 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
     onAddFiles: controlledAttachmentsEnabled ? onAddAttachments : undefined,
     existingFileNames: controlledAttachmentFileNames,
   });
-  const activeSendScopeRef = useRef({
-    draftSessionKey,
-    editKey: editSession?.sessionKey,
-    editMessageId: editSession?.messageId,
-  });
+  const activeSendScopeRef = useRef(composerScope);
   useLayoutEffect(() => {
-    activeSendScopeRef.current = {
-      draftSessionKey,
-      editKey: editSession?.sessionKey,
-      editMessageId: editSession?.messageId,
-    };
-  }, [draftSessionKey, editSession?.sessionKey, editSession?.messageId]);
+    activeSendScopeRef.current = composerScope;
+    dismissedEmojiTrigger.current = null;
+  }, [composerScope]);
   const latestValueRef = useRef(value);
   const latestFilesRef = useRef(files);
   useEffect(() => {
     latestValueRef.current = value;
+    if (dismissedEmojiTrigger.current?.value !== value) dismissedEmojiTrigger.current = null;
   }, [value]);
   useEffect(() => {
     latestFilesRef.current = files;
@@ -1003,6 +1025,23 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
     setMentionStartPos(0);
     setActiveMentionIndex(0);
   }, [hideMentionDropdown, setActiveMentionIndex, setMentionQuery, setMentionStartPos]);
+  const handleHideComposerSuggestions = useCallback(() => {
+    resetMentionState();
+    resetWorkspaceReferenceState();
+    setEmojiTrigger(null);
+  }, [resetMentionState, resetWorkspaceReferenceState]);
+  const handleDismissComposerSuggestions = useCallback(() => {
+    const textarea = textareaRef.current;
+    if (
+      showEmojiSuggestions &&
+      textarea != null &&
+      textarea.selectionStart === textarea.selectionEnd
+    ) {
+      // A selection event can run after Escape with the same text and caret.
+      dismissedEmojiTrigger.current = { value: textarea.value, cursor: textarea.selectionStart };
+    }
+    handleHideComposerSuggestions();
+  }, [handleHideComposerSuggestions, showEmojiSuggestions]);
 
   useEffect(() => {
     if (!workspaceReferencesEnabled) {
@@ -1012,6 +1051,31 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
 
   const detectMention = useCallback(
     (text: string, cursorPos: number) => {
+      const dismissed = dismissedEmojiTrigger.current;
+      if (dismissed?.value === text && dismissed.cursor === cursorPos) return;
+      dismissedEmojiTrigger.current = null;
+
+      const emoji = getComposerEmojiTrigger(text, cursorPos);
+      if (emoji != null) {
+        resetMentionState();
+        resetWorkspaceReferenceState();
+        setEmojiTrigger((previous) =>
+          previous?.scope === composerScope &&
+          previous.value === text &&
+          previous.cursor === cursorPos
+            ? previous
+            : {
+                scope: composerScope,
+                value: text,
+                cursor: cursorPos,
+                query: emoji.query,
+                activeIndex: 0,
+              },
+        );
+        return;
+      }
+
+      setEmojiTrigger(null);
       const before = text.slice(0, cursorPos);
       const match = /(?:^|[\s([{,.:;!?])([@#])(\S*)$/.exec(before);
       if (match == null) {
@@ -1047,6 +1111,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
       setActiveWorkspaceReferenceIndex(0);
     },
     [
+      composerScope,
       mentionsSupported,
       resetMentionState,
       resetWorkspaceReferenceState,
@@ -1070,8 +1135,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
         mention.visibleText,
       );
       setValue(insertion.value);
-      resetMentionState();
-      resetWorkspaceReferenceState();
+      handleHideComposerSuggestions();
       requestAnimationFrame(() => {
         textareaRef.current?.focus();
         textareaRef.current?.setSelectionRange(insertion.cursorPosition, insertion.cursorPosition);
@@ -1079,9 +1143,8 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
     },
     [
       encrypted,
+      handleHideComposerSuggestions,
       mentionStartPos,
-      resetMentionState,
-      resetWorkspaceReferenceState,
       setValue,
       value,
       workspaceComposerMentionsByUserUuid,
@@ -1098,31 +1161,47 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
       );
       if (insertion == null) return;
       setValue(insertion.value);
-      resetMentionState();
-      resetWorkspaceReferenceState();
+      handleHideComposerSuggestions();
       requestAnimationFrame(() => {
         textareaRef.current?.focus();
         textareaRef.current?.setSelectionRange(insertion.cursorPosition, insertion.cursorPosition);
       });
     },
-    [resetMentionState, resetWorkspaceReferenceState, setValue, value, workspaceReferenceStartPos],
+    [handleHideComposerSuggestions, setValue, value, workspaceReferenceStartPos],
   );
 
   const handleComposerSuggestionSelect = useCallback(
     (suggestion: ComposerSuggestion) => {
-      if ("kind" in suggestion) {
+      if (!("kind" in suggestion)) {
+        handleMentionSelect(suggestion);
+        return;
+      }
+      if (suggestion.kind !== "emoji") {
         handleWorkspaceReferenceSelect(suggestion);
         return;
       }
-      handleMentionSelect(suggestion);
-    },
-    [handleMentionSelect, handleWorkspaceReferenceSelect],
-  );
 
-  const handleHideComposerSuggestions = useCallback(() => {
-    resetMentionState();
-    resetWorkspaceReferenceState();
-  }, [resetMentionState, resetWorkspaceReferenceState]);
+      const textarea = textareaRef.current;
+      if (textarea == null || textarea.selectionStart !== textarea.selectionEnd) return;
+      const trigger = getComposerEmojiTrigger(value, textarea.selectionStart);
+      if (trigger == null) return;
+
+      setValue(value.slice(0, trigger.start) + suggestion.unicode + value.slice(trigger.end));
+      handleHideComposerSuggestions();
+      const cursor = trigger.start + suggestion.unicode.length;
+      requestAnimationFrame(() => {
+        textarea.focus();
+        textarea.setSelectionRange(cursor, cursor);
+      });
+    },
+    [
+      handleHideComposerSuggestions,
+      handleMentionSelect,
+      handleWorkspaceReferenceSelect,
+      setValue,
+      value,
+    ],
+  );
 
   const clearComposerInput = useCallback(() => {
     if (effectiveReplyQuote) {
@@ -1276,8 +1355,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
 
     function clearAfterOptimisticSend(displayOnly: boolean): void {
       setSendInFlight(false);
-      resetMentionState();
-      resetWorkspaceReferenceState();
+      handleHideComposerSuggestions();
       if (displayOnly) setDisplayedValue("");
       else setValue("");
       setFiles([]);
@@ -1342,8 +1420,7 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
       setSendInFlight(false);
     }
     if (activeSendScopeRef.current !== sendScope) return;
-    resetMentionState();
-    resetWorkspaceReferenceState();
+    handleHideComposerSuggestions();
     const shouldClearComposer = completedSendResult?.shouldClearComposer !== false;
     if (shouldClearComposer && latestValueRef.current === valueToSend) {
       setCreateNewSecretKey(false);
@@ -1987,14 +2064,25 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
         mentionSuggestions={composerSuggestions}
         activeMentionIndex={activeComposerSuggestionIndex}
         onActiveMentionIndexChange={(nextIndex) => {
-          if (showWorkspaceReferences) {
+          if (showEmojiSuggestions) {
+            setEmojiTrigger((previous) =>
+              previous == null
+                ? null
+                : {
+                    ...previous,
+                    activeIndex:
+                      typeof nextIndex === "function" ? nextIndex(previous.activeIndex) : nextIndex,
+                  },
+            );
+          } else if (showWorkspaceReferences) {
             setActiveWorkspaceReferenceIndex(nextIndex);
           } else {
             setActiveMentionIndex(nextIndex);
           }
         }}
         onMentionSelect={handleComposerSuggestionSelect}
-        onHideMentionDropdown={handleHideComposerSuggestions}
+        onHideMentionDropdown={handleDismissComposerSuggestions}
+        onBlur={handleHideComposerSuggestions}
         onValueChange={setValue}
         onDetectMention={detectMention}
         applyFormattingShortcut={applyFormattingShortcut}

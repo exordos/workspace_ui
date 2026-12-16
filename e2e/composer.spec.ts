@@ -38,4 +38,63 @@ test.describe("Message Composer", () => {
     test.skip(!visible, "Emoji control is not exposed in this composer build");
     await expect(emojiBtn).toBeVisible();
   });
+
+  test("keeps emoji suggestions by the text cursor in a resized composer", async ({
+    authenticated,
+  }) => {
+    const textarea = await expectReadyMessageComposer(authenticated);
+    const beforeCursor = ["One", "Two", "Three", "Four", "Five", "Six", "Emoji "].join("\n");
+    const afterCursor = "\nSeven\nEight\nNine";
+    const rowIndex = beforeCursor.split("\n").length - 1;
+    await textarea.fill(beforeCursor + afterCursor);
+
+    const resizeHandle = authenticated.getByTestId("composer-resize-handle");
+    const initialHeight = await textarea.evaluate((element) => element.clientHeight);
+    for (let step = 0; step < 5; step += 1) {
+      await resizeHandle.press("ArrowUp");
+    }
+    await expect
+      .poll(() => textarea.evaluate((element) => element.clientHeight))
+      .toBeGreaterThan(initialHeight + 48);
+
+    await textarea.focus();
+    await textarea.evaluate((element, offset) => {
+      if (element instanceof HTMLTextAreaElement) element.setSelectionRange(offset, offset);
+    }, beforeCursor.length);
+    await authenticated.keyboard.insertText(":smi");
+
+    const smile = authenticated.getByRole("option", { name: ":smile:", exact: true });
+    const suggestions = authenticated.getByRole("listbox").filter({ has: smile });
+    await expect(suggestions).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(async () => {
+        const bounds = await suggestions.boundingBox();
+        if (bounds == null) return Infinity;
+        const line = await textarea.evaluate((element, index) => {
+          const styles = getComputedStyle(element);
+          const height = Number.parseFloat(styles.lineHeight);
+          const top =
+            element.getBoundingClientRect().top +
+            element.clientTop +
+            Number.parseFloat(styles.paddingTop) +
+            index * height -
+            element.scrollTop;
+          return { top, bottom: top + height };
+        }, rowIndex);
+        return Math.min(
+          Math.abs(bounds.y + bounds.height - line.top),
+          Math.abs(bounds.y - line.bottom),
+        );
+      })
+      .toBeLessThan(16);
+
+    await textarea.press("Tab");
+    await expect(textarea).not.toBeFocused();
+    await expect(suggestions).toBeHidden();
+
+    await textarea.focus();
+    await textarea.press("ArrowLeft");
+    await smile.click();
+    await expect(textarea).toHaveValue(`${beforeCursor}😄${afterCursor}`);
+  });
 });
