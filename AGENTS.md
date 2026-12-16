@@ -13,6 +13,7 @@ Workspace API is the source of truth for the messenger. Read [Project Facts](doc
 
 ## Scope and working tree
 
+- For requests to review code, tests, a feature, or a technical decision, use the [Workspace review skill](.agents/skills/workspace-review/SKILL.md).
 - Analysis and review requests are read-only unless the user also authorizes edits. Report findings before proposing implementation.
 - Preserve unrelated changes. Inspect `git status --short` before edits and before the final report. Stage only intended paths; commit or push only when requested.
 - When deleting or replacing a module, find its tests, including non-adjacent callers. Move useful behavior checks to the surviving implementation and remove obsolete tests with the old code. Review [unused files and deletion warnings](docs/PROJECT_FACTS.md#unused-files-and-deleted-modules). A test import alone does not establish application usage.
