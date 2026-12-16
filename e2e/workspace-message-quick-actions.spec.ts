@@ -611,6 +611,21 @@ test.describe("Workspace message quick actions @mock", () => {
     await expectInline();
   });
 
+  test("keeps Reply in place when hovering the bookmark in a wide outgoing message", async ({
+    authenticated,
+  }) => {
+    await installNarrowMessages(authenticated, "own", "Я скажу, когда проверять можно");
+    await openStreamChatWithComposer(authenticated);
+    const row = authenticated.locator(`[data-message-uuid='${E2E_MESSAGE_UUID}']`);
+    const bubble = row.locator("[data-workspace-message-bubble='true']");
+    await expect(bubble).toHaveAttribute("data-bookmark-slot", "inline");
+    expect(await bubble.evaluate((element) => element.offsetWidth)).toBeGreaterThanOrEqual(184);
+
+    await bubble.hover();
+    await bubble.locator("[data-message-starred] button").hover();
+    await expect(row.locator(REPLY_ACTION).locator("..")).toHaveCSS("translate", "none");
+  });
+
   for (const owner of ["own", "peer"] as const) {
     test(`opens the ${owner} scrollable reaction capsule on hover and applies a selected emoji`, async ({
       authenticated,
@@ -712,7 +727,8 @@ test.describe("Workspace message quick actions @mock", () => {
       await expect(bubble).toHaveAttribute("data-bookmark-slot", "inline");
       const size = () => bubble.evaluate((el) => [el.offsetWidth, el.offsetHeight] as const);
       const [width, height] = await size();
-      await bubble.hover();
+      // Reveal the actions without hovering the bookmark yet.
+      await bubble.hover({ position: { x: 14, y: height - 5 } });
       await expect.poll(size).toEqual([width + 28, height]);
       const actions = row.locator(QUICK_ACTIONS);
       await expect(actions).toHaveCSS("opacity", "1");
@@ -764,14 +780,22 @@ test.describe("Workspace message quick actions @mock", () => {
       expect(textToMarkerGap).toBeGreaterThanOrEqual(6);
       expect(textToMarkerGap).toBeLessThanOrEqual(12);
       const reactionCenter = reactionBounds.x + reactionBounds.width / 2;
-      expect(replyBounds.x + replyBounds.width).toBeCloseTo(
-        bubbleBounds.x + bubbleBounds.width - (owner === "own" ? 24 : 30),
-        0,
-      );
+      expect(
+        owner === "own"
+          ? replyBounds.x - bubbleBounds.x
+          : bubbleBounds.x + bubbleBounds.width - replyBounds.x - replyBounds.width,
+      ).toBeCloseTo(12, 0);
       expect(reactionCenter).toBeCloseTo(
         owner === "own" ? bubbleBounds.x - 12 : bubbleBounds.x + bubbleBounds.width + 12,
         0,
       );
+
+      await bubble.locator("[data-message-starred] button").hover();
+      const replyTop = async () => (await reply.boundingBox())?.y;
+      await expect.poll(replyTop).toBe(replyBounds.y - 8);
+      await reply.hover();
+      await expect.poll(replyTop).toBe(replyBounds.y);
+
       await authenticated.mouse.move(0, 0);
       await expect.poll(size).toEqual([width, height]);
     });

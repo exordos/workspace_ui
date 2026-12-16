@@ -51,13 +51,6 @@
     }
   }
 }
-[data-bookmarks]:not([data-bookmarks="current"], [data-bookmarks="smooth"])
-  [data-workspace-message-quick-actions]
-  > :first-child {
-  left: auto;
-  right: 30px;
-}
-
 @layer utilities {
   [data-bookmarks="fixed"] [data-message-starred],
   [data-bookmarks="adaptive"] [data-message-starred] {
@@ -90,12 +83,6 @@
 }
 [data-bookmarks="adaptive"] [data-message-owner="peer"] [data-workspace-message-quick-reactions] {
   left: 12px;
-}
-[data-bookmarks="adaptive"]
-  [data-message-owner="own"]
-  [data-workspace-message-quick-actions]
-  > :first-child {
-  right: 24px;
 }
 /* Keep the expanded emoji picker clear of the reply button. */
 [data-bookmarks="adaptive"]
