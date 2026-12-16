@@ -1535,6 +1535,7 @@
     "emptySelectedFolderHint": "Add chats from a chat menu to populate this folder.",
     "emptySearch": "No matches",
     "emptySearchHint": "Try a different chat or topic name.",
+    "inactiveAndMutedChats": "Inactive and muted chats",
     "noMatchesInFolder": "No matches in this folder",
     "allFoldersResults": "All folders",
     "otherTopics": "Other topics",

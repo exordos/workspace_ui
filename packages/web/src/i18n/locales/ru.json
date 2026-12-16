@@ -1545,6 +1545,7 @@
     "emptySelectedFolderHint": "Добавьте чаты через меню чата, чтобы заполнить папку.",
     "emptySearch": "Ничего не найдено",
     "emptySearchHint": "Попробуйте другое название чата или темы.",
+    "inactiveAndMutedChats": "Неактивные и замьюченные чаты",
     "noMatchesInFolder": "В этой папке совпадений нет",
     "allFoldersResults": "Все папки",
     "otherTopics": "Остальные темы",

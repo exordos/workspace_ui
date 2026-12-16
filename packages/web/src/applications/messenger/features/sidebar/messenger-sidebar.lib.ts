@@ -259,6 +259,40 @@ function compareSidebarStreams(
   return 0;
 }
 
+const SIDEBAR_INACTIVITY_MS = 180 * 24 * 60 * 60 * 1000;
+
+export function shouldCollapseSidebarChat(
+  stream: MessengerSidebarStreamItem,
+  now: number,
+): boolean {
+  if (stream.pinnedAt != null) return false;
+  if (stream.notificationMode === "muted") {
+    return isWorkspaceStreamFullyMuted(
+      stream.notificationMode,
+      stream.topics.map((topic) => topic.notificationMode),
+    );
+  }
+  if (stream.uiKind === "directPrivate" || stream.latestActivityMessageCreatedAt === null) {
+    return false;
+  }
+
+  const cutoff = now - SIDEBAR_INACTIVITY_MS;
+  const updatedAt = Date.parse(stream.updatedAt);
+  const latestMessageAt = stream.latestActivityMessageCreatedAt;
+  return (
+    updatedAt <= cutoff && (latestMessageAt === undefined || Date.parse(latestMessageAt) <= cutoff)
+  );
+}
+
+function getSidebarActivityMessageDate(
+  messageUuid: MessengerUuid | null | undefined,
+  messagesById: Record<MessengerUuid, MessengerMessage>,
+): string | null | undefined {
+  return messageUuid == null
+    ? undefined
+    : selectMessengerMessageCreatedAt(messageUuid, messagesById);
+}
+
 function streamGroupRank(stream: MessengerSidebarStreamItem): number {
   if (stream.isArchived) return 2;
   return isWorkspaceStreamFullyMuted(
@@ -395,6 +429,10 @@ function streamItemFromStream(input: {
     statusEmoji: uiKind === "directPrivate" ? (directUser?.statusEmoji ?? null) : undefined,
     statusText: uiKind === "directPrivate" ? (directUser?.statusText ?? null) : undefined,
     updatedAt: input.stream.updatedAt,
+    latestActivityMessageCreatedAt: getSidebarActivityMessageDate(
+      input.stream.lastMessageUuid,
+      input.messagesById,
+    ),
     // Inactive topic activity does not lift an otherwise active stream.
     lastMessageCreatedAt: streamLastMessageIsInactive
       ? latestMessageCreatedAt(
@@ -475,6 +513,10 @@ function streamItemFromConversation(input: {
     statusEmoji: uiKind === "directPrivate" ? (directUser?.statusEmoji ?? null) : undefined,
     statusText: uiKind === "directPrivate" ? (directUser?.statusText ?? null) : undefined,
     updatedAt: input.updatedAt ?? "",
+    latestActivityMessageCreatedAt: getSidebarActivityMessageDate(
+      input.conversation.lastMessageUuid,
+      input.messagesById,
+    ),
     lastMessageCreatedAt: selectMessengerMessageCreatedAt(
       input.conversation.lastMessageUuid,
       input.messagesById,

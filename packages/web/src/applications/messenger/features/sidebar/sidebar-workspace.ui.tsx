@@ -35,6 +35,11 @@ import { ScrollArea } from "~/shared/ui/scroll-area";
 import { SectionLabel } from "~/shared/ui/section-label";
 import { CreateChatDialog } from "./create-chat/create-chat-dialog.ui";
 import {
+  shouldCollapseSidebarChat,
+  type MessengerSidebarActivityCounts,
+} from "./messenger-sidebar.lib";
+import {
+  SIDEBAR_CARD_RADIUS_CLASS,
   SIDEBAR_STREAM_GROUP_CLASS,
   SIDEBAR_STREAM_PREVIEW_LINK_CLASS,
   SIDEBAR_TOPIC_BAR_CLASS,
@@ -46,6 +51,7 @@ import {
   sidebarChatRowBodyClass,
   sidebarChatRowLinkClass,
   sidebarTopicRowLinkClass,
+  sidebarTopicShowMoreButtonClass,
 } from "./sidebar-chat-row-layout.lib";
 import { SidebarChatRowMeta } from "./sidebar-chat-row-meta.ui";
 import { SidebarChatTitleWithStatus } from "./sidebar-chat-title-with-status.ui";
@@ -62,7 +68,6 @@ import {
   projectWorkspaceSidebarSearch,
   type WorkspaceSidebarSearchProjection,
 } from "./sidebar-workspace-search.lib";
-import type { MessengerSidebarActivityCounts } from "./messenger-sidebar.lib";
 import type { SidebarTopicToggleAction } from "./sidebar-topic-collapse.lib";
 import type { SidebarSearchHandle } from "./sidebar.types";
 import "./sidebar-workspace.css";
@@ -670,16 +675,40 @@ function renderWorkspaceSidebarStreamLists(input: {
   searchMode: boolean;
   loading: boolean;
   streams: MessengerSidebarStreamItem[];
+  activeStreamUuid: string | null;
   displayedStreamCount: number;
   selectedFolderIsAll: boolean;
+  compact: boolean;
   searchProjection: WorkspaceSidebarSearchProjection;
   renderStreams: WorkspaceSidebarRenderStreams;
 }): React.ReactNode {
   if (!input.searchMode) {
     if (input.streams.length === 0) return null;
+    const now = Date.now();
+    const visible: MessengerSidebarStreamItem[] = [];
+    const collapsed: MessengerSidebarStreamItem[] = [];
+    for (const stream of input.streams) {
+      if (stream.streamUuid !== input.activeStreamUuid && shouldCollapseSidebarChat(stream, now)) {
+        collapsed.push(stream);
+      } else {
+        visible.push(stream);
+      }
+    }
+
     return (
       <div className="space-y-0.5 px-2">
-        {input.renderStreams(input.streams, false, "selected")}
+        {input.renderStreams(visible, false, "selected")}
+        {collapsed.length > 0 && (
+          <details className="group space-y-0.5">
+            <summary
+              className={`${sidebarTopicShowMoreButtonClass(input.compact)} ${SIDEBAR_CARD_RADIUS_CLASS} list-none [&::-webkit-details-marker]:hidden`}
+            >
+              <span className="flex-1 text-left">{t("sidebar.inactiveAndMutedChats")}</span>
+              <Icon name="chevron-down" size={16} className="shrink-0 group-open:rotate-180" />
+            </summary>
+            {input.renderStreams(collapsed, false, "selected")}
+          </details>
+        )}
       </div>
     );
   }
@@ -977,8 +1006,10 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
               searchMode,
               loading,
               streams,
+              activeStreamUuid,
               displayedStreamCount,
               selectedFolderIsAll,
+              compact,
               searchProjection,
               renderStreams,
             })}
