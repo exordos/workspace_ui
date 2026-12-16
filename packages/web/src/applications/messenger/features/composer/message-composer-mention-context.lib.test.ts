@@ -139,6 +139,18 @@ describe("buildWorkspaceMentionContext", () => {
     expect([...(context.channelMemberUuids ?? [])]).toEqual(["member-a", "member-b"]);
   });
 
+  it("reports an empty set for a loaded channel without members", () => {
+    const context = buildWorkspaceMentionContext({
+      streamUuid: STREAM_UUID,
+      messenger: messengerState({
+        streamBindingsLoadedByStreamId: { [STREAM_UUID]: true },
+      }),
+      messages: messageState(),
+    });
+
+    expect(context.channelMemberUuids).toEqual(new Set());
+  });
+
   it("lists the authors of the open conversation, newest first and without repeats", () => {
     const context = buildWorkspaceMentionContext({
       conversationId: CONVERSATION_ID,

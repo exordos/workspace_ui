@@ -5,7 +5,10 @@
  * open conversation, who belongs to the stream, and who you talk to directly.
  */
 
-import type { ChatsCatalogSnapshot } from "~/applications/messenger/model/chats/chats";
+import {
+  selectWorkspaceStreamMemberUuids,
+  type ChatsCatalogSnapshot,
+} from "~/applications/messenger/model/chats/chats";
 import type { MessagesIndexSnapshot } from "~/applications/messenger/model/messages/messages-consumers";
 import type {
   MessengerMessage,
@@ -39,22 +42,6 @@ export interface WorkspaceMentionContextInput {
   messenger: MentionContextMessengerState;
   messages: MentionContextMessageState;
   frecencyByUserUuid?: Readonly<Record<string, number>>;
-}
-
-function resolveChannelMemberUuids(
-  streamUuid: MessengerUuid | null | undefined,
-  messenger: MentionContextMessengerState,
-): ReadonlySet<MessengerUuid> | null {
-  if (streamUuid == null || streamUuid.length === 0) return null;
-  // Membership that has not arrived yet must not be reported as "outside the channel".
-  if (messenger.streamBindingsLoadedByStreamId[streamUuid] !== true) return null;
-
-  const memberUuids = new Set<MessengerUuid>();
-  for (const bindingUuid of messenger.streamBindingIdsByStreamId[streamUuid] ?? []) {
-    const userUuid = messenger.streamBindingsById[bindingUuid]?.userUuid;
-    if (userUuid != null && userUuid.length > 0) memberUuids.add(userUuid);
-  }
-  return memberUuids;
 }
 
 function resolveRecentAuthorUuids(
@@ -130,7 +117,7 @@ export function buildWorkspaceMentionContext({
 }: WorkspaceMentionContextInput): MentionRankingContext {
   return {
     selfUserUuid: selfUserUuid ?? null,
-    channelMemberUuids: resolveChannelMemberUuids(streamUuid, messenger),
+    channelMemberUuids: selectWorkspaceStreamMemberUuids(messenger, streamUuid),
     recentAuthorUuids: resolveRecentAuthorUuids(conversationId, messages),
     dmPartnerUuids: resolveDmPartnerUuids(messenger, messages),
     ...(frecencyByUserUuid != null ? { frecencyByUserUuid } : {}),

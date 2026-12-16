@@ -16,6 +16,12 @@ import {
 } from "./messenger.model";
 import type { MessengerFolder } from "../messenger.types";
 
+export {
+  getWorkspaceStreamMemberAddRestriction,
+  selectWorkspaceStreamMemberUuids,
+} from "./messenger-stream-membership.lib";
+export { selectWorkspaceStreamConversationUiKind } from "./messenger-conversation-ui-kind.lib";
+
 // Данные каталога и индикаторы его готовности. Методы записи и realtime-курсор здесь недоступны.
 const FIELDS = [
   "ownerKey",

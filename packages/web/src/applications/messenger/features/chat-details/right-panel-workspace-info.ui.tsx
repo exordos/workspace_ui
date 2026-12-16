@@ -2,7 +2,11 @@ import * as Dialog from "@radix-ui/react-dialog";
 import React, { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { chatCommands } from "~/applications/messenger/model/chats/chat-commands";
-import { readActiveChats, useChatsCatalog } from "~/applications/messenger/model/chats/chats";
+import {
+  getWorkspaceStreamMemberAddRestriction,
+  readActiveChats,
+  useChatsCatalog,
+} from "~/applications/messenger/model/chats/chats";
 import {
   mapNotificationLevelToWorkspaceStreamMode,
   mapWorkspaceStreamNotificationModeToLevel,
@@ -300,7 +304,7 @@ interface WorkspaceChannelMemberActions {
   removeMemberError: string | null;
 }
 
-function isCurrentWorkspaceStreamOwner(
+function canAddMembersToCurrentWorkspaceStream(
   streamUuid: string | null,
   runtimeContext: WorkspaceRuntimeContext | null,
 ): boolean {
@@ -312,8 +316,8 @@ function isCurrentWorkspaceStreamOwner(
     currentRuntime != null &&
     workspaceRuntimeOwnerKey(currentRuntime) === ownerKey &&
     currentRuntime.runtimeGeneration === runtimeContext.runtimeGeneration &&
-    state.ownerKey === ownerKey &&
-    state.streamsById[streamUuid]?.ownerUuid === runtimeContext.userUuid
+    getWorkspaceStreamMemberAddRestriction(state, streamUuid, ownerKey, runtimeContext.userUuid) ==
+      null
   );
 }
 
@@ -356,10 +360,12 @@ const RightPanelWorkspaceChannelInfo: React.FC<{
   const summaryOwnerKey = runtimeContext == null ? null : workspaceRuntimeOwnerKey(runtimeContext);
   const canAddMembers = useChatsCatalog(
     (state) =>
-      runtimeContext != null &&
-      info.streamUuid != null &&
-      state.ownerKey === summaryOwnerKey &&
-      state.streamsById[info.streamUuid]?.ownerUuid === runtimeContext.userUuid,
+      getWorkspaceStreamMemberAddRestriction(
+        state,
+        info.streamUuid,
+        summaryOwnerKey,
+        runtimeContext?.userUuid,
+      ) == null,
   );
   const summaryCapabilities = useWorkspaceIamCapabilitiesStore((state) =>
     selectWorkspaceIamPermissionsForOwner(state, summaryOwnerKey),
@@ -461,7 +467,7 @@ const RightPanelWorkspaceChannelInfo: React.FC<{
   );
 
   const handleOpenAddMembers = useCallback(() => {
-    if (!isCurrentWorkspaceStreamOwner(info.streamUuid, runtimeContext)) return;
+    if (!canAddMembersToCurrentWorkspaceStream(info.streamUuid, runtimeContext)) return;
     setMemberActionState({
       ...createWorkspaceMemberActionState(info.streamUuid),
       streamUuid: info.streamUuid,
@@ -494,7 +500,7 @@ const RightPanelWorkspaceChannelInfo: React.FC<{
     if (
       info.streamUuid == null ||
       runtimeContext == null ||
-      !isCurrentWorkspaceStreamOwner(info.streamUuid, runtimeContext) ||
+      !canAddMembersToCurrentWorkspaceStream(info.streamUuid, runtimeContext) ||
       memberActionCurrent.adding ||
       memberActionCurrent.selectedUserUuids.length === 0
     ) {

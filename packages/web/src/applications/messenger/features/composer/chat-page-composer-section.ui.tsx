@@ -190,6 +190,7 @@ export const ChatPageComposerSection = React.memo(function ChatPageComposerSecti
       workspaceReplyTabs={
         workspaceReplySession?.tabs.length ? workspaceReplySession.tabs : undefined
       }
+      workspaceReplyActiveTabId={workspaceReplySession?.activeTabId}
       allowEmptyActiveValueSend={allowEmptyActiveValueSend}
       focusKey={focusKey}
       navigationFocusKey={navigationFocusKey}

@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { useCallback, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { chatCommands } from "~/applications/messenger/model/chats/chat-commands";
 import { useMessengerStore } from "~/applications/messenger/model/chats/messenger.model";
 import type {
   MessengerStream,
@@ -19,6 +20,7 @@ import { HotkeysProvider, type HotkeyOverrides } from "~/shared/lib/hotkeys";
 import { renderWithProviders } from "~/test/render";
 import { createSession } from "~/test/workspace-session.fixture";
 import { ChatPageComposerSection } from "./chat-page-composer-section.ui";
+import * as workspaceComposerMentions from "./message-composer-mentions.lib";
 import { resetComposerSavedSnippetsModelForTests } from "./message-composer-saved-snippets.model";
 import { MessageComposer } from "./message-composer.ui";
 import { buildWorkspaceReplyMarkdown } from "./reply/workspace-reply.lib";
@@ -1214,6 +1216,7 @@ describe("MessageComposer textarea autosize", () => {
   });
 
   it("keeps the top gap when the available messenger area becomes small or grows again", async () => {
+    seedComposerWorkspaceStore();
     let onResize: ResizeObserverCallback | null = null;
     const observedElements: Element[] = [];
 
@@ -1235,7 +1238,10 @@ describe("MessageComposer textarea autosize", () => {
       const { container } = renderWithProviders(
         <div>
           <div data-message-anchor-layer-host="true" />
-          <MessageComposer onSend={vi.fn()} />
+          <MessageComposer
+            onSend={vi.fn()}
+            mentionContext={{ streamUuid: COMPOSER_STREAM_UUID, checkChannelMembership: true }}
+          />
         </div>,
       );
       const composer = screen.getByRole("form", { name: /message composer/i });
@@ -1252,14 +1258,19 @@ describe("MessageComposer textarea autosize", () => {
       messageAreaRect.mockReturnValue(createRect(600));
       Object.defineProperty(textbox, "scrollHeight", { configurable: true, value: 300 });
 
-      fireEvent.change(textbox, { target: { value: "A long message" } });
+      fireEvent.change(textbox, {
+        target: { value: "A long message [Bob](urn:user:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa)" },
+      });
       fireEvent.click(screen.getByRole("button", { name: /expand message editor/i }));
       expect(composer).toHaveStyle({ height: "796px" });
+      const noticeArea = container.querySelector("[data-composer-notice-area]");
+      expect(noticeArea).not.toBeVisible();
 
       await waitFor(() => {
         expect(onResize).not.toBeNull();
       });
       expect(observedElements).toContain(messageArea);
+      expect(observedElements).toContain(noticeArea);
       const resizeObserver: ResizeObserver = {
         disconnect: () => {},
         observe: () => {},
@@ -1276,6 +1287,19 @@ describe("MessageComposer textarea autosize", () => {
         onResize?.([], resizeObserver);
       });
       expect(composer).toHaveStyle({ height: "496px" });
+
+      // The top notice has grown while the editor is expanded, leaving no timeline height.
+      const parent = composer.parentElement;
+      if (parent == null) throw new Error("Expected composer parent");
+      act(() => seedComposerStreamMembers([]));
+      expect(screen.getByText("Bob is not in this channel.")).toBeVisible();
+      vi.spyOn(parent, "getBoundingClientRect").mockReturnValue(createRect(500));
+      vi.mocked(composer.getBoundingClientRect).mockReturnValue(new DOMRect(0, 40, 800, 496));
+      messageAreaRect.mockReturnValue(createRect(0));
+      act(() => {
+        onResize?.([], resizeObserver);
+      });
+      expect(composer).toHaveStyle({ height: "456px" });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -1377,6 +1401,7 @@ describe("MessageComposer mention suggestions", () => {
     const userUuid = "33333333-3333-4333-8333-333333333333";
     const messageUuid = "44444444-4444-4444-8444-444444444444";
     const selectedText = "Quoted @Отец";
+    const literal = "[read @Отец](https://example.com) `@Отец`";
     const onSend = vi.fn().mockResolvedValue(undefined);
     useUsersStore
       .getState()
@@ -1429,19 +1454,71 @@ describe("MessageComposer mention suggestions", () => {
     renderWithProviders(<QuotedReply />);
 
     const textbox = screen.getByRole("textbox");
-    fireEvent.change(textbox, { target: { value: "@Оте", selectionStart: 4 } });
+    const answerWithQuery = `${literal} @Оте`;
+    fireEvent.change(textbox, {
+      target: { value: answerWithQuery, selectionStart: answerWithQuery.length },
+    });
     await userEvent.click(await screen.findByRole("option", { name: /Отец/ }));
-    expect(textbox).toHaveValue("@Отец ");
+    expect(textbox).toHaveValue(`${literal} @Отец `);
     fireEvent.click(screen.getByRole("button", { name: /write a message/i }));
 
     await waitFor(() => {
       expect(onSend).toHaveBeenCalledWith(
-        `[Author](urn:quote:${messageUuid}?text=${encodeURIComponent(selectedText)})\n\n[Отец](urn:user:${userUuid})`,
+        `[Author](urn:quote:${messageUuid}?text=${encodeURIComponent(selectedText)})\n\n${literal} [Отец](urn:user:${userUuid})`,
         "",
         undefined,
       );
     });
   });
+
+  it.each([false, true])(
+    "prepares edit Markdown once for preview and save (encrypted=%s)",
+    async (encrypted) => {
+      const userUuid = "33333333-3333-4333-8333-333333333333";
+      useUsersStore
+        .getState()
+        .upsertUsers([
+          createWorkspaceUser({ uuid: userUuid, username: "bob", displayName: "Bob" }),
+        ]);
+      const onSubmitEdit = vi.fn().mockResolvedValue(undefined);
+      const parseBody = vi.fn<(markdown: string) => void>();
+      const createParser = workspaceComposerMentions.createWorkspaceComposerMentionParser;
+      const parserFactory = vi
+        .spyOn(workspaceComposerMentions, "createWorkspaceComposerMentionParser")
+        .mockImplementation((...args) => {
+          const parse = createParser(...args);
+          return (markdown) => {
+            parseBody(markdown);
+            return parse(markdown);
+          };
+        });
+
+      try {
+        renderWithProviders(
+          <MessageComposer
+            onSend={vi.fn()}
+            onSubmitEdit={onSubmitEdit}
+            editSession={{ messageId: 42, initialMarkdown: "Before" }}
+            capabilities={{ mentions: { mode: "enabled" } }}
+            encrypted={encrypted}
+          />,
+        );
+        const literal = "https://example.com/@Bob and `@Bob`";
+        const draft = `  ${literal}\n\n**@Bob**. \n`;
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: draft } });
+        openComposerPreview();
+        expect(screen.getByRole("region", { name: "Preview" })).toBeVisible();
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+        await waitFor(() => expect(onSubmitEdit).toHaveBeenCalledOnce());
+        const mention = encrypted ? `[Bob](urn:user:${userUuid})` : "@Bob";
+        expect(onSubmitEdit).toHaveBeenCalledWith(42, `  ${literal}\n\n**${mention}**. \n`);
+        expect(parseBody.mock.calls.filter(([markdown]) => markdown === draft)).toHaveLength(1);
+      } finally {
+        parserFactory.mockRestore();
+      }
+    },
+  );
 
   it("does not open hash suggestions in the legacy composer", () => {
     renderWithProviders(<MessageComposer onSend={vi.fn()} />);
@@ -1880,6 +1957,291 @@ describe("MessageComposer mention suggestions", () => {
     fireEvent.keyDown(textbox, { key: "Enter" });
 
     expect(textbox).toHaveValue("@Alice Johnson ");
+  });
+});
+
+describe("MessageComposer mention membership", () => {
+  const aliceUuid = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const robinUuid = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const mentionContext = {
+    streamUuid: COMPOSER_STREAM_UUID,
+    conversationId: `topic:${COMPOSER_TOPIC_UUID}`,
+    selfUserUuid: composerSession.userUuid,
+    checkChannelMembership: true,
+  };
+  const listName = "Mentioned people outside this channel";
+  const addAliceName = "Add Alice to channel";
+  const makeAppliedResult = (binding: MessengerStreamBinding) => ({
+    status: "applied" as const,
+    ownerKey: COMPOSER_OWNER_KEY,
+    streamUuid: COMPOSER_STREAM_UUID,
+    bindings: [binding],
+  });
+
+  function seedMembershipDirectory(owner = false) {
+    seedComposerWorkspaceStore();
+    if (owner) {
+      useMessengerStore.getState().upsertStream(COMPOSER_OWNER_KEY, {
+        ...createComposerStream(),
+        ownerUuid: composerSession.userUuid,
+      });
+    }
+    useUsersStore.getState().startOwnerSync(COMPOSER_OWNER_KEY);
+    useUsersStore
+      .getState()
+      .replaceUsers([
+        createWorkspaceUser({ uuid: aliceUuid, username: "alice", displayName: "Alice" }),
+        createWorkspaceUser({ uuid: robinUuid, username: "robin", displayName: "Robin" }),
+      ]);
+  }
+
+  it("checks a picker insertion only after the list is complete and leaves sending available", async () => {
+    seedMembershipDirectory();
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    renderWithProviders(<MessageComposer mentionContext={mentionContext} onSend={onSend} />);
+
+    const textbox = screen.getByRole("textbox");
+    fireEvent.change(textbox, { target: { value: "@ali", selectionStart: 4 } });
+    await userEvent.click(await screen.findByRole("option", { name: /Alice/ }));
+    expect(textbox).toHaveValue("@Alice ");
+    expect(screen.queryByRole("list", { name: listName })).not.toBeInTheDocument();
+
+    act(() => seedComposerStreamMembers([]));
+    expect(screen.getByText("Alice is not in this channel.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: addAliceName })).not.toBeInTheDocument();
+
+    fireEvent.change(textbox, { target: { value: "Nothing to add" } });
+    expect(screen.queryByRole("list", { name: listName })).not.toBeInTheDocument();
+    fireEvent.change(textbox, { target: { value: "    Hello **@Alice**." } });
+    expect(screen.getByText("Alice is not in this channel.")).toBeInTheDocument();
+    fireEvent.keyDown(textbox, { key: "Enter" });
+    await waitFor(() => {
+      expect(onSend).toHaveBeenCalledWith(
+        `Hello **[Alice](urn:user:${aliceUuid})**.`,
+        "",
+        undefined,
+      );
+    });
+  });
+
+  it("dedupes UUIDs and removes a row when the live membership changes", () => {
+    seedMembershipDirectory(true);
+    seedComposerStreamMembers([]);
+    const initialValue = `@Alice, [Other label](urn:user:${aliceUuid.toUpperCase()}) and @Robin`;
+    renderWithProviders(
+      <MessageComposer mentionContext={mentionContext} initialValue={initialValue} />,
+    );
+    const notice = screen.getByRole("list", { name: listName });
+    expect(within(notice).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(notice).getByRole("button", { name: addAliceName })).toBeInTheDocument();
+
+    act(() => {
+      useMessengerStore
+        .getState()
+        .upsertStreamBindings(COMPOSER_OWNER_KEY, [createComposerStreamBinding(aliceUuid)]);
+    });
+    expect(within(notice).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(notice).getByText("Robin is not in this channel.")).toBeInTheDocument();
+    expect(within(notice).queryByRole("button", { name: addAliceName })).not.toBeInTheDocument();
+  });
+
+  it("retries a failed add, rejects duplicate clicks, and restores input focus after applying the binding", async () => {
+    seedMembershipDirectory(true);
+    seedComposerStreamMembers([]);
+    const attempt = Promise.withResolvers<Awaited<ReturnType<typeof chatCommands.addMembers>>>();
+    const add = vi
+      .spyOn(chatCommands, "addMembers")
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockReturnValueOnce(attempt.promise);
+
+    try {
+      renderWithProviders(
+        <MessageComposer mentionContext={mentionContext} initialValue="@Alice" />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: addAliceName }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't add Alice.");
+      const retry = screen.getByRole("button", { name: "Retry adding Alice to channel" });
+      act(() => retry.focus());
+      fireEvent.click(retry);
+      const pending = screen.getByRole("button", { name: addAliceName });
+      expect(pending).toHaveAttribute("aria-busy", "true");
+      fireEvent.click(pending);
+      expect(add).toHaveBeenCalledTimes(2);
+      expect(add).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          streamUuid: COMPOSER_STREAM_UUID,
+          userUuids: [aliceUuid],
+        }),
+      );
+
+      await act(async () => {
+        const binding = createComposerStreamBinding(aliceUuid);
+        useMessengerStore.getState().upsertStreamBindings(COMPOSER_OWNER_KEY, [binding]);
+        attempt.resolve(makeAppliedResult(binding));
+        await attempt.promise;
+      });
+      expect(screen.queryByRole("list", { name: listName })).not.toBeInTheDocument();
+      expect(screen.getByRole("textbox")).toHaveFocus();
+    } finally {
+      add.mockRestore();
+    }
+  });
+
+  it.each([false, true])(
+    "keeps preview open and restores focus only when it stayed on Add (focus moved=%s)",
+    async (focusMoved) => {
+      seedMembershipDirectory(true);
+      seedComposerStreamMembers([]);
+      const user = userEvent.setup();
+      const attempt = Promise.withResolvers<Awaited<ReturnType<typeof chatCommands.addMembers>>>();
+      const add = vi.spyOn(chatCommands, "addMembers").mockReturnValueOnce(attempt.promise);
+
+      try {
+        renderWithProviders(
+          <>
+            <button type="button">Outside composer</button>
+            <MessageComposer mentionContext={mentionContext} initialValue="@Alice" />
+          </>,
+        );
+        openComposerPreview();
+        const action = screen.getByRole("button", { name: addAliceName });
+        const outside = screen.getByRole("button", { name: "Outside composer" });
+        act(() => action.focus());
+        await user.keyboard("{Enter}");
+        expect(add).toHaveBeenCalledOnce();
+        if (focusMoved) act(() => outside.focus());
+
+        const binding = createComposerStreamBinding(aliceUuid);
+        act(() => {
+          // Chromium emits blur before detaching a focused node.
+          if (!focusMoved) fireEvent.blur(action, { relatedTarget: null });
+          useMessengerStore.getState().upsertStreamBindings(COMPOSER_OWNER_KEY, [binding]);
+        });
+        await act(async () => {
+          attempt.resolve(makeAppliedResult(binding));
+          await attempt.promise;
+        });
+
+        expect(screen.queryByRole("list", { name: listName })).not.toBeInTheDocument();
+        expect(screen.getByRole("region", { name: "Preview" })).toBeInTheDocument();
+        expect(focusMoved ? outside : screen.getByRole("button", { name: "Write" })).toHaveFocus();
+      } finally {
+        add.mockRestore();
+      }
+    },
+  );
+
+  it("shares a pending add across remounted topics without carrying the failure to another topic", async () => {
+    seedMembershipDirectory(true);
+    seedComposerStreamMembers([]);
+    const attempt = Promise.withResolvers<Awaited<ReturnType<typeof chatCommands.addMembers>>>();
+    const retry = Promise.withResolvers<Awaited<ReturnType<typeof chatCommands.addMembers>>>();
+    const add = vi
+      .spyOn(chatCommands, "addMembers")
+      .mockReturnValueOnce(attempt.promise)
+      .mockReturnValueOnce(retry.promise);
+    const composerFor = (conversationId: string) => (
+      <MessageComposer
+        key={conversationId}
+        mentionContext={{ ...mentionContext, conversationId }}
+        initialValue="@Alice"
+      />
+    );
+
+    try {
+      const view = renderWithProviders(composerFor(mentionContext.conversationId));
+      fireEvent.click(screen.getByRole("button", { name: addAliceName }));
+
+      view.rerender(composerFor("another-topic"));
+      const pending = screen.getByRole("button", { name: addAliceName });
+      expect(pending).toHaveAttribute("aria-busy", "true");
+      fireEvent.click(pending);
+      expect(add).toHaveBeenCalledTimes(1);
+
+      view.rerender(composerFor(mentionContext.conversationId));
+      expect(screen.getByRole("button", { name: addAliceName })).toHaveAttribute(
+        "aria-busy",
+        "true",
+      );
+      view.rerender(composerFor("another-topic"));
+      await act(async () => {
+        attempt.reject(new Error("Offline"));
+        await attempt.promise.catch(() => undefined);
+      });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: addAliceName })).toHaveAttribute(
+        "aria-busy",
+        "false",
+      );
+
+      view.rerender(composerFor(mentionContext.conversationId));
+      fireEvent.click(screen.getByRole("button", { name: addAliceName }));
+      expect(add).toHaveBeenCalledTimes(2);
+
+      act(() => useWorkspaceAuthStore.getState().setSession(createSession("another-org")));
+      expect(screen.queryByRole("list", { name: listName })).not.toBeInTheDocument();
+      await act(async () => {
+        retry.resolve({ status: "skipped", ownerKey: COMPOSER_OWNER_KEY, reason: "stale-owner" });
+        await retry.promise;
+      });
+    } finally {
+      add.mockRestore();
+    }
+  });
+
+  it("uses canonical mentions for a plain edit, leaving silent, literal and unknown action targets alone", () => {
+    seedMembershipDirectory(true);
+    seedComposerStreamMembers([]);
+    const unknownUuid = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const initialMarkdown = `    [Indent](urn:user:${robinUuid})\n\n@Robin [Pasted label](urn:user:${aliceUuid}) [Quiet](urn:user:${robinUuid} "silent") \\@Robin \`@Robin\` [Unknown](urn:user:${unknownUuid})`;
+    renderWithProviders(
+      <MessageComposer
+        mentionContext={mentionContext}
+        editSession={{ messageId: 1, initialMarkdown }}
+      />,
+    );
+    const notice = screen.getByRole("list", { name: listName });
+    expect(within(notice).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(notice).getByText("Alice is not in this channel.")).toBeInTheDocument();
+    expect(within(notice).getByText("Unknown is not in this channel.")).toBeInTheDocument();
+    expect(within(notice).getAllByRole("button")).toHaveLength(1);
+    expect(within(notice).getByRole("button", { name: addAliceName })).toBeInTheDocument();
+  });
+
+  it("reads the live active answer and other answers but omits their quoted snapshots", () => {
+    seedMembershipDirectory(true);
+    seedComposerStreamMembers([]);
+    const otherUuid = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const replyTab = {
+      id: "live",
+      answer: "@Alice",
+      createdAt: TEST_USER_TIMESTAMP,
+      messageUuid: "11111111-2222-4333-8444-555555555555",
+      senderUuid: aliceUuid,
+      senderName: "Sender",
+      quotedContent: `@Alice [Alice](urn:user:${aliceUuid})`,
+      selectedText: `@Alice [Alice](urn:user:${aliceUuid})`,
+    };
+    renderWithProviders(
+      <MessageComposer
+        mentionContext={mentionContext}
+        initialValue="    @Robin"
+        workspaceReplyActiveTabId={replyTab.id}
+        workspaceReplyTabs={[
+          replyTab,
+          {
+            ...replyTab,
+            id: "another",
+            messageUuid: "22222222-2222-4333-8444-555555555555",
+            answer: `    [Other](urn:user:${otherUuid})`,
+          },
+        ]}
+      />,
+    );
+    const notice = screen.getByRole("list", { name: listName });
+    expect(within(notice).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(notice).getByText("Robin is not in this channel.")).toBeInTheDocument();
+    expect(within(notice).getByText("Other is not in this channel.")).toBeInTheDocument();
   });
 });
 

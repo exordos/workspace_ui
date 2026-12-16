@@ -8,11 +8,13 @@ export const ComposerModeTabs = React.memo<ComposerModeTabsProps>(function Compo
   mode,
   onChange,
   showPreviewTab = true,
+  buttonRef,
 }) {
   if (!showPreviewTab) return null;
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       className={`${MODE_TAB_BTN} ${mode === "preview" ? MODE_TAB_ACTIVE : MODE_TAB_INACTIVE}`}
       onClick={() => onChange(mode === "preview" ? "write" : "preview")}

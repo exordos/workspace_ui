@@ -3070,6 +3070,40 @@ describe("ChatPage Workspace route", () => {
     await waitFor(() => expect(captured.loadWorkspaceMessages).toHaveBeenCalledTimes(1));
   });
 
+  it("checks mention membership in the current channel but skips it in a direct chat", async () => {
+    const channel = createBootstrapPayload();
+    const direct = createDirectPrivateBootstrapPayload();
+    useMessengerStore.getState().replaceBootstrapState(workspaceRuntimeOwnerKey(createSession()), {
+      ...channel,
+      streams: [...channel.streams, ...direct.streams],
+      topics: [...channel.topics, ...direct.topics],
+    });
+
+    renderWorkspaceChatPageWithShellContexts(
+      `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
+    );
+
+    await screen.findByTestId("old-composer-section");
+    expect(captured.composerProps?.mentionContext).toMatchObject({
+      streamUuid: STREAM_UUID,
+      checkChannelMembership: true,
+    });
+
+    await act(async () => {
+      await navigateTo?.(
+        `/org/org-a/project/project-a/stream/${DIRECT_STREAM_UUID}/topic/${DIRECT_TOPIC_UUID}`,
+      );
+    });
+
+    await waitFor(() =>
+      expect(captured.composerProps?.mentionContext).toMatchObject({
+        streamUuid: DIRECT_STREAM_UUID,
+        checkChannelMembership: false,
+      }),
+    );
+    expect(captured.directHeaderProps?.partner.name).toBe("Bob Reed");
+  });
+
   it("hides the composer and shows a notice for a closed topic", async () => {
     const payload = createBootstrapPayload();
     const topic = payload.topics[0];

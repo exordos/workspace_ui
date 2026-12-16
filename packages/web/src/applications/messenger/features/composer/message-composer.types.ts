@@ -91,6 +91,7 @@ export interface ComposerMentionContextInput {
   streamUuid?: string | null;
   conversationId?: string | null;
   selfUserUuid?: string | null;
+  checkChannelMembership?: boolean;
 }
 
 export interface MessageComposerProps {
@@ -143,6 +144,7 @@ export interface MessageComposerProps {
   outgoingBodyOverride?: string;
   /** Assemble quote references and serialize the editable answer in each tab. */
   workspaceReplyTabs?: readonly WorkspaceReplyTab[];
+  workspaceReplyActiveTabId?: string | null;
   /** Allows sending with an empty active draft when the external outgoing body has content. */
   allowEmptyActiveValueSend?: boolean;
   /** Focus the textarea when this key changes, unless the composer is unavailable or editing. */
@@ -207,6 +209,7 @@ export interface ComposerModeTabsProps {
   mode: ComposerMode;
   onChange: (mode: ComposerMode) => void;
   showPreviewTab?: boolean;
+  buttonRef: RefObject<HTMLButtonElement | null>;
 }
 
 export type MediaPickerTab = "emoji" | "sticker";

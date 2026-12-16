@@ -6,13 +6,11 @@ import {
   buildWorkspaceQuoteReference,
   buildWorkspaceUserMention,
 } from "~/shared/lib/workspace-message-quote.lib";
+import type {
+  WorkspaceComposerMentionMatch,
+  WorkspaceComposerMentionParser,
+} from "./message-composer-mentions.lib";
 import type { ReplyQuote } from "./message-composer.types";
-
-export interface WorkspaceComposerMention {
-  userUuid: string;
-  displayName: string;
-  visibleText: string;
-}
 
 export interface WorkspaceMentionInsertion {
   value: string;
@@ -143,49 +141,43 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Converts visible person names to the canonical URNs required by the Workspace API. */
-export function serializeWorkspaceComposerMentions(
+function serializeWorkspaceComposerMentionMatches(
   value: string,
-  mentions: readonly WorkspaceComposerMention[],
+  matches: readonly WorkspaceComposerMentionMatch[],
 ): string {
-  if (mentions.length === 0) return value;
+  let result = "";
+  let offset = 0;
+  for (const match of matches) {
+    if (match.kind !== "text") continue;
+    result +=
+      value.slice(offset, match.start) +
+      buildWorkspaceUserMention(match.displayName, match.userUuid);
+    offset = match.end;
+  }
+  return result + value.slice(offset);
+}
 
-  const mentionsByVisibleText = new Map(
-    mentions
-      .filter((mention) => mention.visibleText.trim().length > 0)
-      .map((mention) => [mention.visibleText, mention] as const),
-  );
-  const visibleTexts = [...mentionsByVisibleText.keys()].sort(
-    (left, right) => right.length - left.length,
-  );
-  if (visibleTexts.length === 0) return value;
-
-  const visibleTextPattern = visibleTexts.map(escapeRegExp).join("|");
-  // Keep @names in existing Workspace link labels intact when editing.
-  const workspaceLink = /\[(?:\\.|[^\]\\\r\n])*\]\(urn:[^)\r\n]+\)/.source;
-  const mentionPattern = new RegExp(
-    `${workspaceLink}|(^|[^\\p{L}\\p{N}_.-])@(${visibleTextPattern})(?![\\p{L}\\p{N}_.-])`,
-    "gu",
-  );
-  return value.replace(mentionPattern, (match, prefix: string, visibleText?: string) => {
-    const mention = visibleText == null ? undefined : mentionsByVisibleText.get(visibleText);
-    return mention == null
-      ? match
-      : `${prefix}${buildWorkspaceUserMention(mention.displayName, mention.userUuid)}`;
-  });
+/** Prepares the untrimmed source, the outgoing Markdown and its mentions from one parse. */
+export function prepareWorkspaceComposerBody(
+  value: string,
+  parseMentions: WorkspaceComposerMentionParser,
+  {
+    imageAliases = [],
+    readReferences = false,
+  }: { imageAliases?: readonly WorkspaceComposerImageAlias[]; readReferences?: boolean } = {},
+) {
+  const source = serializeWorkspaceComposerImageAliases(value, imageAliases);
+  const mentions = readReferences || source.includes("@") ? parseMentions(source) : [];
+  return {
+    source,
+    serialized: serializeWorkspaceComposerMentionMatches(source, mentions),
+    mentions,
+  };
 }
 
 /** Builds a reply quote prefix before the outgoing draft body. */
-export function buildOutgoingMessageBody(
-  value: string,
-  replyQuote?: ReplyQuote | null,
-  mentions: readonly WorkspaceComposerMention[] = [],
-  imageAliases: readonly WorkspaceComposerImageAlias[] = [],
-): string {
-  const body = serializeWorkspaceComposerImageAliases(
-    serializeWorkspaceComposerMentions(value, mentions),
-    imageAliases,
-  ).trim();
+export function buildOutgoingMessageBody(markdown: string, replyQuote?: ReplyQuote | null): string {
+  const body = markdown.trim();
   if (replyQuote) {
     const quoteReference = buildWorkspaceQuoteReference({
       senderName: replyQuote.sender_full_name,

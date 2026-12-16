@@ -20,6 +20,10 @@ import {
   type MessengerRequestOptionsOverrides,
 } from "../messenger-request-options.lib";
 import { adaptMessengerStreamBinding } from "./messenger-catalog-adapters.lib";
+import {
+  getWorkspaceStreamMemberAddRestriction,
+  type WorkspaceStreamMemberAddRestriction,
+} from "./messenger-stream-membership.lib";
 import { useMessengerStore } from "./messenger.model";
 import type { MessengerStoreState } from "./messenger.model";
 import type { MessengerStreamBinding, MessengerUuid } from "../messenger.types";
@@ -30,7 +34,12 @@ export type WorkspaceStreamMemberActionErrorCode =
   | "invalid-current-user-uuid"
   | "invalid-stream-uuid"
   | "invalid-user-uuid"
-  | "not-stream-owner";
+  | WorkspaceStreamMemberAddRestriction;
+
+const ADD_RESTRICTION_MESSAGES: Record<WorkspaceStreamMemberAddRestriction, string> = {
+  "not-stream-owner": "Only the Workspace stream owner can add members",
+  "private-stream": "Workspace private streams do not support adding members",
+};
 
 export class WorkspaceStreamMemberActionError extends Error {
   readonly code: WorkspaceStreamMemberActionErrorCode;
@@ -176,15 +185,14 @@ export async function addWorkspaceStreamMembers({
   if (action.isStale())
     return { status: "skipped", ownerKey: action.ownerKey, reason: "stale-owner" };
 
-  const state = store.getState();
-  if (
-    state.ownerKey !== action.ownerKey ||
-    state.streamsById[normalizedStreamUuid]?.ownerUuid !== runtimeContext.userUuid
-  ) {
-    throw new WorkspaceStreamMemberActionError(
-      "not-stream-owner",
-      "Only the Workspace stream owner can add members",
-    );
+  const restriction = getWorkspaceStreamMemberAddRestriction(
+    store.getState(),
+    normalizedStreamUuid,
+    action.ownerKey,
+    runtimeContext.userUuid,
+  );
+  if (restriction != null) {
+    throw new WorkspaceStreamMemberActionError(restriction, ADD_RESTRICTION_MESSAGES[restriction]);
   }
 
   // Первую итерацию делаем без выбора роли: backend contract принимает группы
