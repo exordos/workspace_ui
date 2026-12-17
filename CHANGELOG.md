@@ -6,6 +6,18 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.2] — 2026-12-17
+
+### Changed
+
+- Group inactive and muted chats in the messenger sidebar.
+- Show emoji suggestions at the cursor and indicate which mentioned people can be added
+  to the channel.
+
+### Fixed
+
+- Restore the last selected messenger folder and keep pinned chats after a reload.
+
 ## [0.12.1] — 2026-12-14
 
 ### Changed
