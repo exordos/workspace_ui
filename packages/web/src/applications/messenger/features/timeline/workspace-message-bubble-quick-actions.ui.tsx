@@ -78,6 +78,25 @@ const HOVER_VISIBILITY =
 const HOVER_INTERACTIVITY =
   "pointer-events-none group-hover/workspace-message-bubble:pointer-events-auto group-focus-visible/workspace-message-bubble:pointer-events-auto group-has-[:focus-visible]/workspace-message-bubble:pointer-events-auto has-[:focus-visible]:pointer-events-auto [@media(hover:none)]:pointer-events-auto";
 
+function retainLiftedReplyHitArea(event: React.PointerEvent<HTMLButtonElement>) {
+  const button = event.currentTarget;
+  const row = button.parentElement;
+  const overlay = row?.parentElement;
+  if (
+    event.pointerType === "touch" ||
+    !row ||
+    overlay?.parentElement?.dataset.bookmarkSlot !== "inline"
+  ) {
+    return;
+  }
+
+  const restingTop = overlay.getBoundingClientRect().top + row.offsetTop + button.offsetTop;
+  // With reduced motion the lift can already be gone when pointerenter fires.
+  const enteredAboveRestingTop = event.clientY + 0.5 < restingTop;
+  const isStillLifted = button.getBoundingClientRect().top + 0.5 < restingTop;
+  button.toggleAttribute("data-lifted-reply-hit-area", enteredAboveRestingTop || isStillLifted);
+}
+
 export function WorkspaceMessageBubbleQuickActions({
   actions,
   reactionPanel,
@@ -105,6 +124,12 @@ export function WorkspaceMessageBubbleQuickActions({
         disabled={action.disabled}
         loading={action.pending}
         leadingIcon={action.icon == null ? undefined : <Icon name={action.icon} size={16} />}
+        onPointerEnter={action.key === "reply" ? retainLiftedReplyHitArea : undefined}
+        onPointerLeave={
+          action.key === "reply"
+            ? (event) => event.currentTarget.removeAttribute("data-lifted-reply-hit-area")
+            : undefined
+        }
         onClick={(event) => {
           event.stopPropagation();
           action.onSelect();

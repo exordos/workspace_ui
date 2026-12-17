@@ -113,17 +113,31 @@
     &
       > [data-workspace-message-quick-actions]
       > :has(> [data-workspace-message-quick-action="reply"]) {
+      --bookmark-reply-translate: 0 -8px;
       transition: translate var(--bookmark-duration) var(--bookmark-ease);
+
+      /* Wide outgoing bubbles already have room between the controls. */
+      @container message-quick-actions (width >= 11.5rem) {
+        --bookmark-reply-translate: none;
+      }
+
+      & > [data-workspace-message-quick-action="reply"][data-lifted-reply-hit-area]:hover {
+        position: relative;
+
+        /* Keep the raised hit area reachable while the pill drops. */
+        &::before {
+          content: "";
+          position: absolute;
+          inset: -1px;
+          border-radius: inherit;
+          translate: var(--bookmark-reply-translate);
+        }
+      }
     }
     &:has(> [data-message-starred] > button:hover)
       > [data-workspace-message-quick-actions]
       > :has(> [data-workspace-message-quick-action="reply"]) {
-      translate: 0 -8px;
-
-      /* Wide outgoing bubbles already have room between the controls. */
-      @container message-quick-actions (width >= 11.5rem) {
-        translate: none;
-      }
+      translate: var(--bookmark-reply-translate);
     }
   }
   @media (hover: none) {

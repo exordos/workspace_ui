@@ -121,7 +121,11 @@ async function installNarrowMessages(
   page: Page,
   owner: "own" | "peer",
   text = "Second message with enough text to wrap onto multiple lines in a narrow chat.",
-  options: { starred?: boolean; single?: boolean } = {},
+  options: {
+    starred?: boolean;
+    single?: boolean;
+    previousMessage?: ReturnType<typeof messageSuccess>;
+  } = {},
 ): Promise<void> {
   await page.setViewportSize({ width: 900, height: 844 });
   await page.route(/\/messenger\/messages\/?(?:\?.*)?$/, async (route) => {
@@ -131,7 +135,7 @@ async function installNarrowMessages(
     }
     const query = new URL(route.request().url()).searchParams;
     const messages = [
-      messageSuccess("First short message", PREVIOUS_MESSAGE_UUID),
+      options.previousMessage ?? messageSuccess("First short message", PREVIOUS_MESSAGE_UUID),
       {
         ...messageSuccess(text),
         starred: options.starred ?? false,
@@ -624,6 +628,59 @@ test.describe("Workspace message quick actions @mock", () => {
     await bubble.hover();
     await bubble.locator("[data-message-starred] button").hover();
     await expect(row.locator(REPLY_ACTION).locator("..")).toHaveCSS("translate", "none");
+  });
+
+  test("preserves the intended click when Reply and the previous bookmark share a pointer path", async ({
+    authenticated: page,
+  }) => {
+    const previousMessage = { ...messageSuccess("Да", PREVIOUS_MESSAGE_UUID), starred: true };
+    await installNarrowMessages(page, "own", "ку", { previousMessage });
+    await page.route(`**/messages/${PREVIOUS_MESSAGE_UUID}/actions/unstar/invoke`, (route) =>
+      route.fulfill({ json: { ...previousMessage, starred: false } }),
+    );
+    await openStreamChatWithComposer(page);
+
+    const previousBookmark = page.locator(
+      `[data-message-uuid='${PREVIOUS_MESSAGE_UUID}'] [data-message-starred] button`,
+    );
+    const bubble = page.locator(
+      `[data-message-uuid='${E2E_MESSAGE_UUID}'] [data-workspace-message-bubble]`,
+    );
+    const reply = bubble.locator(REPLY_ACTION);
+    const replyRow = reply.locator("..");
+    await expect(previousBookmark).toHaveAttribute("aria-pressed", "true");
+    await expect(bubble).toHaveAttribute("data-bookmark-slot", "inline");
+    await bubble.hover();
+    await bubble.locator("[data-message-starred] button").hover();
+    await expect(replyRow).toHaveCSS("translate", "0px -8px");
+
+    const lifted = await reply.boundingBox();
+    const neighbor = await previousBookmark.boundingBox();
+    if (!lifted || !neighbor) throw new Error("Reply or bookmark bounds are unavailable");
+    const x = neighbor.x + neighbor.width / 2;
+    const liftedTargetY = lifted.y + 4;
+    expect(liftedTargetY).toBeGreaterThan(neighbor.y);
+    expect(liftedTargetY).toBeLessThan(neighbor.y + neighbor.height);
+
+    await page.mouse.move(x, liftedTargetY, { steps: 4 });
+    await expect(replyRow).toHaveCSS("translate", "none");
+    await page.mouse.click(x, liftedTargetY);
+    await expect(page.locator("[data-composer-reply-quote='true']")).toContainText("ку");
+    await expect(previousBookmark).toHaveAttribute("aria-pressed", "true");
+
+    await page.mouse.move(0, 0);
+    await bubble.hover({
+      position: { x: 14, y: (await bubble.evaluate((el) => el.offsetHeight)) - 5 },
+    });
+    await reply.hover();
+    await expect(replyRow).toHaveCSS("translate", "none");
+    const updatedNeighbor = await previousBookmark.boundingBox();
+    if (!updatedNeighbor) throw new Error("Bookmark bounds are unavailable");
+    const neighborX = updatedNeighbor.x + updatedNeighbor.width / 2;
+    const neighborY = updatedNeighbor.y + updatedNeighbor.height / 2;
+    await page.mouse.move(neighborX, neighborY, { steps: 8 });
+    await page.mouse.click(neighborX, neighborY);
+    await expect(previousBookmark).toHaveAttribute("aria-pressed", "false");
   });
 
   for (const owner of ["own", "peer"] as const) {
