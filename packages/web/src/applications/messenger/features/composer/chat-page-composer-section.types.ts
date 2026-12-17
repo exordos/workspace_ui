@@ -22,6 +22,7 @@ export interface ComposerUploadProgressState {
 }
 
 export interface ChatPageComposerSectionProps {
+  mentionControlRef?: MessageComposerProps["mentionControlRef"];
   onCreatePoll?: () => void;
   isDmView: boolean;
   activeDmUserIds: number[] | null;

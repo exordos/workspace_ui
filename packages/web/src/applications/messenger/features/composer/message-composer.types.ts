@@ -9,7 +9,7 @@ import type {
   WorkspaceMessageMentionResolver,
 } from "~/shared/lib/workspace-message-render/workspace-message-document.types";
 import type { WorkspaceReplyTab } from "./reply/workspace-reply.types";
-import type { RefObject, ReactNode } from "react";
+import type { Ref, RefObject, ReactNode } from "react";
 
 export interface ReplyQuote {
   id: string;
@@ -94,7 +94,12 @@ export interface ComposerMentionContextInput {
   checkChannelMembership?: boolean;
 }
 
+export interface MessageComposerMentionControl {
+  insertMention: (userUuid: string) => void;
+}
+
 export interface MessageComposerProps {
+  mentionControlRef?: Ref<MessageComposerMentionControl>;
   onCreatePoll?: () => void;
   onSend?: (
     content: string,

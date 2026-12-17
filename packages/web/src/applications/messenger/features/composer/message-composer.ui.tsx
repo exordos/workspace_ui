@@ -4,6 +4,7 @@ import React, {
   useMemo,
   useCallback,
   useLayoutEffect,
+  useImperativeHandle,
   useEffect,
   useId,
   type ReactNode,
@@ -497,6 +498,7 @@ const MessageComposerToolbarRow = React.memo<MessageComposerToolbarRowProps>(
 );
 
 export const MessageComposerInner: React.FC<MessageComposerProps> = ({
+  mentionControlRef,
   onCreatePoll,
   onSend,
   onSendSticker,
@@ -1186,32 +1188,67 @@ export const MessageComposerInner: React.FC<MessageComposerProps> = ({
     ],
   );
 
-  const handleMentionSelect = useCallback(
-    (user: MentionSuggestion) => {
-      const mention = workspaceComposerMentionsByUserUuid.get(user.userUuid);
+  const applyMention = useCallback(
+    (userUuid: string, start: number, end: number, separateFromPreviousWord = false) => {
+      const mention = workspaceComposerMentionsByUserUuid.get(userUuid);
       if (mention == null) return;
       // Keep encrypted picks out of the durable suggestion history.
-      if (!encrypted) recordMentionPick(user.userUuid);
+      if (!encrypted) recordMentionPick(userUuid);
       const insertion = insertWorkspaceMention(
         value,
-        mentionStartPos,
-        textareaRef.current?.selectionStart ?? value.length,
+        start,
+        end,
         mention.visibleText,
+        separateFromPreviousWord,
       );
       setValue(insertion.value);
       handleHideComposerSuggestions();
+      setMode("write");
       requestAnimationFrame(() => {
-        textareaRef.current?.focus();
-        textareaRef.current?.setSelectionRange(insertion.cursorPosition, insertion.cursorPosition);
+        if (activeSendScopeRef.current !== composerScope) return;
+        const textarea = textareaRef.current;
+        textarea?.focus();
+        textarea?.setSelectionRange(insertion.cursorPosition, insertion.cursorPosition);
       });
     },
     [
+      composerScope,
       encrypted,
       handleHideComposerSuggestions,
-      mentionStartPos,
       setValue,
       value,
       workspaceComposerMentionsByUserUuid,
+    ],
+  );
+  const handleMentionSelect = useCallback(
+    (user: MentionSuggestion) => {
+      applyMention(
+        user.userUuid,
+        mentionStartPos,
+        textareaRef.current?.selectionStart ?? value.length,
+      );
+    },
+    [applyMention, mentionStartPos, value.length],
+  );
+  useImperativeHandle(
+    mentionControlRef,
+    () => ({
+      insertMention(userUuid) {
+        if (inputDisabled || !mentionsSupported || (isEditing && !preservesWorkspaceReplyContext))
+          return;
+        const textarea = textareaRef.current;
+        const start = textarea?.selectionStart ?? value.length;
+        const end = textarea?.selectionEnd ?? start;
+        applyMention(userUuid, start, end, true);
+      },
+    }),
+    [
+      applyMention,
+      inputDisabled,
+      isEditing,
+      mentionsSupported,
+      preservesWorkspaceReplyContext,
+      value.length,
     ],
   );
 

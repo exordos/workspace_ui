@@ -6,9 +6,10 @@ import {
   buildWorkspaceQuoteReference,
   buildWorkspaceUserMention,
 } from "~/shared/lib/workspace-message-quote.lib";
-import type {
-  WorkspaceComposerMentionMatch,
-  WorkspaceComposerMentionParser,
+import {
+  isWorkspaceComposerMentionAttachedToWord,
+  type WorkspaceComposerMentionMatch,
+  type WorkspaceComposerMentionParser,
 } from "./message-composer-mentions.lib";
 import type { ReplyQuote } from "./message-composer.types";
 
@@ -126,10 +127,15 @@ export function insertWorkspaceMention(
   mentionStartPos: number,
   cursorPos: number,
   displayName: string,
+  separateFromPreviousWord = false,
 ): WorkspaceMentionInsertion {
   const before = value.slice(0, mentionStartPos);
   const after = value.slice(cursorPos);
-  const mention = `@${displayName} `;
+  const separator =
+    separateFromPreviousWord && isWorkspaceComposerMentionAttachedToWord(value, mentionStartPos)
+      ? " "
+      : "";
+  const mention = `${separator}@${displayName} `;
   const nextValue = before + mention + after;
   return {
     value: nextValue,

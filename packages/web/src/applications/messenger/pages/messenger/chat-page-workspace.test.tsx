@@ -1645,6 +1645,42 @@ describe("ChatPage Workspace route", () => {
     },
   );
 
+  it("mentions an avatar author at the draft caret and sends the author's UUID", async () => {
+    captured.renderRealMessageList = true;
+    captured.renderRealComposerSection = true;
+    const openWorkspaceUserProfile = vi.fn();
+    const { container } = renderWorkspaceChatPageWithShellContexts(
+      `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
+      { openWorkspaceUserProfile },
+    );
+    const textbox = await screen.findByRole<HTMLTextAreaElement>("textbox");
+    await waitFor(() => expect(captured.composerProps?.draftSessionKey).toContain(":hydrated:"));
+    fireEvent.change(textbox, { target: { value: "Hello world" } });
+    textbox.focus();
+    textbox.setSelectionRange(5, 6);
+    const avatar = container.querySelector("[data-workspace-peer-avatar]");
+    if (avatar == null) throw new Error("Expected the author avatar");
+
+    fireEvent.contextMenu(avatar);
+    fireEvent.click(
+      await screen.findByRole("menuitem", {
+        name: t("workspaceMessenger.mentionInComposer"),
+      }),
+    );
+    expect(textbox).toHaveValue("Hello @Bob Reed world");
+    await waitFor(() => {
+      expect(textbox).toHaveFocus();
+      expect(textbox.selectionStart).toBe("Hello @Bob Reed ".length);
+    });
+    expect(openWorkspaceUserProfile).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: t("chat.sendPlaceholder") }));
+    await waitFor(() =>
+      expect(captured.sendMessengerMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ markdown: `Hello [Bob Reed](urn:user:${USER_B_UUID}) world` }),
+      ),
+    );
+  });
+
   it("opens the selected profile from a decrypted message", async () => {
     seedEncryptedReplyComposer();
     captured.renderRealMessageList = true;

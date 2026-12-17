@@ -35,6 +35,7 @@ import type { WorkspaceMessageFileReference } from "~/shared/lib/workspace-messa
 import { workspaceMessengerMessageAnchor } from "~/shared/lib/workspace-messenger-route.lib";
 import { FloatingScrollToBottomButton } from "~/shared/ui/floating-scroll-to-bottom-button";
 import { useResolvedMessengerQuoteMessage } from "../../model/messages/messenger-quote-resolver.hook";
+import { WorkspaceMessageAuthorAvatar } from "./workspace-message-author-avatar.ui";
 import { WorkspaceMessageBubble } from "./workspace-message-bubble.ui";
 import { formatWorkspaceMessageDayLabel } from "./workspace-message-day-label.lib";
 import { WorkspaceMessageDivider } from "./workspace-message-divider.ui";
@@ -605,6 +606,7 @@ const WorkspaceMessageListRow = React.memo(function WorkspaceMessageListRow({
 
 interface WorkspaceMessageAuthorGroupViewProps {
   group: WorkspaceMessageAuthorGroup;
+  conversationId: MessengerConversationId;
   serviceExpanded: boolean;
   onToggleService: (group: WorkspaceMessageAuthorGroup) => void;
   currentUserUuid: MessengerUuid;
@@ -625,6 +627,7 @@ interface WorkspaceMessageAuthorGroupViewProps {
 
 const WorkspaceMessageAuthorGroupView = React.memo(function WorkspaceMessageAuthorGroupView({
   group,
+  conversationId,
   serviceExpanded,
   onToggleService,
   currentUserUuid,
@@ -652,9 +655,6 @@ const WorkspaceMessageAuthorGroupView = React.memo(function WorkspaceMessageAuth
     resolveWorkspaceAuthorLabel(group.authorUuid, resolveAuthorLabel, usersById) ??
     `#${group.authorUuid.trim().slice(0, 8)}`;
   const presence = resolveUserPresenceVisual(author?.status);
-  const handleAuthorClick = () => {
-    actions?.onOpenAuthorProfile?.(group.authorUuid);
-  };
   let authorGroupClassName = PEER_AUTHOR_GROUP_CLASS_NAME;
   let authorGroupContentClassName = PEER_AUTHOR_GROUP_CONTENT_CLASS_NAME;
   if (groupOwner === "own") {
@@ -712,12 +712,13 @@ const WorkspaceMessageAuthorGroupView = React.memo(function WorkspaceMessageAuth
               : "flex w-12 flex-shrink-0 flex-col justify-end pb-2"
           }
         >
-          <button
-            type="button"
-            onClick={handleAuthorClick}
+          <WorkspaceMessageAuthorAvatar
+            key={conversationId}
+            authorUuid={group.authorUuid}
+            displayName={displayName}
             className={`${selectionMode ? "pointer-events-auto" : ""} group/avatar sticky bottom-2 z-[1] rounded-full focus-visible:outline-none`}
-            aria-label={t("a11y.openUserProfile", { name: displayName })}
-            data-workspace-peer-avatar="true"
+            onOpenProfile={actions?.onOpenAuthorProfile}
+            onMention={author == null ? undefined : actions?.onMentionAuthor}
           >
             <WorkspaceAvatar
               size="lg"
@@ -729,7 +730,7 @@ const WorkspaceMessageAuthorGroupView = React.memo(function WorkspaceMessageAuth
             >
               {displayName.slice(0, 1)}
             </WorkspaceAvatar>
-          </button>
+          </WorkspaceMessageAuthorAvatar>
         </div>
       ) : null}
       <div
@@ -1490,6 +1491,7 @@ const WorkspaceMessageListContent: React.FC<
                 ) : null}
                 <WorkspaceMessageAuthorGroupView
                   group={authorGroup}
+                  conversationId={conversationId}
                   serviceExpanded={isServiceExpanded(authorGroup)}
                   onToggleService={handleToggleServiceGroup}
                   currentUserUuid={currentUserUuid}

@@ -24,6 +24,7 @@ import type {
   ComposerEditSession,
   ComposerMentionContextInput,
   MessageComposerCapabilities,
+  MessageComposerMentionControl,
   MessageComposerReplyClearReason,
   MessageComposerSendResult,
   ReplyQuote,
@@ -4022,6 +4023,17 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
   const hasKeyUpdateComposerNotice =
     stream?.encryption === true && hasOutdatedSendingKey && dismissedKeyNotice !== keyNoticeId;
   const showStreamTopicPrompt = selection.status === "conversation" && selection.kind === "stream";
+  const composerMentionControl = useRef<MessageComposerMentionControl>(null);
+  const handleMentionAuthor = useCallback((userUuid: MessengerUuid) => {
+    composerMentionControl.current?.insertMention(userUuid);
+  }, []);
+  const canMentionAuthor =
+    composerReadOnlyReason == null &&
+    !showStreamTopicPrompt &&
+    !isTopicClosed &&
+    (stream?.encryption !== true || encryptedChatAvailable) &&
+    (effectiveComposerEditSession == null ||
+      effectiveComposerEditSession.preserveWorkspaceReplyContext === true);
   const replyTargetReady =
     runtimeContext != null &&
     ownerKey != null &&
@@ -4185,6 +4197,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
             onOpenMessagePermalink={handleOpenMessagePermalink}
             onOpenMessageInChat={handleOpenMessageInChat}
             onOpenMentionUser={openWorkspaceUserProfile == null ? undefined : handleOpenMentionUser}
+            onMentionAuthor={canMentionAuthor ? handleMentionAuthor : undefined}
             onOpenWorkspaceReference={handleOpenWorkspaceReference}
             onToggleMessageSelection={handleToggleMessageSelection}
             onEditMessage={handleEditMessage}
@@ -4371,6 +4384,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     (controlledProps?: WorkspaceComposerControlledProps) => (
       <MessageComposer
         {...controlledProps}
+        mentionControlRef={composerMentionControl}
         onOpenComposerMedia={openComposerMedia}
         onComposerAttachmentsChange={syncComposerMedia}
         key={`${encryptedComposerScopeKey}:${conversationId}`}
@@ -4483,6 +4497,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     (controlledProps: WorkspaceComposerControlledProps) => {
       return (
         <ChatPageComposerSection
+          mentionControlRef={composerMentionControl}
           onCreatePoll={canCreatePoll ? () => setPollDialogOpen(true) : undefined}
           {...controlledProps}
           onSendSticker={handleSendSticker}
@@ -4767,6 +4782,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
           />
         ) : (
           <ChatPageComposerSection
+            mentionControlRef={composerMentionControl}
             onCreatePoll={canCreatePoll ? () => setPollDialogOpen(true) : undefined}
             isDmView={false}
             activeDmUserIds={null}

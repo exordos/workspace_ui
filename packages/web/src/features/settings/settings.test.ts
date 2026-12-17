@@ -131,10 +131,18 @@ describe("workspace settings", () => {
 
   it("restores hotkeys per owner and sanitizes corrupt overrides", () => {
     setWorkspaceSessionScope();
-    const hotkeyOverrides = { "composer.editLastMessage": "Alt+U" } as const;
+    const hotkeyOverrides = {
+      "composer.editLastMessage": "Alt+U",
+      "interface.mentionMessageAuthor": "Mod+Click",
+    } as const;
     expect(getSettings().setHotkeysEnabled(false)).toBe(true);
     expect(getSettings().setHotkeyOverrides(hotkeyOverrides)).toBe(true);
-    localStorage.setItem(otherKey, JSON.stringify({ hotkeyOverrides: { unknown: "Ctrl+X" } }));
+    localStorage.setItem(
+      otherKey,
+      JSON.stringify({
+        hotkeyOverrides: { unknown: "Ctrl+X", "interface.mentionMessageAuthor": "Ctrl+Click" },
+      }),
+    );
     switchAccount("account-b");
     expect(getSettings()).toMatchObject({ hotkeysEnabled: true, hotkeyOverrides: {} });
     switchAccount("account-a");

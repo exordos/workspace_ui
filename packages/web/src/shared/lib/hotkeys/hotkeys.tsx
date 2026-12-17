@@ -1,12 +1,14 @@
-// Shares shortcut settings and connects app actions to keyboard events.
+// Shares shortcut settings and connects app actions to keyboard and pointer events.
 import { useHotkey, type Hotkey } from "@tanstack/react-hotkeys";
-import { createContext, useContext, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, type MouseEvent, type ReactNode, type RefObject } from "react";
 import {
   HOTKEYS,
   getHotkeyBinding,
+  matchesAppPointerHotkey,
   toPhysicalHotkey,
   validateHotkeyBinding,
-  type HotkeyId,
+  type AppPointerHotkeyId,
+  type KeyboardHotkeyId,
   type HotkeyOverrides,
 } from "./hotkeys.lib";
 
@@ -72,7 +74,7 @@ export function isHotkeyBlockedByModal(target?: HTMLElement | null): boolean {
   );
 }
 export function useAppHotkey(
-  id: HotkeyId,
+  id: KeyboardHotkeyId,
   callback: (event: KeyboardEvent) => void,
   options: {
     target?: RefObject<HTMLElement | null>;
@@ -115,4 +117,25 @@ export function useAppHotkey(
       enabled: settings.enabled && options.enabled !== false,
     },
   );
+}
+
+export function useAppPointerHotkey(
+  id: AppPointerHotkeyId,
+  callback: (() => void) | undefined,
+): (event: MouseEvent<HTMLElement>) => boolean {
+  const { overrides, enabled } = useHotkeySettings();
+  return (event) => {
+    if (
+      callback == null ||
+      event.defaultPrevented ||
+      !matchesAppPointerHotkey(id, overrides, enabled, event.nativeEvent) ||
+      isHotkeyBlockedByModal(event.currentTarget)
+    ) {
+      return false;
+    }
+    event.preventDefault();
+    // Prevent browser autoscroll on press, but run the action only on click.
+    if (event.type !== "mousedown") callback();
+    return true;
+  };
 }

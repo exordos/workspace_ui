@@ -528,6 +528,8 @@
     "loadNewer": "Load newer messages"
   },
   "workspaceMessenger": {
+    "mentionInComposer": "Mention in composer",
+    "openAuthorProfile": "Open profile",
     "emptyConversation": "No messages here yet.",
     "invalidRoute": "This chat link is invalid",
     "invalidRouteHint": "Open a chat from the list to continue.",
@@ -1054,7 +1056,7 @@
     "disabled": "Disabled",
     "record": "Press a key combination. Escape cancels.",
     "empty": "No shortcuts found",
-    "enabled": "Enable keyboard shortcuts",
+    "enabled": "Enable customizable shortcuts",
     "invalid": "Invalid shortcut",
     "reserved": "This shortcut is reserved",
     "conflict": "This shortcut is already in use",
@@ -1098,7 +1100,8 @@
         "help": "Help",
         "sidebar": "Toggle sidebar",
         "infoPanel": "Chat information",
-        "quoteMessage": "Quote message"
+        "quoteMessage": "Quote message",
+        "mentionMessageAuthor": "Mention message author"
       },
       "composer": {
         "editLastMessage": "Edit last message",
@@ -1115,11 +1118,16 @@
       "focus": "Move focus (Shift+Tab moves backward)",
       "send": "Send or insert a line, depending on send settings",
       "editing": "Standard editing shortcuts, such as copy",
-      "focusZones": "Move between focus areas"
+      "focusZones": "Move between focus areas",
+      "mentionMessageAuthor": "Mention message author with middle click"
     },
     "save": "Save",
     "cancel": "Cancel",
     "recordInput": "Press a shortcut",
+    "clickModifier": "Modifier",
+    "chooseClickModifier": "Choose the key to hold while clicking.",
+    "click": "Click",
+    "middleClick": "Middle click",
     "quoteHint": "Select text, focus a message with Tab, or point to it.",
     "localDescription": "Settings are stored on this device. Composer shortcuts apply while editing a message.",
     "editLastMessageHint": "When the composer is empty and not editing a message"

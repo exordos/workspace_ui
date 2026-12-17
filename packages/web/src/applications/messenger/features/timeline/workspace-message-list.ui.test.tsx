@@ -1314,6 +1314,40 @@ describe("WorkspaceMessageList", () => {
     expect(onOpenAuthorProfile).toHaveBeenCalledWith("peer-user-uuid");
   });
 
+  it("opens the avatar profile immediately and mentions by modified or middle click", () => {
+    const onOpenAuthorProfile = vi.fn();
+    const onMentionAuthor = vi.fn();
+    useUsersStore.getState().replaceUsers([createWorkspaceUser()]);
+    const { container } = render(
+      <WorkspaceMessageList
+        messages={[
+          createWorkspaceMessage({ authorUuid: "peer-user-uuid", userUuid: "peer-user-uuid" }),
+        ]}
+        currentUserUuid="current-user-uuid"
+        conversationId="topic:stream-uuid-1:topic-uuid-1"
+        actions={{ onOpenAuthorProfile, onMentionAuthor }}
+      />,
+    );
+    const avatar = container.querySelector("[data-workspace-peer-avatar='true']")!;
+    fireEvent.click(avatar, { detail: 1 });
+    expect(onOpenAuthorProfile).toHaveBeenCalledExactlyOnceWith("peer-user-uuid");
+
+    fireEvent.click(avatar, { detail: 1, shiftKey: true });
+    expect(onMentionAuthor).toHaveBeenCalledExactlyOnceWith("peer-user-uuid");
+    const middlePress = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+      button: 1,
+    });
+    fireEvent(avatar, middlePress);
+    expect(middlePress.defaultPrevented).toBe(true);
+    expect(onMentionAuthor).toHaveBeenCalledTimes(1);
+    fireEvent(avatar, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+    expect(onMentionAuthor).toHaveBeenCalledTimes(2);
+    expect(onMentionAuthor).toHaveBeenLastCalledWith("peer-user-uuid");
+    expect(onOpenAuthorProfile).toHaveBeenCalledTimes(1);
+  });
+
   it("opens author profile from peer author label click", () => {
     const onOpenAuthorProfile = vi.fn();
     useUsersStore.getState().replaceUsers([

@@ -1,6 +1,7 @@
 export {
   HOTKEYS,
   FIXED_HOTKEYS,
+  MODIFIED_CLICK_BINDINGS,
   formatHotkey,
   getHotkeyBinding,
   hotkeyFromEvent,
@@ -12,5 +13,6 @@ export {
   HotkeysProvider,
   isHotkeyBlockedByModal,
   useAppHotkey,
+  useAppPointerHotkey,
   useHotkeySettings,
 } from "./hotkeys";

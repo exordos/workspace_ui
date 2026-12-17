@@ -55,6 +55,10 @@ const OPAQUE_TOKENS = new Set([
 type MarkdownEvent = ReturnType<typeof postprocess>[number];
 type MarkdownToken = MarkdownEvent[1];
 
+export function isWorkspaceComposerMentionAttachedToWord(text: string, start: number): boolean {
+  return WORD_BEFORE_MENTION.test(text.slice(Math.max(start - 2, 0), start));
+}
+
 function readTypedMentions(
   markdown: string,
   byVisibleText: ReadonlyMap<string, WorkspaceComposerMention>,
@@ -67,7 +71,7 @@ function readTypedMentions(
     const start = markdown.indexOf("@", offset);
     if (start < 0) break;
     offset = start + 1;
-    if (WORD_BEFORE_MENTION.test(markdown.slice(Math.max(start - 2, 0), start))) continue;
+    if (isWorkspaceComposerMentionAttachedToWord(markdown, start)) continue;
     for (const length of nameLengths) {
       const end = offset + length;
       if (end > markdown.length) continue;
