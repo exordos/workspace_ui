@@ -93,6 +93,7 @@ export interface LoadMessengerStreamBindingsOptions {
 export interface UseMessengerStreamBindingsForRouteOptions {
   route: WorkspaceMessengerRouteMatch | null;
   enabled?: boolean;
+  onSettled?: () => void;
 }
 
 interface MessengerStreamBindingsLoadEntry {
@@ -304,6 +305,7 @@ export async function loadMessengerStreamBindings({
 export function useMessengerStreamBindingsForRoute({
   route,
   enabled = true,
+  onSettled,
 }: UseMessengerStreamBindingsForRouteOptions): void {
   const sessions = useWorkspaceAuthStore((state) => state.sessions);
   const currentAccountId = useWorkspaceAuthStore((state) => state.currentAccountId);
@@ -321,12 +323,24 @@ export function useMessengerStreamBindingsForRoute({
     const ownerKey = workspaceRuntimeOwnerKey(runtimeContext);
     if (messengerOwnerKey !== ownerKey || messengerIsLoading) return;
 
+    let active = true;
     void loadMessengerStreamBindings({
       runtimeContext,
       streamUuid,
       getRuntimeContext: () => useWorkspaceAuthStore.getState().getCurrentRuntimeContext(),
-    }).catch((error) => {
-      reportUnexpectedError("workspace-messenger:stream-bindings", error);
-    });
-  }, [enabled, messengerIsLoading, messengerOwnerKey, runtimeContext, streamUuid]);
+    }).then(
+      (result) => {
+        if (active && (result.status !== "skipped" || result.reason === "already-loaded")) {
+          onSettled?.();
+        }
+      },
+      (error) => {
+        reportUnexpectedError("workspace-messenger:stream-bindings", error);
+        if (active) onSettled?.();
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [enabled, messengerIsLoading, messengerOwnerKey, onSettled, runtimeContext, streamUuid]);
 }

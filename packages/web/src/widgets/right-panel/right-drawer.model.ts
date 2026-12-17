@@ -1,25 +1,30 @@
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type { EncryptedChatInfoScreen } from "~/applications/messenger/features/chat-details/encrypted-chat-info/encrypted-chat-info.types";
 import type { MessengerUuid } from "~/applications/messenger/model/messenger.types";
-import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
+import {
+  selectCurrentWorkspaceRuntimeContext,
+  useWorkspaceAuthStore,
+} from "~/entities/workspace-auth/workspace-auth.model";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
+import type { OpenRightDrawerInfoOptions } from "~/shared/contexts/right-drawer.types";
 import { logStoreAction } from "~/shared/lib/logger";
 
 export type RightDrawerMode = "info" | "settings" | "user-menu" | "about" | "personal-info";
 export type RightDrawerLayerKind = "chat-info" | "account" | "about";
 export type RightDrawerAccountScreen =
-  | "root"
-  | "settings"
-  | "appearance"
-  | "about"
-  | "personal-info";
+  "root" | "settings" | "appearance" | "about" | "personal-info";
 export type RightDrawerProfileOverride =
   | { kind: "legacy-user-id"; userId: number }
-  | { kind: "workspace-user-uuid"; userUuid: MessengerUuid; ownerKey?: string };
+  | { kind: "workspace-user-uuid"; userUuid: MessengerUuid };
 
-export interface RightDrawerChatScope {
+interface RightDrawerSessionScope {
+  readonly ownerKey: string | null;
+  readonly sessionSelectionGeneration: number;
+}
+
+export interface RightDrawerChatScope extends RightDrawerSessionScope {
   readonly ownerKey: string;
-  readonly runtimeGeneration: number;
   readonly streamUuid: MessengerUuid;
 }
 export interface RightDrawerChatScreen extends RightDrawerChatScope {
@@ -32,8 +37,8 @@ export function sameRightDrawerChatScope(
 ): boolean {
   return (
     left != null &&
-    left.ownerKey === right?.ownerKey &&
-    left.runtimeGeneration === right.runtimeGeneration &&
+    right != null &&
+    sameRightDrawerSessionScope(left, right) &&
     left.streamUuid === right.streamUuid
   );
 }
@@ -43,25 +48,19 @@ export interface RightDrawerScreen {
   accountScreen?: RightDrawerAccountScreen;
   chatScreen?: RightDrawerChatScreen;
   profileOverride?: RightDrawerProfileOverride;
+  membersRequest?: symbol;
 }
 
 export interface RightDrawerLayer {
   kind: RightDrawerLayerKind;
   screens: RightDrawerScreen[];
+  chatTarget?: RightDrawerChatScope;
 }
 
-interface RightDrawerState {
-  /** Visibility is independent from navigation history so toggle can collapse without losing it. */
-  open: boolean;
-  layers: RightDrawerLayer[];
-  /** Compatibility projections consumed by the existing layout while the active screen is rendered. */
-  mode: RightDrawerMode;
-  accountScreen: RightDrawerAccountScreen | null;
-  chatScreen: RightDrawerChatScreen | null;
-  userIdOverride: number | null;
-  workspaceUserUuidOverride: MessengerUuid | null;
-  workspaceUserOwnerKey: string | null; // Prevent a previous owner's profile from rendering during a switch.
+type RightDrawerView = ReturnType<typeof project>;
 
+interface RightDrawerState extends RightDrawerView {
+  sessionScope: RightDrawerSessionScope;
   setOpen: (open: boolean) => void;
   toggleVisibility: () => void;
   toggleChatInfo: () => void;
@@ -70,6 +69,7 @@ interface RightDrawerState {
   openScreen: (screen: RightDrawerScreen) => void;
   openAccountScreen: (screen: RightDrawerAccountScreen) => void;
   openChatScreen: (screen: RightDrawerChatScreen) => void;
+  completeMembersRequest: (request: symbol) => void;
   resetChatScreens: (scope: RightDrawerChatScope | null) => void;
   back: () => void;
   closeCurrent: () => void;
@@ -77,7 +77,7 @@ interface RightDrawerState {
 
   /** Compatibility actions for existing entry points. */
   close: () => void;
-  openInfo: () => void;
+  openInfo: (options?: OpenRightDrawerInfoOptions) => void;
   openSettings: () => void;
   openUserMenu: () => void;
   openAbout: () => void;
@@ -104,15 +104,36 @@ function project(open: boolean, layers: RightDrawerLayer[]) {
   return {
     open,
     layers,
-    mode: screen?.mode ?? "info",
+    mode: screen?.mode ?? ("info" as const),
     accountScreen: screen?.accountScreen ?? null,
     chatScreen: screen?.chatScreen ?? null,
+    membersRequest: screen?.membersRequest,
     userIdOverride: profileOverride?.kind === "legacy-user-id" ? profileOverride.userId : null,
     workspaceUserUuidOverride:
       profileOverride?.kind === "workspace-user-uuid" ? profileOverride.userUuid : null,
-    workspaceUserOwnerKey:
-      profileOverride?.kind === "workspace-user-uuid" ? (profileOverride.ownerKey ?? null) : null,
   };
+}
+
+const EMPTY_DRAWER_VIEW = project(false, []);
+
+function selectRightDrawerSessionScope(
+  auth: ReturnType<typeof useWorkspaceAuthStore.getState>,
+): RightDrawerSessionScope {
+  const runtime = selectCurrentWorkspaceRuntimeContext(auth);
+  return {
+    ownerKey: runtime == null ? null : workspaceRuntimeOwnerKey(runtime),
+    sessionSelectionGeneration: auth.sessionSelectionGeneration,
+  };
+}
+
+function sameRightDrawerSessionScope(
+  left: RightDrawerSessionScope,
+  right: RightDrawerSessionScope,
+) {
+  return (
+    left.ownerKey === right.ownerKey &&
+    left.sessionSelectionGeneration === right.sessionSelectionGeneration
+  );
 }
 
 function profileScreen(profileOverride: RightDrawerProfileOverride): RightDrawerScreen {
@@ -128,11 +149,7 @@ function sameProfileOverride(
   if (left.kind === "legacy-user-id") {
     return right.kind === "legacy-user-id" && left.userId === right.userId;
   }
-  return (
-    right.kind === "workspace-user-uuid" &&
-    left.userUuid === right.userUuid &&
-    left.ownerKey === right.ownerKey
-  );
+  return right.kind === "workspace-user-uuid" && left.userUuid === right.userUuid;
 }
 
 function sameScreen(left: RightDrawerScreen | undefined, right: RightDrawerScreen): boolean {
@@ -150,6 +167,7 @@ function sameScreen(left: RightDrawerScreen | undefined, right: RightDrawerScree
 function openUniqueLayer(
   layers: RightDrawerLayer[],
   requestedLayer: RightDrawerLayer,
+  preserveBackground = true,
 ): RightDrawerLayer[] {
   const existingIndex = layers.findIndex(({ kind }) => kind === requestedLayer.kind);
   if (existingIndex < 0) return [...layers, requestedLayer];
@@ -159,11 +177,16 @@ function openUniqueLayer(
 
   const existingLayer = layers[existingIndex];
   if (existingLayer == null) return layers;
-  return [...layers.slice(0, existingIndex), ...layers.slice(existingIndex + 1), existingLayer];
+  return [
+    ...layers.slice(0, existingIndex),
+    ...layers.slice(existingIndex + 1),
+    preserveBackground ? existingLayer : requestedLayer,
+  ];
 }
 
 export const useRightDrawerStore = create<RightDrawerState>((set, get) => ({
-  ...project(false, []),
+  ...EMPTY_DRAWER_VIEW,
+  sessionScope: selectRightDrawerSessionScope(useWorkspaceAuthStore.getState()),
   setOpen(open) {
     logStoreAction("rightDrawer", "setOpen", { open });
     set((state) => {
@@ -228,6 +251,7 @@ export const useRightDrawerStore = create<RightDrawerState>((set, get) => ({
   openChatScreen(chatScreen) {
     if (chatScreen.screen === "local-key" && !chatScreen.keyUuid) return;
     const state = get();
+    if (!sameRightDrawerSessionScope(chatScreen, state.sessionScope)) return;
     if (state.layers.at(-1)?.kind !== "chat-info") {
       state.openLayer({ kind: "chat-info", screens: [CHAT_INFO_SCREEN] });
     }
@@ -247,8 +271,22 @@ export const useRightDrawerStore = create<RightDrawerState>((set, get) => ({
     }
     get().openScreen(requested);
   },
+  completeMembersRequest(request) {
+    set((state) => {
+      const activeLayer = state.layers.at(-1);
+      const screen = activeLayer?.screens.at(-1);
+      if (activeLayer == null || screen?.membersRequest !== request) return state;
+
+      const layers = state.layers.slice(0, -1);
+      const screens = activeLayer.screens.slice(0, -1);
+      screens.push({ ...screen, membersRequest: undefined });
+      layers.push({ ...activeLayer, screens });
+      return project(state.open, layers);
+    });
+  },
   resetChatScreens(scope) {
     set((state) => {
+      if (scope != null && !sameRightDrawerSessionScope(scope, state.sessionScope)) return state;
       let changed = false;
       const layers = state.layers.map((layer) => {
         const screens = layer.screens.filter(
@@ -281,14 +319,39 @@ export const useRightDrawerStore = create<RightDrawerState>((set, get) => ({
   },
   clearAll() {
     logStoreAction("rightDrawer", "clearAll", {});
-    set(project(false, []));
+    set(EMPTY_DRAWER_VIEW);
   },
   close() {
     get().closeCurrent();
   },
-  openInfo() {
+  openInfo(options) {
     logStoreAction("rightDrawer", "openInfo", {});
-    get().openLayer({ kind: "chat-info", screens: [CHAT_INFO_SCREEN] });
+    const streamUuid = options?.streamUuid;
+    const screen =
+      options?.section === "members"
+        ? { ...CHAT_INFO_SCREEN, membersRequest: Symbol() }
+        : CHAT_INFO_SCREEN;
+    set((state) => {
+      const { ownerKey } = state.sessionScope;
+      const chatTarget =
+        streamUuid != null && ownerKey != null
+          ? { ...state.sessionScope, ownerKey, streamUuid }
+          : undefined;
+      if (streamUuid != null && chatTarget == null) return state;
+
+      const preserveBackground =
+        streamUuid == null &&
+        options?.section == null &&
+        !state.layers.some(({ chatTarget }) => chatTarget != null);
+      return project(
+        true,
+        openUniqueLayer(
+          state.layers,
+          { kind: "chat-info", screens: [screen], chatTarget },
+          preserveBackground,
+        ),
+      );
+    });
   },
   openSettings() {
     logStoreAction("rightDrawer", "openSettings", {});
@@ -319,12 +382,7 @@ export const useRightDrawerStore = create<RightDrawerState>((set, get) => ({
   openWorkspaceUserProfile(userUuid) {
     logStoreAction("rightDrawer", "openWorkspaceUserProfile", { userUuid });
     const state = get();
-    const runtime = useWorkspaceAuthStore.getState().getCurrentRuntimeContext();
-    const screen = profileScreen({
-      kind: "workspace-user-uuid",
-      userUuid,
-      ownerKey: runtime == null ? undefined : workspaceRuntimeOwnerKey(runtime),
-    });
+    const screen = profileScreen({ kind: "workspace-user-uuid", userUuid });
     if (state.layers.at(-1)?.kind === "chat-info") state.openScreen(screen);
     else {
       state.openLayer({ kind: "chat-info", screens: [CHAT_INFO_SCREEN] });
@@ -337,3 +395,21 @@ export const useRightDrawerStore = create<RightDrawerState>((set, get) => ({
     if (state.layers.at(-1)?.screens.at(-1)?.profileOverride != null) state.back();
   },
 }));
+
+const unsubscribeAuth = useWorkspaceAuthStore.subscribe((auth) => {
+  const sessionScope = selectRightDrawerSessionScope(auth);
+  if (!sameRightDrawerSessionScope(useRightDrawerStore.getState().sessionScope, sessionScope)) {
+    useRightDrawerStore.setState({ ...EMPTY_DRAWER_VIEW, sessionScope });
+  }
+});
+
+if (import.meta.hot) import.meta.hot.dispose(unsubscribeAuth);
+
+export function useRightDrawerView<Value>(select: (view: RightDrawerView) => Value): Value {
+  const sessionScope = useWorkspaceAuthStore(useShallow(selectRightDrawerSessionScope));
+  return useRightDrawerStore((state) =>
+    select(
+      sameRightDrawerSessionScope(state.sessionScope, sessionScope) ? state : EMPTY_DRAWER_VIEW,
+    ),
+  );
+}

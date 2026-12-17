@@ -424,14 +424,8 @@ export const WorkspaceStreamContextMenu = React.memo(function WorkspaceStreamCon
       }
       return;
     }
-    // Меню потока не владеет member flow и не ходит в API: это только вход в
-    // общую правую панель, где уже собраны список, добавление и отписка.
-    if (rightDrawer?.openInfo != null) {
-      rightDrawer.openInfo();
-      return;
-    }
-    rightDrawer?.setOpen(true);
-  }, [handleMenuOpenChange, rightDrawer, stream.directUserUuid, stream.uiKind]);
+    rightDrawer?.openInfo?.({ streamUuid: stream.streamUuid, section: "members" });
+  }, [handleMenuOpenChange, rightDrawer, stream.directUserUuid, stream.streamUuid, stream.uiKind]);
 
   const handleSubmitCreateTopic = useCallback((): void => {
     const name = newTopicName.trim();

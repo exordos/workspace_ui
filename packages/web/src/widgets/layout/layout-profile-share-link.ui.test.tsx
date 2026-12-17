@@ -13,7 +13,6 @@ import type { WorkspaceMessengerUserDto } from "~/shared/api/messenger.types";
 import type * as WorkspaceUserCacheModule from "~/shared/lib/workspace-user-cache-db";
 import { useRightDrawerStore } from "~/widgets/right-panel/right-drawer.model";
 import { LayoutProfileShareLink } from "./layout-profile-share-link.ui";
-import { useLayoutResetRightDrawerOnOwnerChange } from "./layout-reset-right-drawer-on-owner-change.hook";
 
 const getUser = vi.hoisted(() => vi.fn());
 vi.mock("~/shared/api/workspace-client", () => ({ getUser }));
@@ -82,10 +81,6 @@ function ActiveAccountLink() {
     (state) =>
       state.sessions.find((session) => session.accountId === state.currentAccountId) ?? null,
   );
-  useLayoutResetRightDrawerOnOwnerChange({
-    currentOwnerKey: runtimeContext == null ? null : workspaceRuntimeOwnerKey(runtimeContext),
-    closeRightDrawer: useRightDrawerStore.getState().close,
-  });
   return <LayoutProfileShareLink runtimeContext={runtimeContext} routeReady />;
 }
 function mount(hash = `#user/${USER}`, ready = true) {

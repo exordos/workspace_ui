@@ -9,6 +9,7 @@ import {
 import { getUsersStoreForOwner, useUsersStore } from "~/modules/users/user.model";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import { createUser } from "~/test/factories";
+import { useRightDrawerStore, useRightDrawerView } from "~/widgets/right-panel/right-drawer.model";
 import { useLayoutRightPanelShell } from "./layout-right-panel-shell.hook";
 import type { UseLayoutRightPanelShellParams } from "./layout-right-panel-shell.hook";
 
@@ -237,6 +238,48 @@ describe("useLayoutRightPanelShell", () => {
     );
   });
 
+  it("keeps the requested channel and loaded members through token refresh", () => {
+    useMessengerStore.getState().markStreamBindingsLoaded(OWNER_KEY, STREAM_UUID);
+    const { result } = renderHook(() =>
+      useLayoutRightPanelShell(
+        buildParams({
+          workspaceRoute: {
+            kind: "stream",
+            orgId: "org-a",
+            projectId: "project-a",
+            streamUuid: DIRECT_STREAM_UUID,
+          },
+          rightDrawerChatTarget: {
+            ownerKey: OWNER_KEY,
+            sessionSelectionGeneration: useWorkspaceAuthStore.getState().sessionSelectionGeneration,
+            streamUuid: STREAM_UUID,
+          },
+        }),
+      ),
+    );
+
+    expect(result.current.workspaceRightPanelStreamUuid).toBe(STREAM_UUID);
+    expect(result.current.workspaceRightPanelInfo).toMatchObject({
+      kind: "channel",
+      title: "general",
+      members: [expect.objectContaining({ name: "Alice Stone" })],
+    });
+
+    act(() => {
+      expect(
+        useWorkspaceAuthStore
+          .getState()
+          .updateTokens(SESSION.accountId, { accessToken: "refreshed-token" }),
+      ).toBe(true);
+    });
+
+    expect(result.current.workspaceRightPanelStreamUuid).toBe(STREAM_UUID);
+    expect(result.current.workspaceRightPanelInfo).toMatchObject({
+      streamUuid: STREAM_UUID,
+      members: [expect.objectContaining({ name: "Alice Stone" })],
+    });
+  });
+
   it("opens a current-owner profile on Inbox without a conversation", () => {
     const { result } = renderHook(() =>
       useLayoutRightPanelShell(
@@ -278,8 +321,12 @@ describe("useLayoutRightPanelShell", () => {
   it.each(["inbox", "stream"] as const)(
     "hides stale profile data on the %s route during an account switch",
     (kind) => {
-      const { result } = renderHook(() =>
-        useLayoutRightPanelShell(
+      useRightDrawerStore.getState().openWorkspaceUserProfile(DIRECT_USER_UUID);
+      const { result } = renderHook(() => {
+        const rightDrawerWorkspaceUserUuidOverride = useRightDrawerView(
+          (drawer) => drawer.workspaceUserUuidOverride,
+        );
+        return useLayoutRightPanelShell(
           buildParams({
             workspaceRoute: {
               kind,
@@ -287,11 +334,10 @@ describe("useLayoutRightPanelShell", () => {
               projectId: "project-a",
               streamUuid: STREAM_UUID,
             },
-            rightDrawerWorkspaceUserUuidOverride: DIRECT_USER_UUID,
-            rightDrawerWorkspaceUserOwnerKey: OWNER_KEY,
+            rightDrawerWorkspaceUserUuidOverride,
           }),
-        ),
-      );
+        );
+      });
       expect(result.current.workspaceRightPanelInfo?.kind).toBe("userProfile");
 
       act(() => {

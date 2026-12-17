@@ -958,7 +958,10 @@ describe("WorkspaceSidebar context menu", () => {
     fireEvent.contextMenu(screen.getByRole("link", { name: /engineering/i }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /members/i }));
 
-    expect(openInfo).toHaveBeenCalledTimes(1);
+    expect(openInfo).toHaveBeenCalledExactlyOnceWith({
+      streamUuid: STREAM_UUID,
+      section: "members",
+    });
     expect(setOpen).not.toHaveBeenCalled();
     expectNoWorkspaceActionRequests();
   });

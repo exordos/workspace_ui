@@ -26,6 +26,7 @@ import { parseWorkspaceMessengerRoute } from "~/shared/lib/workspace-messenger-r
 import type { StreamEntryInternal } from "~/shared/types/sidebar-chat";
 import {
   useRightDrawerStore,
+  useRightDrawerView,
   sameRightDrawerChatScope,
   type RightDrawerAccountScreen,
 } from "~/widgets/right-panel/right-drawer.model";
@@ -46,7 +47,6 @@ import { shouldEnableLayoutNotificationPermission } from "./layout-notification-
 import { useLayoutNotificationPermission } from "./layout-notification-permission.hook";
 import { useLayoutOnlineStatus } from "./layout-online-status.hook";
 import { LayoutProfileShareLink } from "./layout-profile-share-link.ui";
-import { useLayoutResetRightDrawerOnOwnerChange } from "./layout-reset-right-drawer-on-owner-change.hook";
 import { useLayoutRightPanelShell } from "./layout-right-panel-shell.hook";
 import { useLayoutShortcuts } from "./layout-shortcuts.hook";
 import { resolveLayoutTopBannerKind } from "./layout-top-banner.lib";
@@ -104,26 +104,29 @@ export const Layout: React.FC<{
   const unreadMentionsCount = useActivityStore((state) => state.unreadMentionsCount);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const sidebarSearchRef = useRef<SidebarSearchHandle>(null);
-  const rightDrawerOpen = useRightDrawerStore((s) => s.open);
+  const {
+    open: rightDrawerOpen,
+    layers: rightDrawerLayers,
+    mode: rightDrawerMode,
+    accountScreen: rightDrawerAccountScreen,
+    chatScreen: rightDrawerChatScreen,
+    membersRequest: rightDrawerMembersRequest,
+    userIdOverride: rightDrawerUserIdOverride,
+    workspaceUserUuidOverride: rightDrawerWorkspaceUserUuidOverride,
+  } = useRightDrawerView((drawer) => drawer);
+  const rightDrawerChatTarget = rightDrawerLayers.find(
+    ({ kind }) => kind === "chat-info",
+  )?.chatTarget;
+  const activeRightDrawerLayer = rightDrawerLayers.at(-1);
+  const rightDrawerActiveLayerKind = activeRightDrawerLayer?.kind ?? null;
+  const rightDrawerCanGoBack = (activeRightDrawerLayer?.screens.length ?? 0) > 1;
   const setRightDrawerOpen = useRightDrawerStore((s) => s.setOpen);
   const closeCurrentRightDrawer = useRightDrawerStore((s) => s.closeCurrent);
-  const clearRightDrawer = useRightDrawerStore((s) => s.clearAll);
   const backRightDrawer = useRightDrawerStore((s) => s.back);
   const toggleRightDrawerChatInfo = useRightDrawerStore((s) => s.toggleChatInfo);
-  const rightDrawerMode = useRightDrawerStore((s) => s.mode);
-  const rightDrawerAccountScreen = useRightDrawerStore((s) => s.accountScreen);
-  const rightDrawerChatScreen = useRightDrawerStore((s) => s.chatScreen);
+  const completeMembersRequest = useRightDrawerStore((s) => s.completeMembersRequest);
   const openRightDrawerChatScreen = useRightDrawerStore((s) => s.openChatScreen);
   const resetRightDrawerChatScreens = useRightDrawerStore((s) => s.resetChatScreens);
-  const rightDrawerActiveLayerKind = useRightDrawerStore((s) => s.layers.at(-1)?.kind ?? null);
-  const rightDrawerCanGoBack = useRightDrawerStore(
-    (s) => (s.layers.at(-1)?.screens.length ?? 0) > 1,
-  );
-  const rightDrawerUserIdOverride = useRightDrawerStore((s) => s.userIdOverride);
-  const rightDrawerWorkspaceUserUuidOverride = useRightDrawerStore(
-    (s) => s.workspaceUserUuidOverride,
-  );
-  const rightDrawerWorkspaceUserOwnerKey = useRightDrawerStore((s) => s.workspaceUserOwnerKey);
   const openRightDrawerInfo = useRightDrawerStore((s) => s.openInfo);
   const openRightDrawerUserProfile = useRightDrawerStore((s) => s.openUserProfile);
   const openWorkspaceUserProfile = useRightDrawerStore((s) => s.openWorkspaceUserProfile);
@@ -143,11 +146,24 @@ export const Layout: React.FC<{
     [location.pathname],
   );
   const workspaceMessengerActive = workspaceMessengerRoute != null;
+  const activeWorkspaceStreamUuid =
+    workspaceMessengerRoute?.kind === "stream" || workspaceMessengerRoute?.kind === "topic"
+      ? workspaceMessengerRoute.streamUuid
+      : null;
+  const showingOtherChatInfo =
+    rightDrawerChatTarget != null && rightDrawerChatTarget.streamUuid !== activeWorkspaceStreamUuid;
+  const handleToggleRightDrawerChatInfo = useCallback(() => {
+    if (showingOtherChatInfo) openRightDrawerInfo();
+    else toggleRightDrawerChatInfo();
+  }, [openRightDrawerInfo, showingOtherChatInfo, toggleRightDrawerChatInfo]);
   const currentReauthAccount = useWorkspaceAuthStore((state) =>
     state.reauthRequiredAccounts.find((account) => account.accountId === state.currentAccountId),
   );
-  const currentWorkspaceRuntimeContext = useWorkspaceAuthStore(
-    useShallow(selectCurrentWorkspaceRuntimeContext),
+  const { currentWorkspaceRuntimeContext, sessionSelectionGeneration } = useWorkspaceAuthStore(
+    useShallow((state) => ({
+      currentWorkspaceRuntimeContext: selectCurrentWorkspaceRuntimeContext(state),
+      sessionSelectionGeneration: state.sessionSelectionGeneration,
+    })),
   );
   const workspaceRouteReady =
     workspaceMessengerRoute != null &&
@@ -187,11 +203,6 @@ export const Layout: React.FC<{
   const handleOpenAccountAbout = useCallback(() => {
     openRightDrawerAccountScreen("about");
   }, [openRightDrawerAccountScreen]);
-
-  useLayoutResetRightDrawerOnOwnerChange({
-    currentOwnerKey: currentWorkspaceOwnerKey,
-    closeRightDrawer: clearRightDrawer,
-  });
 
   const showFullscreenLoader = false;
   const showConnectionBlocked = false;
@@ -252,6 +263,8 @@ export const Layout: React.FC<{
     participantsCount,
     onlineCount,
     workspaceRightPanelInfo,
+    workspaceRightPanelStreamUuid,
+    canScrollToMembers,
   } = useLayoutRightPanelShell({
     streamsFromStore,
     dmsFromStore,
@@ -264,39 +277,28 @@ export const Layout: React.FC<{
     rightDrawerMode,
     rightDrawerUserIdOverride,
     rightDrawerWorkspaceUserUuidOverride,
-    rightDrawerWorkspaceUserOwnerKey,
+    rightDrawerChatTarget,
     mutedStreamIds,
     usersMapForRightDrawer,
     workspaceRoute: workspaceMessengerRoute,
   });
 
-  let rightDrawerChatStreamUuid: string | null | undefined = null;
-  if (workspaceMessengerRoute?.kind === "stream" || workspaceMessengerRoute?.kind === "topic") {
-    rightDrawerChatStreamUuid = workspaceMessengerRoute.streamUuid;
-  } else if (
-    workspaceRightPanelInfo?.kind === "channel" ||
-    workspaceRightPanelInfo?.kind === "directPrivate"
-  ) {
-    rightDrawerChatStreamUuid = workspaceRightPanelInfo.streamUuid;
-  }
-  const rightDrawerRuntimeGeneration = currentWorkspaceRuntimeContext?.runtimeGeneration;
   const rightDrawerChatScope = useMemo(
     () =>
       workspaceRouteReady &&
       currentWorkspaceOwnerKey != null &&
-      rightDrawerRuntimeGeneration != null &&
-      rightDrawerChatStreamUuid != null
+      workspaceRightPanelStreamUuid != null
         ? {
             ownerKey: currentWorkspaceOwnerKey,
-            runtimeGeneration: rightDrawerRuntimeGeneration,
-            streamUuid: rightDrawerChatStreamUuid,
+            sessionSelectionGeneration,
+            streamUuid: workspaceRightPanelStreamUuid,
           }
         : null,
     [
       workspaceRouteReady,
       currentWorkspaceOwnerKey,
-      rightDrawerRuntimeGeneration,
-      rightDrawerChatStreamUuid,
+      sessionSelectionGeneration,
+      workspaceRightPanelStreamUuid,
     ],
   );
   const scopedRightDrawerChatScreen = sameRightDrawerChatScope(
@@ -314,6 +316,13 @@ export const Layout: React.FC<{
         openRightDrawerChatScreen({ ...rightDrawerChatScope, screen, keyUuid });
     },
     [rightDrawerChatScope, openRightDrawerChatScreen],
+  );
+  const onMembersScroll = useMemo(
+    () =>
+      rightDrawerMembersRequest == null
+        ? undefined
+        : () => completeMembersRequest(rightDrawerMembersRequest),
+    [completeMembersRequest, rightDrawerMembersRequest],
   );
 
   const topBannerKind = useMemo(
@@ -358,9 +367,11 @@ export const Layout: React.FC<{
             reauthAccount={currentReauthAccount}
             openSearch={openSearch}
             rightDrawerOpen={rightDrawerOpen}
-            rightDrawerChatInfoOpen={rightDrawerOpen && rightDrawerActiveLayerKind === "chat-info"}
+            rightDrawerChatInfoOpen={
+              rightDrawerOpen && rightDrawerActiveLayerKind === "chat-info" && !showingOtherChatInfo
+            }
             setRightDrawerOpen={setRightDrawerOpen}
-            toggleRightDrawerChatInfo={toggleRightDrawerChatInfo}
+            toggleRightDrawerChatInfo={handleToggleRightDrawerChatInfo}
             closeCurrentRightDrawer={closeCurrentRightDrawer}
             openRightDrawerInfo={openRightDrawerInfo}
             openRightDrawerUserProfile={openRightDrawerUserProfile}
@@ -373,6 +384,9 @@ export const Layout: React.FC<{
             rightDrawerAccountScreen={rightDrawerAccountScreen}
             rightDrawerChatScreen={scopedRightDrawerChatScreen}
             onChatScreenChange={handleChatScreenChange}
+            onMembersScroll={
+              rightDrawerChatScope != null && canScrollToMembers ? onMembersScroll : undefined
+            }
             rightDrawerCanGoBack={rightDrawerCanGoBack}
             onCloseRightDrawer={closeCurrentRightDrawer}
             onBackRightDrawer={rightDrawerCanGoBack ? backRightDrawer : undefined}

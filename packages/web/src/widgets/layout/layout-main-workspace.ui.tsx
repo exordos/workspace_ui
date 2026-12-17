@@ -26,6 +26,7 @@ export const LayoutMainWorkspace = React.memo(function LayoutMainWorkspace({
   rightDrawerAccountScreen,
   rightDrawerChatScreen,
   onChatScreenChange,
+  onMembersScroll,
   rightDrawerCanGoBack,
   onCloseRightDrawer,
   onBackRightDrawer,
@@ -112,6 +113,7 @@ export const LayoutMainWorkspace = React.memo(function LayoutMainWorkspace({
               chatScreen={rightDrawerChatScreen?.screen}
               selectedLocalKeyUuid={rightDrawerChatScreen?.keyUuid}
               onChatScreenChange={onChatScreenChange}
+              onMembersScroll={onMembersScroll}
               onAccountScreenChange={onAccountScreenChange}
               onOpenSettingsDrawer={onOpenSettingsDrawer}
               onOpenAboutDrawer={onOpenAboutDrawer}

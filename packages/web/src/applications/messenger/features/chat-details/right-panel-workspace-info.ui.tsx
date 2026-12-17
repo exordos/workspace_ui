@@ -58,6 +58,7 @@ import { WorkspaceMemberCard } from "~/shared/ui/workspace-member-card";
 import { RightPanelUserProfile } from "../../../../widgets/right-panel/right-panel-user-profile.ui";
 import { useChatDmCallBridgeStore } from "./call-bridge/chat-dm-call-bridge.model";
 import { EncryptedChatInfoConnected } from "./encrypted-chat-info/encrypted-chat-info-connected.ui";
+import { useMembersAnchor } from "./members-anchor.hook";
 import { StreamNotificationLevelSwitch } from "./mute-chat/stream-notification-level-switch.ui";
 import { RightPanelTopicList } from "./right-panel-topic-list.ui";
 import { RightPanelTopicSummary } from "./right-panel-topic-summary.ui";
@@ -69,6 +70,7 @@ export interface RightPanelWorkspaceInfoProps {
   chatScreen?: EncryptedChatInfoScreen;
   selectedLocalKeyUuid?: string;
   onChatScreenChange?: (screen: EncryptedChatInfoScreen, keyUuid?: string) => void;
+  onMembersScroll?: () => void;
   info: WorkspaceRightPanelInfoView;
   onClose?: () => void;
 }
@@ -325,7 +327,9 @@ const RightPanelWorkspaceChannelInfo: React.FC<{
   info: WorkspaceRightPanelChannelInfoView;
   encryptionKeysRow?: React.ReactNode;
   renderContent?: (actions: WorkspaceChannelMemberActions) => React.ReactNode;
-}> = ({ info, encryptionKeysRow, renderContent }) => {
+  onMembersScroll?: () => void;
+}> = ({ info, encryptionKeysRow, renderContent, onMembersScroll }) => {
+  const membersAnchor = useMembersAnchor<HTMLDivElement>(onMembersScroll);
   const navigate = useNavigate();
   const [notificationActionState, setNotificationActionState] = useState<NotificationActionState>(
     () => createNotificationActionState(info.streamUuid),
@@ -745,7 +749,7 @@ const RightPanelWorkspaceChannelInfo: React.FC<{
           onOpenTopic={handleOpenTopic}
         />
 
-        <div>
+        <div ref={membersAnchor}>
           {/* Members block: title + person_add only (no leading profile icon). Hit area 32×32. */}
           <h3 className="mb-3 flex h-8 items-center justify-between px-2 text-sm font-medium normal-case text-text-primary">
             {t("channel.members")}
@@ -822,6 +826,7 @@ export const RightPanelWorkspaceInfo: React.FC<RightPanelWorkspaceInfoProps> = (
   chatScreen,
   selectedLocalKeyUuid,
   onChatScreenChange,
+  onMembersScroll,
 }) => {
   const streamUuid =
     info.kind === "channel" || info.kind === "directPrivate" ? info.streamUuid : null;
@@ -863,6 +868,7 @@ export const RightPanelWorkspaceInfo: React.FC<RightPanelWorkspaceInfoProps> = (
             : (keyUuid) => onChatScreenChange("local-key", keyUuid)
         }
         onScreenChange={onChatScreenChange}
+        onMembersScroll={onMembersScroll}
         onClose={onClose}
         onCall={onCall}
         onAddMember={actions?.onAddMember}
@@ -898,7 +904,13 @@ export const RightPanelWorkspaceInfo: React.FC<RightPanelWorkspaceInfoProps> = (
       />
     ) : null;
   if (info.kind === "channel") {
-    return <RightPanelWorkspaceChannelInfo info={info} encryptionKeysRow={encryptionKeysRow} />;
+    return (
+      <RightPanelWorkspaceChannelInfo
+        info={info}
+        encryptionKeysRow={encryptionKeysRow}
+        onMembersScroll={onMembersScroll}
+      />
+    );
   }
   const directInfo = <RightPanelWorkspaceDirectPrivateInfo info={info} />;
   return encryptionKeysRow != null ? (

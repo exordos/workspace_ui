@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   selectWorkspaceRightPanelInfoView,
   type WorkspaceRightPanelInfoView,
@@ -7,6 +7,7 @@ import type {
   SidebarChat,
   StreamWithLast,
 } from "~/applications/messenger/features/sidebar/sidebar.types";
+import { useChatRouteMembership } from "~/applications/messenger/model/chats/chat-commands";
 import { useChatsCatalog } from "~/applications/messenger/model/chats/chats";
 import { useMessageIndex } from "~/applications/messenger/model/messages/messages-consumers";
 import type {
@@ -23,7 +24,10 @@ import { useUsersById, useUsersOwnerKey } from "~/modules/users/users";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceMessengerRouteMatch } from "~/shared/lib/workspace-messenger-route.lib";
 import type { StreamEntryInternal } from "~/shared/types/sidebar-chat";
-import type { RightDrawerMode } from "~/widgets/right-panel/right-drawer.model";
+import type {
+  RightDrawerChatScope,
+  RightDrawerMode,
+} from "~/widgets/right-panel/right-drawer.model";
 import { useLayoutRightDrawerContext } from "./layout-right-drawer-context.hook";
 import { resolveLayoutRightPanelTitle } from "./layout-right-drawer-title.lib";
 
@@ -41,7 +45,7 @@ export interface UseLayoutRightPanelShellParams {
   rightDrawerMode: RightDrawerMode;
   rightDrawerUserIdOverride: number | null;
   rightDrawerWorkspaceUserUuidOverride: MessengerUuid | null;
-  rightDrawerWorkspaceUserOwnerKey?: string | null;
+  rightDrawerChatTarget?: RightDrawerChatScope;
   mutedStreamIds: Set<number>;
   usersMapForRightDrawer: Map<number, { full_name?: string; email?: string }>;
   workspaceRoute: WorkspaceMessengerRouteMatch | null;
@@ -55,6 +59,8 @@ export interface LayoutRightPanelShellResult {
   participantsCount: number;
   onlineCount: number;
   workspaceRightPanelInfo: WorkspaceRightPanelInfoView | null;
+  workspaceRightPanelStreamUuid: MessengerUuid | null;
+  canScrollToMembers: boolean;
 }
 
 export function useLayoutRightPanelShell(
@@ -72,7 +78,7 @@ export function useLayoutRightPanelShell(
     rightDrawerMode,
     rightDrawerUserIdOverride,
     rightDrawerWorkspaceUserUuidOverride,
-    rightDrawerWorkspaceUserOwnerKey,
+    rightDrawerChatTarget,
     usersMapForRightDrawer,
     workspaceRoute,
   } = params;
@@ -100,6 +106,7 @@ export function useLayoutRightPanelShell(
 
   const workspaceConversationsById = useChatsCatalog((state) => state.conversationsById);
   const workspaceStreamsById = useChatsCatalog((state) => state.streamsById);
+  const workspaceCatalogOwnerKey = useChatsCatalog((state) => state.ownerKey);
   const workspaceTopicsById = useChatsCatalog((state) => state.topicsById);
   const workspaceTopicIds = useChatsCatalog((state) => state.topicIds);
   const workspaceStreamBindingsById = useChatsCatalog((state) => state.streamBindingsById);
@@ -121,13 +128,70 @@ export function useLayoutRightPanelShell(
   const workspaceCurrentUserUuid = workspaceRuntimeContext?.userUuid ?? null;
   const workspaceOwnerKey =
     workspaceRuntimeContext == null ? null : workspaceRuntimeOwnerKey(workspaceRuntimeContext);
+  const workspacePanelRoute = useMemo<WorkspaceMessengerRouteMatch | null>(() => {
+    if (rightDrawerChatTarget == null) return workspaceRoute;
+    if (
+      workspaceRoute == null ||
+      workspaceRuntimeContext == null ||
+      workspaceOwnerKey == null ||
+      workspaceRoute.orgId !== workspaceRuntimeContext.organizationId ||
+      workspaceRoute.projectId !== workspaceRuntimeContext.projectId ||
+      workspaceCatalogOwnerKey !== workspaceOwnerKey
+    ) {
+      return null;
+    }
+
+    const { streamUuid } = rightDrawerChatTarget;
+    if (
+      rightDrawerChatTarget.ownerKey !== workspaceOwnerKey ||
+      workspaceStreamsById[streamUuid] == null
+    ) {
+      return null;
+    }
+    if (
+      (workspaceRoute.kind === "stream" || workspaceRoute.kind === "topic") &&
+      workspaceRoute.streamUuid === streamUuid
+    ) {
+      return workspaceRoute;
+    }
+    return {
+      kind: "stream",
+      orgId: workspaceRoute.orgId,
+      projectId: workspaceRoute.projectId,
+      streamUuid,
+    };
+  }, [
+    rightDrawerChatTarget,
+    workspaceRoute,
+    workspaceCatalogOwnerKey,
+    workspaceOwnerKey,
+    workspaceRuntimeContext,
+    workspaceStreamsById,
+  ]);
+  const workspaceRightPanelStreamUuid =
+    workspacePanelRoute?.kind === "stream" || workspacePanelRoute?.kind === "topic"
+      ? workspacePanelRoute.streamUuid
+      : null;
+  const membersLoaded = useChatsCatalog(
+    (state) =>
+      workspaceRightPanelStreamUuid != null &&
+      state.streamBindingsLoadedByStreamId[workspaceRightPanelStreamUuid] === true,
+  );
+  const [settledChatTarget, setSettledChatTarget] = useState<RightDrawerChatScope>();
+  const onMembershipSettled = useCallback(
+    () => setSettledChatTarget(rightDrawerChatTarget),
+    [rightDrawerChatTarget],
+  );
+  useChatRouteMembership({
+    route: workspacePanelRoute,
+    enabled: rightDrawerOpen && rightDrawerChatTarget != null && rightDrawerMode === "info",
+    onSettled: onMembershipSettled,
+  });
   const canSelectWorkspaceProfile =
     workspaceRuntimeContext != null &&
     workspaceRoute?.orgId === workspaceRuntimeContext.organizationId &&
     workspaceRoute.projectId === workspaceRuntimeContext.projectId &&
-    workspaceUsersOwnerKey === workspaceOwnerKey &&
-    (rightDrawerWorkspaceUserOwnerKey == null ||
-      rightDrawerWorkspaceUserOwnerKey === workspaceOwnerKey);
+    workspaceUsersOwnerKey === workspaceOwnerKey;
   const hasUnavailableProfileOverride =
     (rightDrawerWorkspaceUserUuidOverride?.trim().length ?? 0) > 0 && !canSelectWorkspaceProfile;
   const shouldSelectWorkspaceTopicMessages =
@@ -143,7 +207,6 @@ export function useLayoutRightPanelShell(
   // Workspace right panel reads chat structure from messenger store and user cards
   // from the new user store.
   const workspaceRightPanelInfo = useMemo(() => {
-    // Suppress the old card during the render before the owner-change effect closes it.
     if (hasUnavailableProfileOverride) return null;
     return selectWorkspaceRightPanelInfoView(
       {
@@ -155,7 +218,7 @@ export function useLayoutRightPanelShell(
         streamBindingIdsByStreamId: workspaceStreamBindingIdsByStreamId,
       },
       {
-        route: workspaceRoute,
+        route: rightDrawerWorkspaceUserUuidOverride == null ? workspacePanelRoute : workspaceRoute,
         usersById: workspaceUsersById,
         fallbackTitle: rightDrawerTitle || t("chat.generalChat"),
         currentUserUuid: workspaceCurrentUserUuid,
@@ -169,6 +232,7 @@ export function useLayoutRightPanelShell(
     hasUnavailableProfileOverride,
     rightDrawerTitle,
     workspaceConversationsById,
+    workspacePanelRoute,
     workspaceRoute,
     workspaceStreamBindingIdsByStreamId,
     workspaceStreamBindingsById,
@@ -219,5 +283,8 @@ export function useLayoutRightPanelShell(
     participantsCount: workspaceParticipantsCount ?? 0,
     onlineCount: workspaceOnlineCount ?? 0,
     workspaceRightPanelInfo: effectiveWorkspaceRightPanelInfo,
+    workspaceRightPanelStreamUuid,
+    canScrollToMembers:
+      rightDrawerChatTarget == null || membersLoaded || settledChatTarget === rightDrawerChatTarget,
   };
 }

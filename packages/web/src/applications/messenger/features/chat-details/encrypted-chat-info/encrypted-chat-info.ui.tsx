@@ -9,6 +9,7 @@ import { PanelMenuRow } from "~/shared/ui/panel-menu-row";
 import { ScrollArea } from "~/shared/ui/scroll-area";
 import { SelectableRow } from "~/shared/ui/selectable-row";
 import { WorkspaceMemberCard } from "~/shared/ui/workspace-member-card";
+import { useMembersAnchor } from "../members-anchor.hook";
 import cachedUrl from "./assets/cached.svg";
 import settingsUrl from "./assets/instant-mix.svg";
 import type {
@@ -438,8 +439,13 @@ function ChannelSettings(props: EncryptedChatInfoProps) {
   );
 }
 function MemberList(props: EncryptedChatInfoProps) {
+  const membersAnchor = useMembersAnchor<HTMLElement>(props.onMembersScroll);
   return (
-    <section className="border-t border-border-subtle pt-5" aria-label={t("channel.members")}>
+    <section
+      ref={membersAnchor}
+      className="border-t border-border-subtle pt-5"
+      aria-label={t("channel.members")}
+    >
       <h3 className="mb-3 flex h-8 items-center justify-between px-4 text-base font-medium">
         {t("channel.members")}
         {props.onAddMember != null ? (

@@ -5,14 +5,14 @@ import type { MessengerStream } from "~/applications/messenger/model/messenger.t
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { setLocale, useTranslation } from "~/i18n/i18n";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
+import { Sidebar } from "~/shared/ui/sidebar";
+import type { SidebarResize } from "~/shared/ui/sidebar";
 import { LayoutMainWorkspace } from "./layout-main-workspace.ui";
 import {
   LAYOUT_SIDEBAR_WIDTH_STORAGE_KEY,
   getLayoutSidebarWidthBounds,
 } from "./layout-sidebar-width.lib";
 import type { LayoutMainWorkspaceProps } from "./layout-main-workspace.types";
-import { Sidebar } from "~/shared/ui/sidebar";
-import type { SidebarResize } from "~/shared/ui/sidebar";
 import type { ReactNode } from "react";
 
 vi.mock("react-router-dom", () => ({
@@ -235,7 +235,7 @@ describe("LayoutMainWorkspace", () => {
         {...props}
         rightDrawerChatScreen={{
           ownerKey,
-          runtimeGeneration: runtime.runtimeGeneration,
+          sessionSelectionGeneration: useWorkspaceAuthStore.getState().sessionSelectionGeneration,
           streamUuid,
           screen: "key",
         }}

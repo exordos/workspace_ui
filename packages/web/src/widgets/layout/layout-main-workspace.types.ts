@@ -18,6 +18,7 @@ export interface LayoutMainWorkspaceProps {
   rightDrawerAccountScreen: RightDrawerAccountScreen | null;
   rightDrawerChatScreen?: RightDrawerChatScreen | null;
   onChatScreenChange?: (screen: EncryptedChatInfoScreen, keyUuid?: string) => void;
+  onMembersScroll?: () => void;
   rightDrawerCanGoBack: boolean;
   onCloseRightDrawer: () => void;
   /** Shell back control for the active layer's internal screen history. */

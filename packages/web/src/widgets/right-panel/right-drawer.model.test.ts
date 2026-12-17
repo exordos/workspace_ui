@@ -1,10 +1,25 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
+import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
+import { createSession } from "~/test/workspace-session.fixture";
 import { useRightDrawerStore } from "./right-drawer.model";
 
-const reset = () => useRightDrawerStore.getState().clearAll();
+const SESSION = createSession("a");
 
 describe("useRightDrawerStore navigation", () => {
-  afterEach(reset);
+  beforeEach(() => useWorkspaceAuthStore.getState().setSession(SESSION));
+  afterEach(() => {
+    useWorkspaceAuthStore.getState().clear();
+    useRightDrawerStore.getState().clearAll();
+  });
+
+  function chatScope(streamUuid = "stream") {
+    return {
+      streamUuid,
+      ownerKey: workspaceRuntimeOwnerKey(SESSION),
+      sessionSelectionGeneration: useWorkspaceAuthStore.getState().sessionSelectionGeneration,
+    };
+  }
 
   it("collapses and expands without deleting layer or screen history", () => {
     const store = useRightDrawerStore.getState();
@@ -171,6 +186,30 @@ describe("useRightDrawerStore navigation", () => {
     ]);
   });
 
+  it("replaces a background chat panel and gives each Members click a fresh request", () => {
+    const store = useRightDrawerStore.getState();
+    store.openInfo({ streamUuid: "chat-a" });
+    store.openUserProfile(42);
+    store.openUserMenu();
+    store.openInfo({ streamUuid: "chat-b", section: "members" });
+
+    expect(useRightDrawerStore.getState().userIdOverride).toBeNull();
+    expect(useRightDrawerStore.getState().layers.at(-1)?.chatTarget?.streamUuid).toBe("chat-b");
+    const firstRequest = useRightDrawerStore.getState().membersRequest!;
+
+    store.openInfo({ streamUuid: "chat-b", section: "members" });
+    const secondRequest = useRightDrawerStore.getState().membersRequest!;
+    expect(secondRequest).not.toBe(firstRequest);
+    store.completeMembersRequest(firstRequest);
+    expect(useRightDrawerStore.getState().membersRequest).toBe(secondRequest);
+    store.completeMembersRequest(secondRequest);
+    expect(useRightDrawerStore.getState().membersRequest).toBeUndefined();
+
+    store.openUserMenu();
+    store.openInfo();
+    expect(useRightDrawerStore.getState().layers.at(-1)?.chatTarget).toBeUndefined();
+  });
+
   it("keeps profiles inside chat history for Back and supports UUID and legacy ids", () => {
     const store = useRightDrawerStore.getState();
     store.openInfo();
@@ -208,7 +247,7 @@ describe("useRightDrawerStore navigation", () => {
   });
   it("preserves encrypted chat screens across collapse and account layers; Back walks the three screens", () => {
     const store = useRightDrawerStore.getState();
-    const scope = { ownerKey: "owner", runtimeGeneration: 1, streamUuid: "stream" };
+    const scope = chatScope();
     store.openInfo();
     store.openChatScreen({ ...scope, screen: "settings" });
     store.openChatScreen({ ...scope, screen: "key" });
@@ -224,9 +263,9 @@ describe("useRightDrawerStore navigation", () => {
     expect(useRightDrawerStore.getState().chatScreen).toBeNull();
     expect(useRightDrawerStore.getState().layers.at(-1)?.screens).toHaveLength(1);
   });
-  it("retains navigation for the same stream and resets hidden chat screens on a stream/runtime change", () => {
+  it("retains navigation for the same stream and resets hidden chat screens on a stream change", () => {
     const store = useRightDrawerStore.getState();
-    const scope = { ownerKey: "owner", runtimeGeneration: 1, streamUuid: "stream" };
+    const scope = chatScope();
     store.openInfo();
     store.openChatScreen({ ...scope, screen: "settings" });
     store.openChatScreen({ ...scope, screen: "key" });
@@ -238,16 +277,10 @@ describe("useRightDrawerStore navigation", () => {
     store.closeCurrent();
     expect(useRightDrawerStore.getState().chatScreen).toBeNull();
     expect(useRightDrawerStore.getState().layers.at(-1)?.screens).toHaveLength(1);
-    store.openChatScreen({ ...scope, screen: "key" });
-    store.resetChatScreens({ ...scope, runtimeGeneration: 2 });
-    expect(useRightDrawerStore.getState().chatScreen).toBeNull();
-    store.openChatScreen({ ...scope, screen: "key" });
-    store.resetChatScreens({ ...scope, ownerKey: "other-owner" });
-    expect(useRightDrawerStore.getState().chatScreen).toBeNull();
   });
   it("keeps local-key UUIDs distinct and returns to the existing list without a Back loop", () => {
     const store = useRightDrawerStore.getState();
-    const scope = { ownerKey: "owner", runtimeGeneration: 1, streamUuid: "stream" };
+    const scope = chatScope();
     store.openInfo();
     store.openChatScreen({ ...scope, screen: "settings" });
     store.openChatScreen({ ...scope, screen: "key" });
@@ -260,8 +293,62 @@ describe("useRightDrawerStore navigation", () => {
     expect(useRightDrawerStore.getState().layers.at(-1)?.screens).toHaveLength(3);
     store.back();
     expect(useRightDrawerStore.getState().chatScreen?.screen).toBe("settings");
-    store.openChatScreen({ ...scope, screen: "local-key", keyUuid: "historical-a" });
-    store.resetChatScreens({ ...scope, runtimeGeneration: 2 });
-    expect(useRightDrawerStore.getState().chatScreen).toBeNull();
+  });
+
+  it("preserves the selected channel, profile and Back history through token refresh", () => {
+    const auth = useWorkspaceAuthStore.getState();
+    const store = useRightDrawerStore.getState();
+    const scope = chatScope();
+    const runtimeBeforeRefresh = auth.getCurrentRuntimeContext();
+    store.openInfo({ streamUuid: scope.streamUuid, section: "members" });
+    store.openChatScreen({ ...scope, screen: "settings" });
+    store.openWorkspaceUserProfile("profile-uuid");
+
+    expect(auth.updateTokens(SESSION.accountId, { accessToken: "refreshed-token" })).toBe(true);
+    expect(auth.getCurrentRuntimeContext()?.runtimeGeneration).not.toBe(
+      runtimeBeforeRefresh?.runtimeGeneration,
+    );
+    store.resetChatScreens(chatScope());
+    expect(useRightDrawerStore.getState().workspaceUserUuidOverride).toBe("profile-uuid");
+    store.back();
+    expect(useRightDrawerStore.getState().chatScreen?.screen).toBe("settings");
+    store.back();
+    expect(useRightDrawerStore.getState().layers.at(-1)?.chatTarget).toEqual(scope);
+    expect(useRightDrawerStore.getState().membersRequest).toBeTypeOf("symbol");
+  });
+
+  it("clears the stack on each selection change and rejects nested screens from an old login", () => {
+    const auth = useWorkspaceAuthStore.getState();
+    const store = useRightDrawerStore.getState();
+    const sessionB = createSession("b");
+    auth.setSession(sessionB);
+    auth.setCurrentAccountId(SESSION.accountId);
+    const oldScope = chatScope();
+    store.openInfo({ streamUuid: oldScope.streamUuid });
+    store.openChatScreen({ ...oldScope, screen: "key" });
+    store.openUserMenu();
+
+    auth.setCurrentAccountId(sessionB.accountId);
+    expect(useRightDrawerStore.getState()).toMatchObject({ open: false, layers: [] });
+    store.openUserMenu();
+    auth.setCurrentAccountId(SESSION.accountId);
+    expect(useRightDrawerStore.getState()).toMatchObject({ open: false, layers: [] });
+
+    store.openInfo({ streamUuid: oldScope.streamUuid, section: "members" });
+    store.openWorkspaceUserProfile("profile-uuid");
+    const scopeBeforeReplacement = chatScope();
+    auth.setSession(SESSION);
+    expect(useRightDrawerStore.getState()).toMatchObject({
+      open: false,
+      layers: [],
+      sessionScope: { ownerKey: scopeBeforeReplacement.ownerKey },
+    });
+
+    store.openInfo({ streamUuid: oldScope.streamUuid });
+    auth.clear();
+    expect(useRightDrawerStore.getState()).toMatchObject({ open: false, layers: [] });
+    auth.setSession(SESSION);
+    store.openChatScreen({ ...scopeBeforeReplacement, screen: "key" });
+    expect(useRightDrawerStore.getState()).toMatchObject({ open: false, layers: [] });
   });
 });
