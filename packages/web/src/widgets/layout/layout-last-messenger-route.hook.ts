@@ -1,5 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
+import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
+import { isWorkspaceRuntimeRequestContextCurrent } from "~/platform/sessions/workspace-runtime.lib";
+import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
 import { LAST_MESSENGER_ROUTE_PERSIST_DEBOUNCE_MS } from "~/shared/config/constants";
 import {
   extractPersistableMessengerChatPath,
@@ -12,23 +15,27 @@ import {
  * Writes are debounced + deduped to avoid flooding localStorage when the user
  * scrolls through topics or rapidly switches between chats.
  */
-export function useLayoutLastMessengerRoutePersistence(currentInstanceId: string | null): void {
+export function useLayoutLastMessengerRoutePersistence(
+  context: WorkspaceRuntimeContext | null,
+): void {
   const location = useLocation();
-  const lastSavedRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (currentInstanceId == null) return;
+    if (context == null) return;
     const path = extractPersistableMessengerChatPath(location.pathname);
     if (path == null) return;
 
-    const key = `${currentInstanceId}|${path}`;
-    if (lastSavedRef.current === key) return;
-
     const timer = setTimeout(() => {
-      saveLastMessengerRoute(currentInstanceId, path);
-      lastSavedRef.current = key;
+      if (
+        !isWorkspaceRuntimeRequestContextCurrent(
+          context,
+          useWorkspaceAuthStore.getState().getCurrentRuntimeContext,
+        )
+      )
+        return;
+      saveLastMessengerRoute(context.instanceId, path);
     }, LAST_MESSENGER_ROUTE_PERSIST_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [currentInstanceId, location.pathname]);
+  }, [context, location.pathname]);
 }

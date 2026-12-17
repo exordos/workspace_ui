@@ -1,10 +1,14 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useThemeStore } from "~/entities/theme/theme.model";
 import { useSettingsStore } from "~/features/settings/settings.model";
 import { setLocale } from "~/i18n/i18n";
 import { renderWithProviders } from "~/test/render";
+import {
+  resetWorkspaceSessionScope,
+  setWorkspaceSessionScope,
+} from "~/test/workspace-session.fixture";
 import { RightPanelUserAppearance, RightPanelUserSettings } from "./right-panel-user-settings.ui";
 
 vi.mock("~/shared/lib/notification-sound", () => ({
@@ -23,11 +27,15 @@ vi.mock("~/shared/lib/electron", async (importOriginal) => ({
 
 describe("RightPanelUserSettings", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     isElectronMock.mockReturnValue(false);
     isElectronDarwinMock.mockReturnValue(false);
-    useSettingsStore.getState().resetToDefaults();
-    useThemeStore.setState({ mode: "system", paletteId: "blue-cold" });
-    setLocale("en");
+    act(() => {
+      resetWorkspaceSessionScope();
+      useSettingsStore.getState().resetToDefaults();
+      useThemeStore.setState({ mode: "system", paletteId: "blue-cold" });
+      setLocale("en");
+    });
   });
 
   it("opens shortcuts over settings and restores focus without closing the drawer", async () => {
@@ -191,7 +199,8 @@ describe("RightPanelUserSettings", () => {
     );
   });
 
-  it("keeps settings sections independently expanded and applies sound and timeout actions", () => {
+  it("keeps settings sections independently expanded and updates the timeout after saving", () => {
+    setWorkspaceSessionScope();
     renderWithProviders(<RightPanelUserSettings onBack={vi.fn()} onClose={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: /notification sound/i }));
@@ -209,7 +218,17 @@ describe("RightPanelUserSettings", () => {
     expect(screen.queryByTestId("right-panel-settings-sound-options")).not.toBeInTheDocument();
     expect(screen.getByTestId("right-panel-settings-language-options")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "6 hours" }));
+    const sixHours = screen.getByRole("button", { name: "6 hours" });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new Error("storage unavailable");
+    });
+    fireEvent.click(sixHours);
+    expect(sixHours).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "3 days" })).toHaveAttribute("aria-pressed", "true");
+    expect(useSettingsStore.getState().authIdleTimeout).toBe("3d");
+
+    fireEvent.click(sixHours);
+    expect(sixHours).toHaveAttribute("aria-pressed", "true");
     expect(useSettingsStore.getState().authIdleTimeout).toBe("6h");
     expect(screen.getByTestId("right-panel-settings-timeout-options")).toBeInTheDocument();
   });

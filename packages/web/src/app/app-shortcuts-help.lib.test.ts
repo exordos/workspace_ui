@@ -8,6 +8,7 @@ describe("app-shortcuts-help", () => {
     const entries = buildShortcutHelpSections({
       "composer.editLastMessage": "Alt+U",
       "interface.help": null,
+      "interface.mentionMessageAuthor": "Alt+Click",
     }).flatMap((section) => section.entries);
     expect(entries).toContainEqual({
       label: t("hotkeys.actions.composer.editLastMessage"),
@@ -16,6 +17,14 @@ describe("app-shortcuts-help", () => {
     expect(entries.some((entry) => entry.label === t("hotkeys.actions.interface.help"))).toBe(
       false,
     );
+    expect(entries).toContainEqual({
+      label: t("hotkeys.actions.interface.mentionMessageAuthor"),
+      combo: formatHotkey("Alt+Click"),
+    });
+    expect(entries).toContainEqual({
+      label: t("hotkeys.fixed.mentionMessageAuthor"),
+      combo: formatHotkey("MiddleClick"),
+    });
     expect(entries.some((entry) => entry.combo === formatHotkey("Escape"))).toBe(true);
   });
 });

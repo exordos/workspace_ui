@@ -1165,7 +1165,16 @@ function shouldUpsertCatalogRow(
     if ((previous.cacheUpdatedAt ?? 0) <= options.reconcileFence) return true;
   }
   if (incomingUpdatedAt == null) return false;
-  return incomingUpdatedAt >= previous.updatedAt;
+  const incomingTime = Date.parse(incomingUpdatedAt);
+  const previousTime = Date.parse(previous.updatedAt);
+  if (!Number.isFinite(incomingTime) || !Number.isFinite(previousTime))
+    return incomingUpdatedAt >= previous.updatedAt;
+  if (incomingTime !== previousTime) return incomingTime > previousTime;
+
+  // Date.parse drops sub-millisecond precision; ignore only trailing fractional zeros.
+  const fraction = (value: string) =>
+    (/T\d{2}:\d{2}:\d{2}\.(\d+)/.exec(value)?.[1] ?? "").replace(/0+$/, "");
+  return fraction(incomingUpdatedAt) >= fraction(previous.updatedAt);
 }
 
 function shouldApplyMessagePointer(
@@ -2463,8 +2472,7 @@ export async function readOwnMessageReaction(
       .get(ownMessageReactionRowId(ownerKey, messageUuid, emojiName));
     return (
       ((await requestToPromise(request)) as
-        | WorkspaceMessengerOwnMessageReactionCacheRow
-        | undefined) ?? null
+        WorkspaceMessengerOwnMessageReactionCacheRow | undefined) ?? null
     );
   } catch {
     return null;
@@ -3330,8 +3338,7 @@ export async function readWorkspaceComposerDraft<TContent>(
       .get(composerDraftId(ownerKey, conversationId));
     return (
       ((await requestToPromise(request)) as
-        | WorkspaceMessengerComposerDraftCacheRow<TContent>
-        | undefined) ?? null
+        WorkspaceMessengerComposerDraftCacheRow<TContent> | undefined) ?? null
     );
   } catch {
     return null;

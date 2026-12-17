@@ -51,11 +51,21 @@
     }
   }
 
-  & [data-workspace-message-quick-actions] > :first-child {
+  &[data-message-owner="peer"]:not([data-bookmark-slot="inline"])
+    > [data-workspace-message-quick-actions]
+    > :has(> [data-workspace-message-quick-action="reply"]) {
+    right: 30px;
+  }
+
+  &
+    [data-workspace-message-quick-actions]
+    > :has(> [data-workspace-message-quick-action="request-message-key"]) {
     left: auto;
     right: 30px;
   }
-  &[data-message-owner="own"] [data-workspace-message-quick-actions] > :first-child {
+  &[data-message-owner="own"]
+    [data-workspace-message-quick-actions]
+    > :has(> [data-workspace-message-quick-action="request-message-key"]) {
     right: 24px;
   }
   & [data-workspace-message-quick-reactions] {
@@ -95,6 +105,40 @@
   & [data-workspace-message-meta-anchor]::after {
     margin-right: var(--bookmark-slot);
     transition: margin-right var(--bookmark-duration) var(--bookmark-ease);
+  }
+  @media (hover: hover) {
+    &[data-message-owner="own"] > [data-workspace-message-quick-actions] {
+      container: message-quick-actions / inline-size;
+    }
+    &
+      > [data-workspace-message-quick-actions]
+      > :has(> [data-workspace-message-quick-action="reply"]) {
+      --bookmark-reply-translate: 0 -8px;
+      transition: translate var(--bookmark-duration) var(--bookmark-ease);
+
+      /* Wide outgoing bubbles already have room between the controls. */
+      @container message-quick-actions (width >= 11.5rem) {
+        --bookmark-reply-translate: none;
+      }
+
+      & > [data-workspace-message-quick-action="reply"][data-lifted-reply-hit-area]:hover {
+        position: relative;
+
+        /* Keep the raised hit area reachable while the pill drops. */
+        &::before {
+          content: "";
+          position: absolute;
+          inset: -1px;
+          border-radius: inherit;
+          translate: var(--bookmark-reply-translate);
+        }
+      }
+    }
+    &:has(> [data-message-starred] > button:hover)
+      > [data-workspace-message-quick-actions]
+      > :has(> [data-workspace-message-quick-action="reply"]) {
+      translate: var(--bookmark-reply-translate);
+    }
   }
   @media (hover: none) {
     --bookmark-slot: 28px;

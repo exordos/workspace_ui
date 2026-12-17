@@ -13,7 +13,7 @@ import {
 } from "~/modules/users/users-selectors";
 import type { User } from "~/modules/users/users-types";
 import { Icon } from "~/shared/ui/icon";
-import { useRightDrawerStore } from "~/widgets/right-panel/right-drawer.model";
+import { useRightDrawerStore, useRightDrawerView } from "~/widgets/right-panel/right-drawer.model";
 import {
   getTopBarProfileStatusMaxWidthClass,
   shouldShowTopBarProfileStatusTooltip,
@@ -81,7 +81,7 @@ function resolveStatusLabel(
 }
 
 export const TopBarProfileTrigger = React.memo(function TopBarProfileTrigger() {
-  const isUserMenuOpen = useRightDrawerStore((s) => s.open && s.layers.at(-1)?.kind === "account");
+  const isUserMenuOpen = useRightDrawerView((s) => s.open && s.layers.at(-1)?.kind === "account");
   const toggleUserMenu = useRightDrawerStore((s) => s.toggleUserMenu);
   const workspaceSession = useWorkspaceAuthStore((s) => {
     const accountId = s.currentAccountId;

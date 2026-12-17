@@ -62,10 +62,6 @@ for (const selectionMode of [false, true]) {
       const main = element.closest("main");
       if (main != null) main.scrollLeft = 0;
     });
-    await feed.hover();
-    await page.mouse.wheel(0, -120);
-    await expect(feed).toHaveAttribute("data-scroll-at-bottom", "false");
-
     // Assert actual geometry: class-name checks cannot detect broken sticky containment.
     for (const offset of [120, 280, 120]) {
       await group.evaluate((element, offset) => {
@@ -74,6 +70,7 @@ for (const selectionMode of [false, true]) {
           element.getBoundingClientRect().top - scroll.getBoundingClientRect().top + offset;
         scroll.dispatchEvent(new Event("scroll"));
       }, offset);
+      await expect(feed).toHaveAttribute("data-scroll-at-bottom", "false");
       await expect(avatar).toBeInViewport({ ratio: 1 });
       await expect
         .poll(() =>

@@ -32,6 +32,8 @@ Realtime uses the [Messenger owner applier](../packages/web/src/applications/mes
 
 ## Local UI state
 
+Use [localStore](../packages/web/src/shared/lib/local-store.ts) for small UI values that survive reloads. [Workspace auth](../packages/web/src/entities/workspace-auth/workspace-auth.model.ts) supplies the active owner. Declare `scope: "global"` only for data shared by all accounts in this browser profile. See the [API and migration rules](plans/local-store.md) and the [Messenger sidebar](../packages/web/src/applications/messenger/features/sidebar/sidebar-config.model.ts) for an example.
+
 Local state belongs near its owning UI. Examples include [settings](../packages/web/src/features/settings/settings.model.ts), [media viewer](../packages/web/src/features/media-viewer/media-viewer.model.ts), [theme](../packages/web/src/entities/theme/theme.model.ts) and [right drawer](../packages/web/src/widgets/right-panel/right-drawer.model.ts). Do not introduce a persistent entity store for a transient dialog unless its lifecycle requires one.
 
 Use narrow Zustand selectors. Preserve stable derived values and references where consumers depend on them. Follow the [module boundary policy](fsd-architecture.md#files-and-imports) for imports. Read the actual model for exported actions rather than copying an interface into documentation. Existing legacy or bridge modules are not templates for new Workspace state.

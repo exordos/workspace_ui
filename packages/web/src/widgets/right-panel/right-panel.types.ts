@@ -14,6 +14,7 @@ export interface RightPanelProps {
   chatScreen?: EncryptedChatInfoScreen;
   selectedLocalKeyUuid?: string;
   onChatScreenChange?: (screen: EncryptedChatInfoScreen, keyUuid?: string) => void;
+  onMembersScroll?: () => void;
   /** Reports account screen navigation to the owner of the drawer stack. */
   onAccountScreenChange: (screen: RightPanelAccountScreen) => void;
   /** For channels: name and counters */

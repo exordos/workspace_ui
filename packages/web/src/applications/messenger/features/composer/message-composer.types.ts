@@ -9,7 +9,7 @@ import type {
   WorkspaceMessageMentionResolver,
 } from "~/shared/lib/workspace-message-render/workspace-message-document.types";
 import type { WorkspaceReplyTab } from "./reply/workspace-reply.types";
-import type { RefObject, ReactNode } from "react";
+import type { Ref, RefObject, ReactNode } from "react";
 
 export interface ReplyQuote {
   id: string;
@@ -91,9 +91,15 @@ export interface ComposerMentionContextInput {
   streamUuid?: string | null;
   conversationId?: string | null;
   selfUserUuid?: string | null;
+  checkChannelMembership?: boolean;
+}
+
+export interface MessageComposerMentionControl {
+  insertMention: (userUuid: string) => void;
 }
 
 export interface MessageComposerProps {
+  mentionControlRef?: Ref<MessageComposerMentionControl>;
   onCreatePoll?: () => void;
   onSend?: (
     content: string,
@@ -143,6 +149,7 @@ export interface MessageComposerProps {
   outgoingBodyOverride?: string;
   /** Assemble quote references and serialize the editable answer in each tab. */
   workspaceReplyTabs?: readonly WorkspaceReplyTab[];
+  workspaceReplyActiveTabId?: string | null;
   /** Allows sending with an empty active draft when the external outgoing body has content. */
   allowEmptyActiveValueSend?: boolean;
   /** Focus the textarea when this key changes, unless the composer is unavailable or editing. */
@@ -207,6 +214,7 @@ export interface ComposerModeTabsProps {
   mode: ComposerMode;
   onChange: (mode: ComposerMode) => void;
   showPreviewTab?: boolean;
+  buttonRef: RefObject<HTMLButtonElement | null>;
 }
 
 export type MediaPickerTab = "emoji" | "sticker";

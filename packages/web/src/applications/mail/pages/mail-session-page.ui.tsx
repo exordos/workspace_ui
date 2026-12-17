@@ -11,6 +11,7 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "~/i18n/i18n";
 import { env } from "~/shared/lib/env";
+import { localStore } from "~/shared/lib/local-store";
 import { toast } from "~/shared/lib/toast/toast";
 import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
 import { Button } from "~/shared/ui/button";
@@ -88,13 +89,13 @@ function mailSearch(
   return query === "" ? "" : `?${query}`;
 }
 
-function readLastDestination(storageKey: string): MailDestination | null {
-  try {
-    return readDestination(new URLSearchParams(window.localStorage.getItem(storageKey) ?? ""));
-  } catch {
-    return null;
-  }
-}
+const lastDestination = localStore.define({
+  key: "workspace-last-mail-destination",
+  defaults: { search: "" },
+  format: "text",
+  parse: (value) => ({ search: typeof value === "string" ? value : "" }),
+  serialize: ({ search }) => search,
+});
 
 function getReaderDestination(
   record: MailMessageRecord | null,
@@ -187,11 +188,9 @@ export function MailSessionPage({
   const { pathname, search, hash, state: locationState } = useLocation();
   const entryState: unknown = locationState;
   const navigate = useNavigate();
-  const { mailboxes, messages, getRuntimeContext, ownerKey, setActiveCacheScope, storageLimited } =
-    runtime;
+  const { mailboxes, messages, getRuntimeContext, setActiveCacheScope, storageLimited } = runtime;
   const { outgoing } = messages;
   const isStorageLimited = useSyncExternalStore(storageLimited.subscribe, storageLimited.getState);
-  const storageKey = `workspace-last-mail-destination:${ownerKey}`;
   const [selection, setSelection] = useState<{ key: string; ids: ReadonlySet<string> }>();
   const [connectOpen, setConnectOpen] = useState(false);
   const connectTrigger = useRef<HTMLButtonElement>(null);
@@ -243,7 +242,10 @@ export function MailSessionPage({
   });
   const detail = useMailDetail(messages, messageUuid, runtimeGeneration);
   function resolvePreferredDestination() {
-    const preferred = mailboxes.resolveDestination(null, readLastDestination(storageKey));
+    const preferred = mailboxes.resolveDestination(
+      null,
+      readDestination(new URLSearchParams(lastDestination.get().search)),
+    );
     return preferred.status === "available" ? preferred.destination : null;
   }
   const explicitResolution = explicit == null ? null : mailboxes.resolveDestination(explicit);
@@ -305,12 +307,9 @@ export function MailSessionPage({
 
   useEffect(() => {
     if (preferredFolder == null || canonicalSearch !== search) return;
-    try {
-      window.localStorage.setItem(storageKey, preferredFolder);
-    } catch {
-      // Reading mail does not depend on saving the preferred folder.
-    }
-  }, [canonicalSearch, preferredFolder, search, storageKey]);
+    if (getRuntimeContext()?.runtimeGeneration !== runtimeGeneration) return;
+    lastDestination.set({ search: preferredFolder });
+  }, [canonicalSearch, preferredFolder, search, getRuntimeContext, runtimeGeneration]);
 
   function selectDestination(target: MailDestination) {
     const targetSearch = mailSearch(search, target);

@@ -17,6 +17,7 @@ import type {
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { useSettingsStore } from "~/features/settings/settings.model";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
+import { createSession } from "~/test/workspace-session.fixture";
 import * as messengerSidebarLib from "./messenger-sidebar.lib";
 import { useSidebarConfigStore } from "./sidebar-config.model";
 import { SidebarShell } from "./sidebar-shell.ui";
@@ -68,22 +69,16 @@ vi.mock("./sidebar-workspace.ui", () => ({
   },
 }));
 
-const OWNER_KEY = workspaceRuntimeOwnerKey({
-  accountId: "account-a",
-  instanceId: "instance-a",
-  organizationId: "acme",
-  projectId: "project-a",
-  userUuid: "user-a",
-});
-const PROJECT_ID = "project-a";
-const ORG_ID = "acme";
+const session = createSession("a", { organizationId: "acme" });
+const OWNER_KEY = workspaceRuntimeOwnerKey(session);
+const { projectId: PROJECT_ID, organizationId: ORG_ID } = session;
 const STREAM_UUID = "stream-engineering";
 const PRODUCT_STREAM_UUID = "stream-product";
 const DATE = "2026-06-30T10:00:00Z";
 const ALL_FOLDER_UUID = MESSENGER_ALL_CHATS_FOLDER_UUID;
 const PERSONAL_FOLDER_UUID = MESSENGER_PERSONAL_FOLDER_UUID;
 const CHANNELS_FOLDER_UUID = MESSENGER_CHANNELS_FOLDER_UUID;
-const TEAM_FOLDER_UUID = "folder-team";
+const TEAM_FOLDER_UUID = "443a91a9-a55b-430e-a463-f2a20ab7f98f";
 
 function createStream(overrides: Partial<MessengerStream> = {}): MessengerStream {
   return {
@@ -161,25 +156,7 @@ function bootstrapMessengerSidebar(
 }
 
 describe("SidebarShell", () => {
-  beforeEach(() => {
-    useWorkspaceAuthStore.getState().setSession({
-      accountId: "account-a",
-      instanceId: "instance-a",
-      organizationId: ORG_ID,
-      organizationOrigin: "https://acme.test",
-      projectId: PROJECT_ID,
-      userUuid: "user-a",
-      accessToken: "token-a",
-      login: "user-a",
-      profile: {
-        uuid: "user-a",
-        username: "user-a",
-        firstName: "Ada",
-        lastName: null,
-        email: null,
-      },
-    });
-  });
+  beforeEach(() => useWorkspaceAuthStore.getState().setSession(session));
 
   afterEach(() => {
     cleanup();
@@ -188,12 +165,6 @@ describe("SidebarShell", () => {
     useWorkspaceMessageStore.getState().setOwner(null, false);
     useWorkspaceAuthStore.getState().clear();
     useSettingsStore.getState().resetToDefaults();
-    useSidebarConfigStore.getState().setSelectedFolderId("all");
-    useSidebarConfigStore.getState().setConfig({
-      expandedStreamUuids: [],
-      activityOpen: false,
-    });
-    useSidebarConfigStore.getState().setSearchQuery("");
     folderRailPropsMock.mockReset();
     workspaceSidebarPropsMock.mockReset();
   });
@@ -284,27 +255,25 @@ describe("SidebarShell", () => {
         }),
       ],
     });
-    const messages = [latest, older, peer].map(
-      (item, index): MessengerMessage => ({
-        uuid: item.lastMessageUuid ?? "",
-        conversationId: `topic:${item.streamUuid}:${item.uuid}`,
-        projectId: PROJECT_ID,
-        streamUuid: item.streamUuid,
-        topicUuid: item.uuid,
-        authorUuid: "user-a",
-        userUuid: "user-a",
-        payload: { kind: "markdown", content: "Synthetic message" },
-        read: true,
-        pinned: false,
-        starred: false,
-        isOwn: false,
-        reactions: {},
-        reactionUserUuidsByEmojiName: {},
-        ownReactionUuidsByEmojiName: {},
-        createdAt: `2026-06-30T${[13, 10, 12][index]}:00:00Z`,
-        updatedAt: DATE,
-      }),
-    );
+    const messages = [latest, older, peer].map((item, index): MessengerMessage => ({
+      uuid: item.lastMessageUuid ?? "",
+      conversationId: `topic:${item.streamUuid}:${item.uuid}`,
+      projectId: PROJECT_ID,
+      streamUuid: item.streamUuid,
+      topicUuid: item.uuid,
+      authorUuid: "user-a",
+      userUuid: "user-a",
+      payload: { kind: "markdown", content: "Synthetic message" },
+      read: true,
+      pinned: false,
+      starred: false,
+      isOwn: false,
+      reactions: {},
+      reactionUserUuidsByEmojiName: {},
+      ownReactionUuidsByEmojiName: {},
+      createdAt: `2026-06-30T${[13, 10, 12][index]}:00:00Z`,
+      updatedAt: DATE,
+    }));
     useWorkspaceMessageStore.setState({
       ownerKey: OWNER_KEY,
       messagesById: Object.fromEntries(messages.map((message) => [message.uuid, message])),
@@ -333,16 +302,24 @@ describe("SidebarShell", () => {
     expect(renderedTitles()).toEqual(["Product", "Engineering"]);
   });
 
-  it("updates selected folder through sidebar config only", () => {
+  it("resets the selected folder only after its deletion is confirmed", async () => {
     bootstrapMessengerSidebar();
-
-    render(
-      <SidebarShell pathname={`/org/${ORG_ID}/project/${PROJECT_ID}/stream/${STREAM_UUID}`} />,
-    );
-
+    render(<SidebarShell />);
     fireEvent.click(screen.getByTestId("folder-rail"));
-
     expect(useSidebarConfigStore.getState().selectedFolderId).toBe(TEAM_FOLDER_UUID);
+
+    const messenger = useMessengerStore.getState();
+    act(() => bootstrapMessengerSidebar({ folders: [createFolder()] }));
+    act(() => messenger.setBootstrapError(OWNER_KEY, "offline"));
+    expect(useSidebarConfigStore.getState().selectedFolderId).toBe(TEAM_FOLDER_UUID);
+    act(() => bootstrapMessengerSidebar());
+    expect(screen.getByTestId("folder-rail")).toHaveTextContent(TEAM_FOLDER_UUID);
+    act(() => messenger.replaceFolderSnapshots(OWNER_KEY, [createFolder()]));
+    await waitFor(() =>
+      expect(useSidebarConfigStore.getState().selectedFolderId).toBe(ALL_FOLDER_UUID),
+    );
+    const saved = localStorage.getItem(`workspace-sidebar-config:${OWNER_KEY}`);
+    expect(JSON.parse(saved!).selectedFolderId).toBe(ALL_FOLDER_UUID);
   });
 
   it("clears the query when switching folders while retaining search across folders", async () => {

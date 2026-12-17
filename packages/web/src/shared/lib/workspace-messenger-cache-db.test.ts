@@ -734,6 +734,18 @@ describe("workspace-messenger-cache-db", () => {
     ).toEqual([STREAM, "stream-realtime"]);
   });
 
+  it("updates cached folders for equal timestamps in different formats", async () => {
+    const uuid = "folder-a";
+    await writeMessengerCatalogCache(OWNER, {
+      folders: [{ uuid, updatedAt: "2000-01-01T00:00:00Z" }],
+    });
+
+    const updatedAt = "2000-01-01T00:00:00.000000Z";
+    await upsertMessengerFolderSnapshotsCache(OWNER, [{ uuid, updatedAt }]);
+
+    expect((await readMessengerCatalogCache(OWNER)).folders).toEqual([{ uuid, updatedAt }]);
+  });
+
   it("keeps newer realtime catalog rows when an older snapshot arrives later", async () => {
     await writeMessengerCatalogCache(OWNER, {
       streams: [

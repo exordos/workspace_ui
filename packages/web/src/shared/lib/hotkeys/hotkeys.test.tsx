@@ -7,10 +7,11 @@ import {
   isHotkeyBlockedByModal,
   normalizeHotkeyOverrides,
   useAppHotkey,
+  useAppPointerHotkey,
   useHotkeySettings,
   validateHotkeyBinding,
 } from "./index";
-import type { HotkeyId } from "./hotkeys.lib";
+import type { KeyboardHotkeyId } from "./hotkeys.lib";
 
 describe("hotkey policy", () => {
   it("rejects fixed keys, native editing, unsafe browser bindings and conflicting aliases", () => {
@@ -46,6 +47,31 @@ describe("hotkey policy", () => {
         "navigation.forward": null,
       }),
     ).toEqual({ "navigation.forward": null });
+  });
+  it("keeps pointer bindings separate and persists only supported single modifiers", () => {
+    const id = "interface.mentionMessageAuthor";
+    for (const binding of ["Shift+Click", "Alt+Click", "Mod+Click"]) {
+      expect(validateHotkeyBinding(id, binding, {})).toBeNull();
+      expect(normalizeHotkeyOverrides({ [id]: binding, "interface.theme": "Alt+U" })).toEqual({
+        [id]: binding,
+        "interface.theme": "Alt+U",
+      });
+    }
+    for (const binding of [
+      "Click",
+      "Ctrl+Click",
+      "Meta+Click",
+      "Shift+Alt+Click",
+      "MiddleClick",
+      "Alt+U",
+    ]) {
+      expect(validateHotkeyBinding(id, binding, {})).toBe("invalid");
+      expect(normalizeHotkeyOverrides({ [id]: binding })).toEqual({});
+    }
+    expect(validateHotkeyBinding("interface.theme", "Alt+Click", {})).toBe("invalid");
+    expect(normalizeHotkeyOverrides({ [id]: null, "fixed.mentionMessageAuthor": null })).toEqual({
+      [id]: null,
+    });
   });
   it("restores swapped bindings without discarding either override", () => {
     const overrides = {
@@ -186,7 +212,7 @@ describe("hotkey dispatch", () => {
     ["interface.theme", "Control+Shift+3", "№", "Digit3", true, false],
     ["interface.theme", "Control+?", ",", "Slash", true, false],
     ["interface.theme", "Control+[NumpadDecimal]", ",", "NumpadDecimal", false, false],
-  ] satisfies [HotkeyId, string | null, string, string, boolean, boolean][])(
+  ] satisfies [KeyboardHotkeyId, string | null, string, string, boolean, boolean][])(
     "dispatches %s (%s) by position for %s at %s",
     (id, binding, key, code, shiftKey, metaKey) => {
       const action = vi.fn();
@@ -234,6 +260,54 @@ describe("hotkey dispatch", () => {
     render(<Target onAction={action} prevent />);
     fireEvent.keyDown(screen.getByLabelText("composer"), { key: "ArrowUp", code: "ArrowUp" });
     expect(action).not.toHaveBeenCalled();
+  });
+  it("matches the configured pointer modifier exactly and leaves middle click fixed", () => {
+    const modified = vi.fn();
+    const middle = vi.fn();
+    function Actions() {
+      const onClick = useAppPointerHotkey("interface.mentionMessageAuthor", modified);
+      const onAuxClick = useAppPointerHotkey("fixed.mentionMessageAuthor", middle);
+      return (
+        <button onClick={onClick} onAuxClick={onAuxClick}>
+          author
+        </button>
+      );
+    }
+    const renderActions = (binding: string | null | undefined, enabled = true) => (
+      <HotkeysProvider
+        overrides={binding === undefined ? {} : { "interface.mentionMessageAuthor": binding }}
+        enabled={enabled}
+        onOverridesChange={() => true}
+        onEnabledChange={() => true}
+      >
+        <Actions />
+      </HotkeysProvider>
+    );
+    const { rerender } = render(renderActions(undefined));
+    const author = screen.getByText("author");
+    fireEvent.click(author, { detail: 0, shiftKey: true });
+    fireEvent.click(author, { detail: 1, shiftKey: true, altKey: true });
+    expect(modified).not.toHaveBeenCalled();
+    fireEvent.click(author, { detail: 1, shiftKey: true });
+    expect(modified).toHaveBeenCalledTimes(1);
+
+    rerender(renderActions("Alt+Click"));
+    fireEvent.click(author, { detail: 1, shiftKey: true });
+    fireEvent.click(author, { detail: 1, altKey: true });
+    expect(modified).toHaveBeenCalledTimes(2);
+
+    rerender(renderActions("Alt+Click", false));
+    fireEvent.click(author, { detail: 1, altKey: true });
+    fireEvent(author, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+    expect(modified).toHaveBeenCalledTimes(2);
+    expect(middle).toHaveBeenCalledOnce();
+
+    rerender(renderActions(null));
+    fireEvent.click(author, { detail: 1, shiftKey: true });
+    expect(modified).toHaveBeenCalledTimes(2);
+    rerender(renderActions(undefined));
+    fireEvent.click(author, { detail: 1, shiftKey: true });
+    expect(modified).toHaveBeenCalledTimes(3);
   });
   it("allows a reassignment after the other action is disabled", () => {
     const save = vi.fn(() => true);

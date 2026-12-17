@@ -18,6 +18,7 @@ export const RightPanelShell: React.FC<RightPanelProps> = ({
   chatScreen,
   selectedLocalKeyUuid,
   onChatScreenChange,
+  onMembersScroll,
   onAccountScreenChange,
   onOpenAboutDrawer,
   onOpenPersonalInfoDrawer,
@@ -99,6 +100,7 @@ export const RightPanelShell: React.FC<RightPanelProps> = ({
         chatScreen={chatScreen}
         selectedLocalKeyUuid={selectedLocalKeyUuid}
         onChatScreenChange={onChatScreenChange}
+        onMembersScroll={onMembersScroll}
       />
     );
   }

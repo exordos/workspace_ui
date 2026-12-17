@@ -1,12 +1,12 @@
 /** Sidebar config persisted in localStorage. */
 export interface SidebarConfig {
+  selectedFolderId: string;
   activityOpen: boolean;
   expandedStreamUuids: string[];
 }
 
 /** Transient sidebar UI state (not business data). */
 export interface SidebarUiState {
-  selectedFolderId: string;
   searchQuery: string;
   createChatOpen: boolean;
 }
@@ -19,6 +19,7 @@ export interface SidebarConfigState extends SidebarConfig, SidebarUiState {
   collapseAllExpandedStreams: () => void;
   setConfig: (patch: Partial<SidebarConfig>) => void;
   setSelectedFolderId: (folderId: string) => void;
+  showAllChatsTemporarily: () => void;
   setSearchQuery: (value: string) => void;
   setCreateChatOpen: (open: boolean) => void;
 }

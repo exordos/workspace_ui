@@ -2,7 +2,11 @@ import * as Dialog from "@radix-ui/react-dialog";
 import React, { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { chatCommands } from "~/applications/messenger/model/chats/chat-commands";
-import { readActiveChats, useChatsCatalog } from "~/applications/messenger/model/chats/chats";
+import {
+  getWorkspaceStreamMemberAddRestriction,
+  readActiveChats,
+  useChatsCatalog,
+} from "~/applications/messenger/model/chats/chats";
 import {
   mapNotificationLevelToWorkspaceStreamMode,
   mapWorkspaceStreamNotificationModeToLevel,
@@ -54,6 +58,7 @@ import { WorkspaceMemberCard } from "~/shared/ui/workspace-member-card";
 import { RightPanelUserProfile } from "../../../../widgets/right-panel/right-panel-user-profile.ui";
 import { useChatDmCallBridgeStore } from "./call-bridge/chat-dm-call-bridge.model";
 import { EncryptedChatInfoConnected } from "./encrypted-chat-info/encrypted-chat-info-connected.ui";
+import { useMembersAnchor } from "./members-anchor.hook";
 import { StreamNotificationLevelSwitch } from "./mute-chat/stream-notification-level-switch.ui";
 import { RightPanelTopicList } from "./right-panel-topic-list.ui";
 import { RightPanelTopicSummary } from "./right-panel-topic-summary.ui";
@@ -65,6 +70,7 @@ export interface RightPanelWorkspaceInfoProps {
   chatScreen?: EncryptedChatInfoScreen;
   selectedLocalKeyUuid?: string;
   onChatScreenChange?: (screen: EncryptedChatInfoScreen, keyUuid?: string) => void;
+  onMembersScroll?: () => void;
   info: WorkspaceRightPanelInfoView;
   onClose?: () => void;
 }
@@ -300,7 +306,7 @@ interface WorkspaceChannelMemberActions {
   removeMemberError: string | null;
 }
 
-function isCurrentWorkspaceStreamOwner(
+function canAddMembersToCurrentWorkspaceStream(
   streamUuid: string | null,
   runtimeContext: WorkspaceRuntimeContext | null,
 ): boolean {
@@ -312,8 +318,8 @@ function isCurrentWorkspaceStreamOwner(
     currentRuntime != null &&
     workspaceRuntimeOwnerKey(currentRuntime) === ownerKey &&
     currentRuntime.runtimeGeneration === runtimeContext.runtimeGeneration &&
-    state.ownerKey === ownerKey &&
-    state.streamsById[streamUuid]?.ownerUuid === runtimeContext.userUuid
+    getWorkspaceStreamMemberAddRestriction(state, streamUuid, ownerKey, runtimeContext.userUuid) ==
+      null
   );
 }
 
@@ -321,7 +327,9 @@ const RightPanelWorkspaceChannelInfo: React.FC<{
   info: WorkspaceRightPanelChannelInfoView;
   encryptionKeysRow?: React.ReactNode;
   renderContent?: (actions: WorkspaceChannelMemberActions) => React.ReactNode;
-}> = ({ info, encryptionKeysRow, renderContent }) => {
+  onMembersScroll?: () => void;
+}> = ({ info, encryptionKeysRow, renderContent, onMembersScroll }) => {
+  const membersAnchor = useMembersAnchor<HTMLDivElement>(onMembersScroll);
   const navigate = useNavigate();
   const [notificationActionState, setNotificationActionState] = useState<NotificationActionState>(
     () => createNotificationActionState(info.streamUuid),
@@ -356,10 +364,12 @@ const RightPanelWorkspaceChannelInfo: React.FC<{
   const summaryOwnerKey = runtimeContext == null ? null : workspaceRuntimeOwnerKey(runtimeContext);
   const canAddMembers = useChatsCatalog(
     (state) =>
-      runtimeContext != null &&
-      info.streamUuid != null &&
-      state.ownerKey === summaryOwnerKey &&
-      state.streamsById[info.streamUuid]?.ownerUuid === runtimeContext.userUuid,
+      getWorkspaceStreamMemberAddRestriction(
+        state,
+        info.streamUuid,
+        summaryOwnerKey,
+        runtimeContext?.userUuid,
+      ) == null,
   );
   const summaryCapabilities = useWorkspaceIamCapabilitiesStore((state) =>
     selectWorkspaceIamPermissionsForOwner(state, summaryOwnerKey),
@@ -461,7 +471,7 @@ const RightPanelWorkspaceChannelInfo: React.FC<{
   );
 
   const handleOpenAddMembers = useCallback(() => {
-    if (!isCurrentWorkspaceStreamOwner(info.streamUuid, runtimeContext)) return;
+    if (!canAddMembersToCurrentWorkspaceStream(info.streamUuid, runtimeContext)) return;
     setMemberActionState({
       ...createWorkspaceMemberActionState(info.streamUuid),
       streamUuid: info.streamUuid,
@@ -494,7 +504,7 @@ const RightPanelWorkspaceChannelInfo: React.FC<{
     if (
       info.streamUuid == null ||
       runtimeContext == null ||
-      !isCurrentWorkspaceStreamOwner(info.streamUuid, runtimeContext) ||
+      !canAddMembersToCurrentWorkspaceStream(info.streamUuid, runtimeContext) ||
       memberActionCurrent.adding ||
       memberActionCurrent.selectedUserUuids.length === 0
     ) {
@@ -739,7 +749,7 @@ const RightPanelWorkspaceChannelInfo: React.FC<{
           onOpenTopic={handleOpenTopic}
         />
 
-        <div>
+        <div ref={membersAnchor}>
           {/* Members block: title + person_add only (no leading profile icon). Hit area 32×32. */}
           <h3 className="mb-3 flex h-8 items-center justify-between px-2 text-sm font-medium normal-case text-text-primary">
             {t("channel.members")}
@@ -816,6 +826,7 @@ export const RightPanelWorkspaceInfo: React.FC<RightPanelWorkspaceInfoProps> = (
   chatScreen,
   selectedLocalKeyUuid,
   onChatScreenChange,
+  onMembersScroll,
 }) => {
   const streamUuid =
     info.kind === "channel" || info.kind === "directPrivate" ? info.streamUuid : null;
@@ -857,6 +868,7 @@ export const RightPanelWorkspaceInfo: React.FC<RightPanelWorkspaceInfoProps> = (
             : (keyUuid) => onChatScreenChange("local-key", keyUuid)
         }
         onScreenChange={onChatScreenChange}
+        onMembersScroll={onMembersScroll}
         onClose={onClose}
         onCall={onCall}
         onAddMember={actions?.onAddMember}
@@ -892,7 +904,13 @@ export const RightPanelWorkspaceInfo: React.FC<RightPanelWorkspaceInfoProps> = (
       />
     ) : null;
   if (info.kind === "channel") {
-    return <RightPanelWorkspaceChannelInfo info={info} encryptionKeysRow={encryptionKeysRow} />;
+    return (
+      <RightPanelWorkspaceChannelInfo
+        info={info}
+        encryptionKeysRow={encryptionKeysRow}
+        onMembersScroll={onMembersScroll}
+      />
+    );
   }
   const directInfo = <RightPanelWorkspaceDirectPrivateInfo info={info} />;
   return encryptionKeysRow != null ? (

@@ -225,6 +225,7 @@ export const HorizontalFolderItem: React.FC<FolderItemProps> = React.memo(
             onMouseLeave={handleMouseLeave}
             className={`flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-xs transition-colors ${buttonTextColor} ${horizontalSurfaceClass}`}
             title={folder.label}
+            aria-pressed={isSelected}
             style={horizontalButtonStyle}
           >
             <span
@@ -253,6 +254,7 @@ export const HorizontalFolderItem: React.FC<FolderItemProps> = React.memo(
         handleSelect,
         horizontalButtonStyle,
         horizontalSurfaceClass,
+        isSelected,
         visualState.iconColorStyle,
         visualState.iconName,
         visualState.iconTextColor,
@@ -356,6 +358,7 @@ export const VerticalFolderItem: React.FC<FolderItemProps> = React.memo(
               onMouseLeave={handleMouseLeave}
               className={`absolute left-1/2 top-[10px] flex h-8 w-8 -translate-x-1/2 cursor-pointer items-center justify-center rounded-lg border border-transparent transition-colors ${verticalToneClass} ${verticalSurfaceClass}`}
               title={folder.label}
+              aria-pressed={isSelected}
               style={visualState.folderSurfaceStyle}
             >
               <span
@@ -374,6 +377,7 @@ export const VerticalFolderItem: React.FC<FolderItemProps> = React.memo(
               className={`absolute left-1/2 top-[42px] w-[52px] -translate-x-1/2 cursor-pointer truncate text-center text-xs leading-4 transition-colors ${verticalLabelToneClass}`}
               title={folder.label}
               role="button"
+              aria-pressed={isSelected}
               tabIndex={0}
               style={visualState.labelColorStyle}
               onPointerDown={(e) => e.stopPropagation()}
@@ -397,6 +401,7 @@ export const VerticalFolderItem: React.FC<FolderItemProps> = React.memo(
         handleMouseEnter,
         handleMouseLeave,
         handleSelect,
+        isSelected,
         verticalLabelToneClass,
         verticalScaleClass,
         verticalSurfaceClass,

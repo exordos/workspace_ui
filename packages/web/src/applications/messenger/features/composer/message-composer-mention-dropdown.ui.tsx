@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import { WorkspaceAvatar } from "~/features/workspace-avatar/workspace-avatar.ui";
 import { t } from "~/i18n/i18n";
 import { resolveUserPresenceVisual } from "~/modules/users/users-selectors";
@@ -9,60 +10,72 @@ export const ComposerMentionDropdown = React.memo(function ComposerMentionDropdo
   suggestions,
   activeIndex,
   listboxId,
+  panelRef,
+  positionStyle,
   onSelect,
   onHoverIndex,
 }: ComposerMentionDropdownProps) {
-  const containerRef = React.useRef<HTMLDivElement>(null);
   const itemRefs = React.useRef<(HTMLButtonElement | null)[]>([]);
+  const hidden = positionStyle?.visibility === "hidden";
 
   React.useEffect(() => {
-    if (suggestions.length === 0) return;
-    const container = containerRef.current;
+    if (hidden || suggestions.length === 0) return;
+    const container = panelRef.current;
     const activeItem = itemRefs.current[activeIndex];
     if (container == null || activeItem == null || !container.contains(activeItem)) return;
     if (typeof activeItem.scrollIntoView !== "function") return;
     activeItem.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-  }, [activeIndex, suggestions]);
+  }, [activeIndex, hidden, panelRef, suggestions]);
 
-  return (
+  const listbox = (
     <div
-      ref={containerRef}
+      ref={panelRef}
       id={listboxId}
       role="listbox"
+      style={positionStyle}
       className="absolute bottom-full left-0 z-dropdown mb-1 max-h-48 w-80 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-border-subtle bg-bg-elevated shadow-xl"
     >
       {suggestions.length > 0 ? (
         suggestions.map((suggestion, index) => {
           if ("kind" in suggestion) {
-            const label = getWorkspaceComposerReferenceLabel(suggestion);
-            const secondaryText = suggestion.kind === "topic" ? suggestion.topicName : "";
+            const isEmoji = suggestion.kind === "emoji";
+            const label = isEmoji
+              ? `:${suggestion.shortcode}:`
+              : getWorkspaceComposerReferenceLabel(suggestion);
+            const emoji = isEmoji ? suggestion.unicode : null;
+            const stream = suggestion.kind === "stream" ? suggestion : null;
+            const topic = suggestion.kind === "topic" ? suggestion : null;
+            const icon = emoji ?? stream?.streamName.slice(0, 1) ?? "›";
+            const key = `${suggestion.kind}:${emoji ?? stream?.streamUuid ?? topic?.topicUuid}`;
             return (
               <button
                 type="button"
                 id={`${listboxId}-option-${index}`}
                 role="option"
+                tabIndex={-1}
                 aria-selected={activeIndex === index}
-                key={`${suggestion.kind}:${suggestion.kind === "stream" ? suggestion.streamUuid : suggestion.topicUuid}`}
+                key={key}
                 ref={(node) => {
                   itemRefs.current[index] = node;
                 }}
                 className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-text-primary transition-colors hover:bg-bg ${
                   activeIndex === index ? "bg-bg" : ""
                 }`}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  onSelect(suggestion);
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onSelect(suggestion)}
                 onMouseEnter={() => onHoverIndex(index)}
               >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-bg text-xs text-text-secondary">
-                  {suggestion.kind === "stream" ? suggestion.streamName.slice(0, 1) : "›"}
+                <span
+                  aria-hidden={isEmoji || undefined}
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-bg text-text-secondary ${isEmoji ? "text-xl" : "text-xs"}`}
+                >
+                  {icon}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{label}</span>
-                  {secondaryText ? (
+                  {topic?.topicName ? (
                     <span className="block truncate text-[11px] text-text-secondary">
-                      {secondaryText}
+                      {topic.topicName}
                     </span>
                   ) : null}
                 </span>
@@ -79,6 +92,7 @@ export const ComposerMentionDropdown = React.memo(function ComposerMentionDropdo
               type="button"
               id={`${listboxId}-option-${index}`}
               role="option"
+              tabIndex={-1}
               aria-selected={activeIndex === index}
               key={user.userUuid}
               ref={(node) => {
@@ -87,10 +101,8 @@ export const ComposerMentionDropdown = React.memo(function ComposerMentionDropdo
               className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-text-primary transition-colors hover:bg-bg ${
                 activeIndex === index ? "bg-bg" : ""
               }`}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onSelect(user);
-              }}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onSelect(user)}
               onMouseEnter={() => onHoverIndex(index)}
             >
               <WorkspaceAvatar
@@ -124,4 +136,5 @@ export const ComposerMentionDropdown = React.memo(function ComposerMentionDropdo
       )}
     </div>
   );
+  return positionStyle == null ? listbox : createPortal(listbox, document.body);
 });

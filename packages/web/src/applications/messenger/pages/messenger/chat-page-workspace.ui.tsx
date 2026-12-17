@@ -24,6 +24,7 @@ import type {
   ComposerEditSession,
   ComposerMentionContextInput,
   MessageComposerCapabilities,
+  MessageComposerMentionControl,
   MessageComposerReplyClearReason,
   MessageComposerSendResult,
   ReplyQuote,
@@ -1541,14 +1542,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       ? undefined
       : t("workspaceMessenger.routeUnsupportedForSend");
   const currentUserUuid = runtimeContext?.userUuid ?? "";
-  const composerMentionContext = useMemo<ComposerMentionContextInput>(
-    () => ({
-      streamUuid: selection.status === "conversation" ? selection.streamUuid : null,
-      conversationId,
-      selfUserUuid: currentUserUuid.length > 0 ? currentUserUuid : null,
-    }),
-    [conversationId, currentUserUuid, selection],
-  );
   const firstUnreadMessage = useMemo(
     () => routeMessages.find((message) => !message.read),
     [routeMessages],
@@ -3205,7 +3198,11 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
             emojiName,
           }),
         );
-        if (result.status === "applied" && result.operation === "added") {
+        if (
+          result.status === "applied" &&
+          result.operation === "added" &&
+          isWorkspaceRuntimeRequestContextCurrent(runtimeContext, getCurrentWorkspaceRuntimeContext)
+        ) {
           recordWorkspaceMessageQuickReactionUse(result.emojiName);
         }
       } catch (error) {
@@ -3214,7 +3211,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
         }
       }
     },
-    [captureWorkspaceChatUiAction, runtimeContext],
+    [captureWorkspaceChatUiAction, getCurrentWorkspaceRuntimeContext, runtimeContext],
   );
 
   const handleDownloadFile = useCallback(
@@ -4010,12 +4007,33 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
           includeStreamConversation: resolvedComposerTarget.includeStreamConversation,
         }
       : null;
+  const checkChannelMembership = headerView.kind === "channel" && workspaceAttachmentTarget != null;
+  const composerMentionContext = useMemo<ComposerMentionContextInput>(
+    () => ({
+      streamUuid,
+      conversationId,
+      selfUserUuid: currentUserUuid.length > 0 ? currentUserUuid : null,
+      checkChannelMembership,
+    }),
+    [checkChannelMembership, conversationId, currentUserUuid, streamUuid],
+  );
   const hasInlineComposerNotice = Boolean(actionError) || Boolean(sendError);
   const hasDeleteComposerNotice = pendingDeleteMessageUuid != null;
   const hasSelectionComposerNotice = selectedMessageUuids.size > 0;
   const hasKeyUpdateComposerNotice =
     stream?.encryption === true && hasOutdatedSendingKey && dismissedKeyNotice !== keyNoticeId;
   const showStreamTopicPrompt = selection.status === "conversation" && selection.kind === "stream";
+  const composerMentionControl = useRef<MessageComposerMentionControl>(null);
+  const handleMentionAuthor = useCallback((userUuid: MessengerUuid) => {
+    composerMentionControl.current?.insertMention(userUuid);
+  }, []);
+  const canMentionAuthor =
+    composerReadOnlyReason == null &&
+    !showStreamTopicPrompt &&
+    !isTopicClosed &&
+    (stream?.encryption !== true || encryptedChatAvailable) &&
+    (effectiveComposerEditSession == null ||
+      effectiveComposerEditSession.preserveWorkspaceReplyContext === true);
   const replyTargetReady =
     runtimeContext != null &&
     ownerKey != null &&
@@ -4179,6 +4197,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
             onOpenMessagePermalink={handleOpenMessagePermalink}
             onOpenMessageInChat={handleOpenMessageInChat}
             onOpenMentionUser={openWorkspaceUserProfile == null ? undefined : handleOpenMentionUser}
+            onMentionAuthor={canMentionAuthor ? handleMentionAuthor : undefined}
             onOpenWorkspaceReference={handleOpenWorkspaceReference}
             onToggleMessageSelection={handleToggleMessageSelection}
             onEditMessage={handleEditMessage}
@@ -4365,6 +4384,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     (controlledProps?: WorkspaceComposerControlledProps) => (
       <MessageComposer
         {...controlledProps}
+        mentionControlRef={composerMentionControl}
         onOpenComposerMedia={openComposerMedia}
         onComposerAttachmentsChange={syncComposerMedia}
         key={`${encryptedComposerScopeKey}:${conversationId}`}
@@ -4418,6 +4438,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
         workspaceReplyTabs={
           encryptedReplySession.tabs.length === 0 ? undefined : encryptedReplySession.tabs
         }
+        workspaceReplyActiveTabId={encryptedReplySession.activeTabId}
         onClearReply={isRestoredWorkspaceReplyEdit ? handleClearReply : handleClearEncryptedReply}
         navigationFocusKey={navigationFocusKey}
         focusKey={
@@ -4476,6 +4497,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     (controlledProps: WorkspaceComposerControlledProps) => {
       return (
         <ChatPageComposerSection
+          mentionControlRef={composerMentionControl}
           onCreatePoll={canCreatePoll ? () => setPollDialogOpen(true) : undefined}
           {...controlledProps}
           onSendSticker={handleSendSticker}
@@ -4760,6 +4782,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
           />
         ) : (
           <ChatPageComposerSection
+            mentionControlRef={composerMentionControl}
             onCreatePoll={canCreatePoll ? () => setPollDialogOpen(true) : undefined}
             isDmView={false}
             activeDmUserIds={null}

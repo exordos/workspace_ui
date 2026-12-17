@@ -25,6 +25,7 @@ const CATALOG_FIELDS = [
   "isLoading",
   "error",
   "lastLoadedAt",
+  "foldersConfirmed",
   "streamIds",
   "streamsById",
   "topicIds",

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from "react";
+import { fn } from "storybook/test";
 import { getSelectedWorkspaceMessageStore } from "~/applications/messenger/model/messages/message.model";
 import type { MessengerMessage } from "~/applications/messenger/model/messenger.types";
 import { useTranslation } from "~/i18n/i18n";
@@ -157,6 +158,7 @@ function BookmarkExamples({ list }: Readonly<{ list: keyof typeof sets }>) {
   const [messages, setMessages] = useState(sets[list]);
   const actions = useMemo<WorkspaceMessageListActions>(
     () => ({
+      onReplyMessage: fn(),
       onSetMessageStarred: (uuid, starred) =>
         setMessages(updateExample(uuid, (item) => ({ ...item, starred }))),
       onToggleMessageReaction: (uuid, glyph) =>

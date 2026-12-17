@@ -29,6 +29,7 @@ import {
   buildWorkspaceForwardUrn,
   buildWorkspaceSecretUrn,
 } from "~/shared/lib/workspace-reference-urn.lib";
+import { createSession } from "~/test/workspace-session.fixture";
 import * as quoteResolver from "../../model/messages/messenger-quote-resolver.hook";
 import { WorkspaceEncryptedMessageBubble } from "./workspace-encrypted-message-bubble.ui";
 import { WorkspaceMessageBubble } from "./workspace-message-bubble.ui";
@@ -86,24 +87,15 @@ function message(uuid: string, payload: MessengerMessage["payload"]): MessengerM
 }
 
 function seedMessageRuntime(userUuid: string) {
-  useWorkspaceAuthStore.getState().setSession({
-    accountId: "account",
-    instanceId: "instance",
-    organizationId: "org",
-    organizationOrigin: "http://127.0.0.1:9100",
-    projectId: "project-a",
-    userUuid,
-    accessToken: "token",
-    refreshToken: "refresh",
-    login: "user@example.com",
-    profile: {
-      uuid: userUuid,
-      username: userUuid,
-      firstName: "Test",
-      lastName: "User",
-      email: "user@example.com",
-    },
-  });
+  useWorkspaceAuthStore.getState().setSession(
+    createSession("a", {
+      accountId: "account",
+      instanceId: "instance",
+      organizationId: "org",
+      organizationOrigin: "http://127.0.0.1:9100",
+      userUuid,
+    }),
+  );
   const runtime = useWorkspaceAuthStore.getState().getCurrentRuntimeContext();
   if (runtime == null) throw new Error("Missing runtime");
   return runtime;
@@ -405,8 +397,8 @@ describe("key response service messages", () => {
       "Вы отклонили запрос ключа безопасности пользователя Саша для устройства «iPhone»",
     ],
   ] as const)("names actor, recipient and device in %s", (kind, title, ownTitle) => {
-    setLocale("ru");
     const { request, props } = responseFixture(kind);
+    setLocale("ru");
     useWorkspaceMessageStore.getState().applyLiveCreatedMessage(request);
     const { rerender, container } = render(<WorkspaceEncryptedMessageBubble {...props} />);
     expect(screen.getByText(title)).toBeInTheDocument();
@@ -426,8 +418,8 @@ describe("key response service messages", () => {
     ["key_grant", "en", "Алексей sent you a security key for device “iPhone”"],
     ["key_reject", "en", "Алексей rejected your security key request for device “iPhone”"],
   ] as const)("personalizes %s for the recipient in %s", (kind, locale, title) => {
-    setLocale(locale);
     const { request, props } = responseFixture(kind);
+    setLocale(locale);
     useWorkspaceMessageStore.getState().applyLiveCreatedMessage(request);
     render(<WorkspaceEncryptedMessageBubble {...props} currentUserUuid="recipient" />);
     expect(screen.getByText(title)).toBeInTheDocument();
@@ -435,8 +427,8 @@ describe("key response service messages", () => {
   });
 
   it("distinguishes two devices of one account and only reports locally available keys", () => {
-    setLocale("ru");
     const { request, props, state } = responseFixture("key_grant");
+    setLocale("ru");
     useWorkspaceMessageStore
       .getState()
       .applyLiveCreatedMessage({ ...request, authorUuid: "author" });
@@ -507,8 +499,8 @@ describe("key response service messages", () => {
   });
 
   it("keeps pending retry disabled and uses the short Russian action label", () => {
-    setLocale("ru");
     const { request, props } = responseFixture("key_reject");
+    setLocale("ru");
     useWorkspaceMessageStore.getState().applyLiveCreatedMessage(request);
     const retry = vi.fn();
     render(

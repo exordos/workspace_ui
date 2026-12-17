@@ -112,7 +112,89 @@ function renderSidebar(input: {
   );
 }
 
+it("keeps pinned, open and notification-active chats out of the collapsed group", () => {
+  const old = "2000-01-01T00:00:00Z";
+  const recent = new Date().toISOString();
+  renderSidebar({
+    streams: [
+      {
+        ...stream("pinned", "Pinned channel"),
+        updatedAt: old,
+        notificationMode: "muted",
+        pinnedAt: DATE,
+      },
+      { ...stream("stream-a", "Open channel"), updatedAt: old },
+      { ...stream("old", "Old channel"), updatedAt: old },
+      { ...stream("muted", "Muted channel"), updatedAt: recent, notificationMode: "muted" },
+      {
+        ...stream("followed", "Channel with a followed topic", [
+          { ...topic("followed", "releases", "Releases"), notificationMode: "follow" },
+        ]),
+        updatedAt: recent,
+        notificationMode: "muted",
+      },
+      {
+        ...stream("unmuted", "Old channel with an unmuted topic", [
+          {
+            ...topic("unmuted", "planning", "Planning"),
+            notificationMode: "unmute",
+            unreadCount: 1,
+            activeUnreadCount: 1,
+          },
+        ]),
+        updatedAt: old,
+        latestActivityMessageCreatedAt: old,
+        notificationMode: "muted",
+      },
+      { ...stream("personal", "Personal chat"), updatedAt: old, uiKind: "directPrivate" },
+      { ...stream("live", "Live channel"), updatedAt: old, latestActivityMessageCreatedAt: recent },
+      {
+        ...stream("loading", "Loading channel"),
+        updatedAt: old,
+        latestActivityMessageCreatedAt: null,
+      },
+    ],
+  });
+
+  const summary = screen.getByText(t("sidebar.inactiveAndMutedChats"));
+  const disclosure = summary.closest("details");
+  expect(disclosure).not.toHaveAttribute("open");
+  expect(disclosure).toContainElement(screen.getByText("Old channel"));
+  expect(disclosure).toContainElement(screen.getByText("Muted channel"));
+  for (const title of [
+    "Pinned channel",
+    "Open channel",
+    "Channel with a followed topic",
+    "Old channel with an unmuted topic",
+    "Personal chat",
+    "Live channel",
+    "Loading channel",
+  ]) {
+    expect(disclosure).not.toContainElement(screen.getByText(title));
+  }
+});
+
 describe("WorkspaceSidebar search mode", () => {
+  it("keeps a muted chat in the main list after opening it from search", async () => {
+    const user = userEvent.setup();
+    const muted = {
+      ...stream("muted", "Muted channel"),
+      route: "/org/acme/project/project-a/stream/muted",
+      notificationMode: "muted" as const,
+    };
+    const old = { ...stream("old", "Old channel"), updatedAt: "2000-01-01T00:00:00Z" };
+    useSidebarConfigStore.getState().setSearchQuery(muted.title);
+    renderSidebar({ streams: [muted, old] });
+
+    await user.click(screen.getByRole("link", { name: muted.title }));
+    act(() => useSidebarConfigStore.getState().setSearchQuery(""));
+
+    const disclosure = screen.getByText(t("sidebar.inactiveAndMutedChats")).closest("details");
+    expect(disclosure).not.toHaveAttribute("open");
+    expect(disclosure).toContainElement(screen.getByText(old.title));
+    expect(disclosure).not.toContainElement(screen.getByRole("link", { name: muted.title }));
+  });
+
   it.each(["Engineering", "#Release plan"])(
     "requests composer focus when opening %s with Enter",
     async (title) => {
@@ -230,6 +312,36 @@ describe("WorkspaceSidebar search mode", () => {
       activityOpen: false,
       expandedStreamUuids: [],
     });
+  });
+
+  it("separates pinned and unpinned chats only in the normal list", () => {
+    const pinned = { ...stream("stream-a", "Project Alpha"), pinnedAt: DATE };
+    const unpinned = stream("stream-b", "Project Beta");
+    renderSidebar({ streams: [pinned, unpinned] });
+
+    const divider = screen.getByRole("separator");
+    expect(divider.previousElementSibling).toHaveAttribute("data-sidebar-pinned-card");
+    expect(divider.nextElementSibling).not.toHaveAttribute("data-sidebar-pinned-card");
+    expect(divider.previousElementSibling).toContainElement(
+      screen.getByRole("link", { name: pinned.title }),
+    );
+    expect(divider.nextElementSibling).toContainElement(
+      screen.getByRole("link", { name: unpinned.title }),
+    );
+
+    act(() => useSidebarConfigStore.getState().setSearchQuery("Project"));
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+  });
+
+  it.each([null, DATE])("omits the divider when all chats have pinnedAt %s", (pinnedAt) => {
+    renderSidebar({
+      streams: [
+        { ...stream("stream-a", "Project Alpha"), pinnedAt },
+        { ...stream("stream-b", "Project Beta"), pinnedAt },
+      ],
+    });
+
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
   });
 
   it("derives search mode from content and restores Activity and collapse state after clearing", () => {

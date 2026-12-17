@@ -1029,7 +1029,12 @@ export function createMessengerRealtimeApplier(
         // A failed catch-up stays fail-open during its backoff, then blocks again when retry starts.
         model.catalog
           .getState()
-          .setRealtimeInitialSyncReady(context.ownerKey, context.owner.runtimeGeneration, true);
+          .setRealtimeInitialSyncReady(
+            context.ownerKey,
+            context.owner.runtimeGeneration,
+            true,
+            state.mode,
+          );
       }
     },
   };

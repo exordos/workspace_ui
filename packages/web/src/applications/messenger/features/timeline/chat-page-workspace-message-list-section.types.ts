@@ -70,6 +70,7 @@ export interface ChatPageWorkspaceMessageListSectionProps {
   jitsiLocationName?: string | null;
   onOpenJitsiCall?: (url: string, locationName?: string) => void;
   onOpenMentionUser?: (userUuid: MessengerUuid) => void;
+  onMentionAuthor?: WorkspaceMessageListActions["onMentionAuthor"];
   onToggleMessageSelection?: (messageUuid: MessengerUuid) => void;
   onEditMessage?: (messageUuid: MessengerUuid) => void;
   onRequestDeleteMessage?: (messageUuid: MessengerUuid) => void;

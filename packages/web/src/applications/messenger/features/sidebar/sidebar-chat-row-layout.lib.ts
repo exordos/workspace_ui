@@ -18,7 +18,8 @@ export function sidebarChatRowBodyClass(compact: boolean): string {
  * Base fill (`card-bg`) on sidebar chrome (`bg-elevated`) — always, not only when open.
  * Expansion must not look “selected” — active route uses `sidebarRowClass`.
  */
-export const SIDEBAR_STREAM_GROUP_CLASS = "overflow-hidden rounded-lg bg-card-bg";
+export const SIDEBAR_CARD_RADIUS_CLASS = "rounded-lg";
+export const SIDEBAR_STREAM_GROUP_CLASS = `overflow-hidden ${SIDEBAR_CARD_RADIUS_CLASS} bg-card-bg`;
 
 /**
  * Last-message preview link inside a stream card.

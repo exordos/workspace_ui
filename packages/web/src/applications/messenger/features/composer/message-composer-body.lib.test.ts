@@ -11,13 +11,20 @@ import {
   isLikelyImageAttachment,
   normalizeImageAttachmentFile,
   prepareAttachmentFiles,
+  prepareWorkspaceComposerBody,
   resolveTomorrowMorningTimestamp,
-  serializeWorkspaceComposerMentions,
   serializeWorkspaceComposerImageAliases,
   stripWorkspaceComposerImageAliases,
   getWorkspaceComposerImageAliasLocalIds,
   removeWorkspaceComposerImageAlias,
 } from "./message-composer-body.lib";
+import { createWorkspaceComposerMentionParser } from "./message-composer-mentions.lib";
+
+const BOB_UUID = "11111111-1111-4111-8111-111111111111";
+const BOB_REFERENCE = `[Bob](urn:user:${BOB_UUID})`;
+const parseBobMentions = createWorkspaceComposerMentionParser([
+  { userUuid: BOB_UUID, displayName: "Bob", visibleText: "Bob" },
+]);
 
 describe("message-composer-body.lib", () => {
   describe("buildOutgoingMessageBody", () => {
@@ -67,38 +74,193 @@ describe("message-composer-body.lib", () => {
     });
   });
 
-  describe("serializeWorkspaceComposerMentions", () => {
+  describe("prepareWorkspaceComposerBody", () => {
     it("converts visible person names to canonical Workspace URNs", () => {
       expect(
-        serializeWorkspaceComposerMentions("Hi @Боб Рид!", [
-          { userUuid: "user-uuid", displayName: "Боб Рид", visibleText: "Боб Рид" },
-        ]),
-      ).toBe("Hi [Боб Рид](urn:user:user-uuid)!");
+        prepareWorkspaceComposerBody(
+          "Hi @Боб Рид!",
+          createWorkspaceComposerMentionParser([
+            { userUuid: BOB_UUID, displayName: "Боб Рид", visibleText: "Боб Рид" },
+          ]),
+        ).serialized,
+      ).toBe(`Hi [Боб Рид](urn:user:${BOB_UUID})!`);
     });
 
     it("does not convert a name inside an email address", () => {
-      expect(
-        serializeWorkspaceComposerMentions("bob@example.com", [
-          { userUuid: "user-uuid", displayName: "Bob Reed", visibleText: "Bob Reed" },
-        ]),
-      ).toBe("bob@example.com");
+      expect(prepareWorkspaceComposerBody("user@Bob.example", parseBobMentions).serialized).toBe(
+        "user@Bob.example",
+      );
     });
 
     it("keeps users with matching names unambiguous", () => {
       expect(
-        serializeWorkspaceComposerMentions("Hi @Иван Иванов (ivan.two)!", [
-          {
-            userUuid: "first-user-uuid",
-            displayName: "Иван Иванов",
-            visibleText: "Иван Иванов (ivan.one)",
-          },
-          {
-            userUuid: "second-user-uuid",
-            displayName: "Иван Иванов",
-            visibleText: "Иван Иванов (ivan.two)",
-          },
-        ]),
-      ).toBe("Hi [Иван Иванов](urn:user:second-user-uuid)!");
+        prepareWorkspaceComposerBody(
+          "Hi @Иван Иванов (ivan.two)!",
+          createWorkspaceComposerMentionParser([
+            {
+              userUuid: "22222222-2222-4222-8222-222222222222",
+              displayName: "Иван Иванов",
+              visibleText: "Иван Иванов (ivan.one)",
+            },
+            {
+              userUuid: BOB_UUID,
+              displayName: "Иван Иванов",
+              visibleText: "Иван Иванов (ivan.two)",
+            },
+          ]),
+        ).serialized,
+      ).toBe(`Hi [Иван Иванов](urn:user:${BOB_UUID})!`);
+    });
+
+    it("keeps Markdown formatting and preserves punctuation outside the mention range", () => {
+      const source = "Привет, **@Bob**, @Bob.\r\n\r\n> @Bob, *@Bob*\n\n- @Bob,@Bob";
+      expect(prepareWorkspaceComposerBody(source, parseBobMentions).serialized).toBe(
+        `Привет, **${BOB_REFERENCE}**, ${BOB_REFERENCE}.\r\n\r\n> ${BOB_REFERENCE}, *${BOB_REFERENCE}*\n\n- ${BOB_REFERENCE},${BOB_REFERENCE}`,
+      );
+    });
+
+    it("matches the full name including punctuation and skips longer unknown names", () => {
+      const name = "Bob ] A. O'Neil *";
+      const parseMentions = createWorkspaceComposerMentionParser([
+        {
+          userUuid: "22222222-2222-4222-8222-222222222222",
+          displayName: "Bob",
+          visibleText: "Bob",
+        },
+        { userUuid: BOB_UUID, displayName: name, visibleText: name },
+      ]);
+      expect(prepareWorkspaceComposerBody(`@${name}, @Bob.Smith`, parseMentions).serialized).toBe(
+        `[Bob \\] A\\. O'Neil \\*](urn:user:${BOB_UUID}), @Bob.Smith`,
+      );
+    });
+
+    it.each(["Bob (bob@example.com)", "bob@example.com", "Bob <Ops>", `Bob ${BOB_REFERENCE}`])(
+      "matches the full picker label %j when it contains Markdown tokens",
+      (visibleText) => {
+        const parseMentions = createWorkspaceComposerMentionParser([
+          { userUuid: BOB_UUID, displayName: "Bob", visibleText },
+        ]);
+        const source = `Hey @${visibleText}`;
+        const prepared = prepareWorkspaceComposerBody(source, parseMentions);
+        expect(prepared.serialized).toBe(`Hey ${BOB_REFERENCE}`);
+        expect(prepared.mentions).toHaveLength(1);
+        expect(prepareWorkspaceComposerBody(`\`${source}\``, parseMentions).mentions).toEqual([]);
+      },
+    );
+
+    it.each([
+      "https://example.com/@Bob",
+      "https://intranet/@Bob",
+      "www.example.com/@Bob",
+      "ftp://example.com/@Bob",
+      "ftp://host/path>@Bob",
+      "<https://example.com/@Bob>",
+      "[website](https://example.com/@Bob)",
+      "[read @Bob](https://example.com)",
+      "![image @Bob](https://example.com/a.png)",
+      "[@Bob]: https://example.com/@Bob\n\n[reference][@Bob] [@Bob]",
+      "`@Bob`",
+      "```\n@Bob\n```",
+      "~~~js\n@Bob\n~~~",
+      "    @Bob",
+      "\\@Bob",
+      "\ufeff\\@Bob",
+    ])("leaves protected Markdown unchanged in %j", (literal) => {
+      expect(prepareWorkspaceComposerBody(`${literal}\n\n@Bob`, parseBobMentions).serialized).toBe(
+        `${literal}\n\n${BOB_REFERENCE}`,
+      );
+    });
+
+    it("matches text after a formatted FTP URL without changing the URL", () => {
+      expect(
+        prepareWorkspaceComposerBody("**ftp://host/path**@Bob**", parseBobMentions).serialized,
+      ).toBe(`**ftp://host/path**${BOB_REFERENCE}**`);
+    });
+
+    it("keeps unresolved references in prose and protects code in GFM table cells", () => {
+      const source = "[see @Bob]\n\n| `literal \\| @Bob` | @Bob |\n| --- | --- |";
+      expect(prepareWorkspaceComposerBody(source, parseBobMentions).serialized).toBe(
+        `[see ${BOB_REFERENCE}]\n\n| \`literal \\| @Bob\` | ${BOB_REFERENCE} |\n| --- | --- |`,
+      );
+    });
+
+    it("reads active canonical references by UUID and leaves listed and silent links intact", () => {
+      const silent = `[Bob](urn:user:${BOB_UUID} "silent")`;
+      const source = `\ufeff😀 ${BOB_REFERENCE} ${silent} [user][id] [silent][quiet] \`${BOB_REFERENCE}\`\n\n[id]: urn:user:${BOB_UUID}\n[quiet]: urn:user:${BOB_UUID} "silent"`;
+      expect(
+        prepareWorkspaceComposerBody(source, parseBobMentions, {
+          readReferences: true,
+        }).mentions.map(({ start, end, kind, userUuid }) => ({
+          source: source.slice(start, end),
+          kind,
+          userUuid,
+        })),
+      ).toEqual([{ source: BOB_REFERENCE, kind: "reference", userUuid: BOB_UUID }]);
+      expect(prepareWorkspaceComposerBody(`${source}\n@Bob`, parseBobMentions).serialized).toBe(
+        `${source}\n${BOB_REFERENCE}`,
+      );
+    });
+
+    it("preserves secret delimiters and parses prose inside Workspace spoiler and quote fences", () => {
+      const source = [
+        "||@Bob|| :::@Bob `@Bob`:::",
+        "",
+        "> ````spoiler Heading @Bob",
+        "> @Bob",
+        ">",
+        "> ```",
+        "> @Bob",
+        "> ```",
+        "> ````",
+        "",
+        "- ```quote",
+        "  @Bob `@Bob`",
+        "  ```",
+        "",
+        ":::unfinished @Bob",
+      ].join("\r\n");
+      expect(prepareWorkspaceComposerBody(source, parseBobMentions).serialized).toBe(
+        [
+          `||${BOB_REFERENCE}|| :::${BOB_REFERENCE} \`@Bob\`:::`,
+          "",
+          "> ````spoiler Heading @Bob",
+          `> ${BOB_REFERENCE}`,
+          ">",
+          "> ```",
+          "> @Bob",
+          "> ```",
+          "> ````",
+          "",
+          "- ```quote",
+          `  ${BOB_REFERENCE} \`@Bob\``,
+          "  ```",
+          "",
+          `:::unfinished ${BOB_REFERENCE}`,
+        ].join("\r\n"),
+      );
+    });
+
+    it("keeps code in a secret selection while matching the following public prose", () => {
+      const source = ":::```\n@Bob\n```:::\n\n@Bob";
+      const prepared = prepareWorkspaceComposerBody(source, parseBobMentions);
+      expect(prepared.serialized).toBe(`:::\`\`\`\n@Bob\n\`\`\`:::\n\n${BOB_REFERENCE}`);
+      expect(prepared.mentions.map(({ start, end }) => source.slice(start, end))).toEqual(["@Bob"]);
+    });
+
+    it("matches a user only after an attachment display name becomes opaque Markdown", () => {
+      const canonicalMarkdown = "![report @Bob copy.png](urn:image:one)";
+      const aliases = buildWorkspaceComposerImageAliases([
+        { localId: "one", fileName: "report @Bob copy.png", canonicalMarkdown },
+      ]);
+      const prepared = prepareWorkspaceComposerBody(
+        "![report @Bob copy.png] @Bob",
+        parseBobMentions,
+        {
+          imageAliases: aliases,
+        },
+      );
+      expect(prepared.source).toBe(`${canonicalMarkdown} @Bob`);
+      expect(prepared.serialized).toBe(`${canonicalMarkdown} ${BOB_REFERENCE}`);
     });
   });
 
@@ -174,9 +336,10 @@ describe("message-composer-body.lib", () => {
     });
 
     it("serializes image aliases in outgoing body before trimming", () => {
-      expect(buildOutgoingMessageBody("  hi ![shot.png]  ", null, [], aliases)).toBe(
-        "hi ![shot.png](urn:image:one)",
-      );
+      const prepared = prepareWorkspaceComposerBody("  hi ![shot.png]  ", parseBobMentions, {
+        imageAliases: aliases,
+      });
+      expect(buildOutgoingMessageBody(prepared.serialized)).toBe("hi ![shot.png](urn:image:one)");
     });
 
     it("strips readable aliases when persisting a draft", () => {

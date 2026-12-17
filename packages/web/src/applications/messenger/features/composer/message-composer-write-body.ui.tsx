@@ -3,6 +3,7 @@ import { SCROLL_AREA_CLASS } from "~/shared/config/constants";
 import { useAppHotkey } from "~/shared/lib/hotkeys";
 import { useMessageComposerInlineImageDropCaret } from "./message-composer-inline-image-drop-caret.hook";
 import { ComposerMentionDropdown } from "./message-composer-mention-dropdown.ui";
+import { useComposerSuggestionPosition } from "./message-composer-suggestion-position.hook";
 import { handleComposerWriteBodyKeyDown } from "./message-composer-write-body-keydown.lib";
 import type { MessageComposerWriteBodyProps } from "./message-composer-write-body.types";
 
@@ -18,6 +19,7 @@ export const MessageComposerWriteBody = React.memo(function MessageComposerWrite
   onActiveMentionIndexChange,
   onMentionSelect,
   onHideMentionDropdown,
+  onBlur,
   onValueChange,
   onDetectMention,
   applyFormattingShortcut,
@@ -33,12 +35,19 @@ export const MessageComposerWriteBody = React.memo(function MessageComposerWrite
   reserveExpandControlSpace = false,
   compactInline = false,
 }: MessageComposerWriteBodyProps) {
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const positionStyle = useComposerSuggestionPosition(textareaRef, panelRef, showMentions, value);
+  const suggestionsVisible = showMentions && positionStyle?.visibility !== "hidden";
   useAppHotkey("composer.editLastMessage", () => onEditLastMessage?.(), {
     target: textareaRef,
     enabled:
-      !disabled && !showMentions && !isEditing && value.trim() === "" && onEditLastMessage != null,
+      !disabled &&
+      !suggestionsVisible &&
+      !isEditing &&
+      value.trim() === "" &&
+      onEditLastMessage != null,
   });
-  const formattingOptions = { target: textareaRef, enabled: !disabled && !showMentions };
+  const formattingOptions = { target: textareaRef, enabled: !disabled && !suggestionsVisible };
   useAppHotkey("composer.bold", () => applyFormattingShortcut("**"), formattingOptions);
   useAppHotkey("composer.italic", () => applyFormattingShortcut("*"), formattingOptions);
   useAppHotkey("composer.strike", () => applyFormattingShortcut("~~"), formattingOptions);
@@ -48,7 +57,7 @@ export const MessageComposerWriteBody = React.memo(function MessageComposerWrite
   const listboxId = `${textareaId}-suggestions`;
   const activeSuggestion = mentionSuggestions[activeMentionIndex];
   const activeDescendantId =
-    showMentions && activeSuggestion != null
+    suggestionsVisible && activeSuggestion != null
       ? `${listboxId}-option-${activeMentionIndex}`
       : undefined;
 
@@ -71,6 +80,8 @@ export const MessageComposerWriteBody = React.memo(function MessageComposerWrite
           suggestions={mentionSuggestions}
           activeIndex={activeMentionIndex}
           listboxId={listboxId}
+          panelRef={panelRef}
+          positionStyle={positionStyle}
           onSelect={onMentionSelect}
           onHoverIndex={onActiveMentionIndexChange}
         />
@@ -90,6 +101,7 @@ export const MessageComposerWriteBody = React.memo(function MessageComposerWrite
         }}
         onClick={refreshSuggestionsAtCursor}
         onSelect={refreshSuggestionsAtCursor}
+        onBlur={showMentions ? onBlur : undefined}
         onKeyUp={(e) => {
           if (
             e.key === "ArrowLeft" ||
@@ -106,7 +118,7 @@ export const MessageComposerWriteBody = React.memo(function MessageComposerWrite
           handleComposerWriteBodyKeyDown({
             event: e,
             value,
-            showMentions,
+            showMentions: suggestionsVisible,
             mentionSuggestions,
             activeMentionIndex,
             sendNewlineMode,
@@ -123,7 +135,7 @@ export const MessageComposerWriteBody = React.memo(function MessageComposerWrite
         }}
         placeholder={placeholder}
         disabled={disabled}
-        aria-controls={showMentions ? listboxId : undefined}
+        aria-controls={suggestionsVisible ? listboxId : undefined}
         aria-activedescendant={activeDescendantId}
         aria-autocomplete="list"
         aria-haspopup="listbox"

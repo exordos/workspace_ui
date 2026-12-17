@@ -7,17 +7,10 @@
 
 import { create } from "zustand";
 import type { MessengerSidebarSortMode } from "~/applications/messenger/features/sidebar/messenger-sidebar.lib";
-import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
-import {
-  buildLegacyWorkspaceSessionStorageKey,
-  buildWorkspaceSessionStorageKey,
-  getCurrentWorkspaceSessionStorageScope,
-  getWorkspaceSessionStorageScopeFromAuthState,
-  type WorkspaceSessionStorageScope,
-} from "~/entities/workspace-auth/workspace-session-storage-scope.lib";
+import { getCurrentWorkspaceSessionStorageScope } from "~/entities/workspace-auth/workspace-session-storage-scope.lib";
 import { setLocale } from "~/i18n/i18n";
-import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import { normalizeHotkeyOverrides, type HotkeyOverrides } from "~/shared/lib/hotkeys";
+import { localStore } from "~/shared/lib/local-store";
 import { logStoreAction } from "~/shared/lib/logger";
 import { resolveAuthIdleTimeout } from "./auth-idle-timeout.lib";
 import type {
@@ -29,18 +22,6 @@ import type {
   FolderRailLayout,
   NotificationSound,
 } from "./settings.types";
-
-const STORAGE_KEY = "workspace-settings";
-
-function getStorageKeysForScope(scope: WorkspaceSessionStorageScope): {
-  key: string;
-  legacyKey: string | null;
-} {
-  return {
-    key: buildWorkspaceSessionStorageKey(STORAGE_KEY, scope),
-    legacyKey: buildLegacyWorkspaceSessionStorageKey(STORAGE_KEY, scope),
-  };
-}
 
 function resolveBrowserLanguage(): AppLanguage {
   if (typeof navigator === "undefined") return "en";
@@ -130,77 +111,56 @@ function resolveMessengerSidebarSortMode(value: unknown): MessengerSidebarSortMo
   return value === "unread_first" || value === "alphabetical" ? value : "last_message";
 }
 
-function readSettingsRaw(key: string, legacyKey: string | null): string | null {
-  const raw = localStorage.getItem(key);
-  if (raw != null || legacyKey == null || legacyKey === key) return raw;
-  return localStorage.getItem(legacyKey);
-}
-
-function loadSettings(
-  scope: WorkspaceSessionStorageScope = getCurrentWorkspaceSessionStorageScope(),
-): AppSettings {
-  if (typeof window === "undefined") return createDefaultSettings();
-  try {
-    const { key, legacyKey } = getStorageKeysForScope(scope);
-    const raw = readSettingsRaw(key, legacyKey);
-    if (!raw) return createDefaultSettings();
-    const parsed = JSON.parse(raw) as Partial<AppSettings>;
-    const prioritizePersonalUnread =
-      typeof parsed.prioritizePersonalUnread === "boolean"
-        ? parsed.prioritizePersonalUnread
-        : DEFAULT_SETTINGS.prioritizePersonalUnread;
-    const prioritizeUnmutedUnreadChannels =
-      typeof parsed.prioritizeUnmutedUnreadChannels === "boolean"
-        ? parsed.prioritizeUnmutedUnreadChannels
-        : DEFAULT_SETTINGS.prioritizeUnmutedUnreadChannels;
-    const language =
-      parsed.language === "ru" || parsed.language === "en"
-        ? parsed.language
-        : resolveBrowserLanguage();
-    return {
-      hotkeysEnabled: typeof parsed.hotkeysEnabled === "boolean" ? parsed.hotkeysEnabled : true,
-      hotkeyOverrides: normalizeHotkeyOverrides(parsed.hotkeyOverrides),
-      prioritizePersonalUnread,
-      prioritizeUnmutedUnreadChannels,
-      messengerSidebarSortMode: resolveMessengerSidebarSortMode(parsed.messengerSidebarSortMode),
-      notificationSound: resolveNotificationSound(parsed.notificationSound),
-      dockBounceEnabled:
-        typeof parsed.dockBounceEnabled === "boolean"
-          ? parsed.dockBounceEnabled
-          : DEFAULT_SETTINGS.dockBounceEnabled,
-      openCallsInSeparateWindow:
-        typeof parsed.openCallsInSeparateWindow === "boolean"
-          ? parsed.openCallsInSeparateWindow
-          : DEFAULT_SETTINGS.openCallsInSeparateWindow,
-      language,
-      folderRailLayout: resolveFolderRailLayout(parsed.folderRailLayout),
-      showSystemFolders: resolveShowSystemFolders(parsed.showSystemFolders),
-      chatListDensity: resolveChatListDensity(parsed.chatListDensity),
-      chatClickAction: parsed.chatClickAction === "latestTopic" ? "latestTopic" : "general",
-      composerToolbarExpanded: parsed.composerToolbarExpanded === true,
-      authIdleTimeout: resolveAuthIdleTimeout(
-        parsed.authIdleTimeout,
-        FALLBACK_SETTINGS.authIdleTimeout,
-      ),
-    };
-  } catch {
+function parseSettings(value: unknown): AppSettings {
+  if (value == null || typeof value !== "object" || Array.isArray(value))
     return createDefaultSettings();
-  }
+  const parsed = value as Partial<AppSettings>;
+  const prioritizePersonalUnread =
+    typeof parsed.prioritizePersonalUnread === "boolean"
+      ? parsed.prioritizePersonalUnread
+      : DEFAULT_SETTINGS.prioritizePersonalUnread;
+  const prioritizeUnmutedUnreadChannels =
+    typeof parsed.prioritizeUnmutedUnreadChannels === "boolean"
+      ? parsed.prioritizeUnmutedUnreadChannels
+      : DEFAULT_SETTINGS.prioritizeUnmutedUnreadChannels;
+  const language =
+    parsed.language === "ru" || parsed.language === "en"
+      ? parsed.language
+      : resolveBrowserLanguage();
+  return {
+    hotkeysEnabled: typeof parsed.hotkeysEnabled === "boolean" ? parsed.hotkeysEnabled : true,
+    hotkeyOverrides: normalizeHotkeyOverrides(parsed.hotkeyOverrides),
+    prioritizePersonalUnread,
+    prioritizeUnmutedUnreadChannels,
+    messengerSidebarSortMode: resolveMessengerSidebarSortMode(parsed.messengerSidebarSortMode),
+    notificationSound: resolveNotificationSound(parsed.notificationSound),
+    dockBounceEnabled:
+      typeof parsed.dockBounceEnabled === "boolean"
+        ? parsed.dockBounceEnabled
+        : DEFAULT_SETTINGS.dockBounceEnabled,
+    openCallsInSeparateWindow:
+      typeof parsed.openCallsInSeparateWindow === "boolean"
+        ? parsed.openCallsInSeparateWindow
+        : DEFAULT_SETTINGS.openCallsInSeparateWindow,
+    language,
+    folderRailLayout: resolveFolderRailLayout(parsed.folderRailLayout),
+    showSystemFolders: resolveShowSystemFolders(parsed.showSystemFolders),
+    chatListDensity: resolveChatListDensity(parsed.chatListDensity),
+    chatClickAction: parsed.chatClickAction === "latestTopic" ? "latestTopic" : "general",
+    composerToolbarExpanded: parsed.composerToolbarExpanded === true,
+    authIdleTimeout: resolveAuthIdleTimeout(
+      parsed.authIdleTimeout,
+      FALLBACK_SETTINGS.authIdleTimeout,
+    ),
+  };
 }
 
-function persistSettings(
-  settings: AppSettings,
-  scope: WorkspaceSessionStorageScope = getCurrentWorkspaceSessionStorageScope(),
-): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    const { key } = getStorageKeysForScope(scope);
-    localStorage.setItem(key, JSON.stringify(settings));
-    return true;
-  } catch {
-    return false;
-  }
-}
+const settings = localStore.define<AppSettings>({
+  key: "workspace-settings",
+  defaults: DEFAULT_SETTINGS,
+  parse: parseSettings,
+  parseLegacy: parseSettings,
+});
 
 interface SettingsState extends AppSettings {
   setPrioritizePersonalUnread: (enabled: boolean) => void;
@@ -221,95 +181,82 @@ interface SettingsState extends AppSettings {
   resetToDefaults: () => void;
 }
 
-const initial = loadSettings();
+function updateSettings(patch: Partial<AppSettings>): void {
+  if (!settings.patch(patch)) useSettingsStore.setState(patch);
+}
 
-export const useSettingsStore = create<SettingsState>((set, get) => ({
-  ...initial,
+export const useSettingsStore = create<SettingsState>(() => ({
+  ...settings.get(),
 
   setPrioritizePersonalUnread(enabled) {
     logStoreAction("settings", "setPrioritizePersonalUnread", { enabled });
-    set({ prioritizePersonalUnread: enabled });
-    persistSettings({ ...get(), prioritizePersonalUnread: enabled });
+    updateSettings({ prioritizePersonalUnread: enabled });
   },
 
   setPrioritizeUnmutedUnreadChannels(enabled) {
     logStoreAction("settings", "setPrioritizeUnmutedUnreadChannels", { enabled });
-    set({ prioritizeUnmutedUnreadChannels: enabled });
-    persistSettings({ ...get(), prioritizeUnmutedUnreadChannels: enabled });
+    updateSettings({ prioritizeUnmutedUnreadChannels: enabled });
   },
 
   setMessengerSidebarSortMode(messengerSidebarSortMode) {
     logStoreAction("settings", "setMessengerSidebarSortMode", { messengerSidebarSortMode });
-    set({ messengerSidebarSortMode });
-    persistSettings({ ...get(), messengerSidebarSortMode });
+    updateSettings({ messengerSidebarSortMode });
   },
 
   setNotificationSound(sound) {
     logStoreAction("settings", "setNotificationSound", { sound });
-    set({ notificationSound: sound });
-    persistSettings({ ...get(), notificationSound: sound });
+    updateSettings({ notificationSound: sound });
   },
 
   setDockBounceEnabled(dockBounceEnabled) {
     logStoreAction("settings", "setDockBounceEnabled", { dockBounceEnabled });
-    set({ dockBounceEnabled });
-    persistSettings({ ...get(), dockBounceEnabled });
+    updateSettings({ dockBounceEnabled });
   },
 
   setOpenCallsInSeparateWindow(openCallsInSeparateWindow) {
     logStoreAction("settings", "setOpenCallsInSeparateWindow", { openCallsInSeparateWindow });
-    set({ openCallsInSeparateWindow });
-    persistSettings(get());
+    updateSettings({ openCallsInSeparateWindow });
   },
 
   setLanguage(language) {
     logStoreAction("settings", "setLanguage", { language });
-    set({ language });
-    persistSettings({ ...get(), language });
+    updateSettings({ language });
     setLocale(language);
   },
 
   setFolderRailLayout(folderRailLayout) {
     logStoreAction("settings", "setFolderRailLayout", { folderRailLayout });
-    set({ folderRailLayout });
-    persistSettings({ ...get(), folderRailLayout });
+    updateSettings({ folderRailLayout });
   },
 
   setShowSystemFolders(showSystemFolders) {
     logStoreAction("settings", "setShowSystemFolders", { showSystemFolders });
-    set({ showSystemFolders });
-    persistSettings({ ...get(), showSystemFolders });
+    updateSettings({ showSystemFolders });
   },
 
   setChatListDensity(chatListDensity) {
     logStoreAction("settings", "setChatListDensity", { chatListDensity });
-    set({ chatListDensity });
-    persistSettings({ ...get(), chatListDensity });
+    updateSettings({ chatListDensity });
   },
 
   setComposerToolbarExpanded(composerToolbarExpanded) {
     logStoreAction("settings", "setComposerToolbarExpanded", { composerToolbarExpanded });
-    set({ composerToolbarExpanded });
-    persistSettings({ ...get(), composerToolbarExpanded });
+    updateSettings({ composerToolbarExpanded });
   },
 
   setChatClickAction(chatClickAction) {
     logStoreAction("settings", "setChatClickAction", { chatClickAction });
-    set({ chatClickAction });
-    persistSettings({ ...get(), chatClickAction });
+    updateSettings({ chatClickAction });
   },
 
   setAuthIdleTimeout(authIdleTimeout) {
     logStoreAction("settings", "setAuthIdleTimeout", { authIdleTimeout });
-    set({ authIdleTimeout });
-    persistSettings({ ...get(), authIdleTimeout });
+    settings.patch({ authIdleTimeout });
   },
 
   setHotkeysEnabled(hotkeysEnabled) {
     // Save first so the screen does not show a change that was not stored.
-    if (!persistSettings({ ...get(), hotkeysEnabled })) return false;
-    set({ hotkeysEnabled });
-    return true;
+    return settings.patch({ hotkeysEnabled });
   },
 
   setHotkeyOverrides(value) {
@@ -322,16 +269,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     ) {
       return false;
     }
-    if (!persistSettings({ ...get(), hotkeyOverrides })) return false;
-    set({ hotkeyOverrides });
-    return true;
+    return settings.patch({ hotkeyOverrides });
   },
 
   resetToDefaults() {
     logStoreAction("settings", "resetToDefaults", {});
     const defaults = createDefaultSettings();
-    set(defaults);
-    persistSettings(defaults);
+    if (!settings.set(defaults)) useSettingsStore.setState(defaults);
     setLocale(defaults.language);
   },
 }));
@@ -341,23 +285,7 @@ export function getDockBounceEnabledForOwner(ownerKey: string): boolean {
     return useSettingsStore.getState().dockBounceEnabled;
   }
 
-  const session = useWorkspaceAuthStore
-    .getState()
-    .sessions.find((candidate) => workspaceRuntimeOwnerKey(candidate) === ownerKey);
-  return loadSettings({ ownerKey, legacyInstanceId: session?.instanceId ?? null })
-    .dockBounceEnabled;
+  return settings.getForOwner(ownerKey).dockBounceEnabled;
 }
 
-if (typeof window !== "undefined") {
-  let previousOwnerKey = getCurrentWorkspaceSessionStorageScope().ownerKey;
-  useWorkspaceAuthStore.subscribe((state) => {
-    const nextScope = getWorkspaceSessionStorageScopeFromAuthState(state);
-    if (nextScope.ownerKey === previousOwnerKey) {
-      return;
-    }
-
-    previousOwnerKey = nextScope.ownerKey;
-    const nextSettings = loadSettings(nextScope);
-    useSettingsStore.setState(nextSettings);
-  });
-}
+settings.subscribe((next) => useSettingsStore.setState(next));

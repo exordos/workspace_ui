@@ -11,6 +11,7 @@ import {
 
 interface UseMessageComposerResizeOptions {
   composerRef: React.RefObject<HTMLDivElement | null>;
+  noticesRef: React.RefObject<HTMLDivElement | null>;
   enabled: boolean;
   textareaContentHeight: number;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
@@ -24,20 +25,33 @@ interface ComposerResizeSession {
   startY: number;
 }
 
-function resolveComposerMaxHeight(composer: HTMLDivElement): number {
-  const currentHeight = composer.getBoundingClientRect().height;
+function resolveComposerMaxHeight(
+  composer: HTMLDivElement,
+  notices: HTMLDivElement | null,
+): number {
+  const composerRect = composer.getBoundingClientRect();
+  const currentHeight = composerRect.height;
   const parent = composer.parentElement;
   if (parent == null) return currentHeight;
 
+  const parentRect = parent.getBoundingClientRect();
   const shrinkableMessageArea = findShrinkableMessageArea(parent);
   if (shrinkableMessageArea != null) {
     const availableHeight = shrinkableMessageArea.getBoundingClientRect().height;
+    const overflow =
+      parentRect.height > 0 ? Math.max(composerRect.bottom - parentRect.bottom, 0) : 0;
+    if (overflow > 0) {
+      // Another bottom row can grow after the message area has shrunk to zero.
+      return Math.max(currentHeight - overflow + availableHeight - COMPOSER_RESIZE_SHELL_GAP_PX, 0);
+    }
     return currentHeight + Math.max(availableHeight - COMPOSER_RESIZE_SHELL_GAP_PX, 0);
   }
 
   return Math.max(
     currentHeight,
-    parent.getBoundingClientRect().height - COMPOSER_RESIZE_SHELL_GAP_PX,
+    parentRect.height -
+      (notices?.getBoundingClientRect().height ?? 0) -
+      COMPOSER_RESIZE_SHELL_GAP_PX,
   );
 }
 
@@ -68,6 +82,7 @@ function resolveCurrentEditorHeight(
 
 export function useMessageComposerResize({
   composerRef,
+  noticesRef,
   enabled,
   textareaContentHeight,
   textareaRef,
@@ -162,7 +177,7 @@ export function useMessageComposerResize({
 
     const observer = new ResizeObserver(() => {
       if (resolvedHeight == null) return;
-      const maxHeight = resolveComposerMaxHeight(composer);
+      const maxHeight = resolveComposerMaxHeight(composer, noticesRef.current);
       const nextHeight = isFullHeight ? maxHeight : Math.min(resolvedHeight, maxHeight);
       const heightDelta = nextHeight - resolvedHeight;
       setHeight(nextHeight);
@@ -171,10 +186,11 @@ export function useMessageComposerResize({
       );
     });
     observer.observe(parent);
+    if (noticesRef.current != null) observer.observe(noticesRef.current);
     const shrinkableMessageArea = findShrinkableMessageArea(parent);
     if (shrinkableMessageArea != null) observer.observe(shrinkableMessageArea);
     return () => observer.disconnect();
-  }, [composerRef, isFullHeight, resolvedHeight, resolvedManualEditorHeight]);
+  }, [composerRef, isFullHeight, noticesRef, resolvedHeight, resolvedManualEditorHeight]);
 
   const startResize = React.useCallback(
     (clientY: number) => {
@@ -185,7 +201,7 @@ export function useMessageComposerResize({
       const startEditorHeight =
         resolvedManualEditorHeight ??
         resolveCurrentEditorHeight(textareaRef.current, textareaContentHeight);
-      const maxHeight = resolveComposerMaxHeight(composer);
+      const maxHeight = resolveComposerMaxHeight(composer, noticesRef.current);
       resizeSessionRef.current = {
         startY: clientY,
         startHeight,
@@ -200,6 +216,7 @@ export function useMessageComposerResize({
       composerRef,
       enabled,
       manualEditorMinHeight,
+      noticesRef,
       resolvedHeight,
       resolvedManualEditorHeight,
       textareaContentHeight,
@@ -225,7 +242,7 @@ export function useMessageComposerResize({
       const currentEditorHeight =
         resolvedManualEditorHeight ??
         resolveCurrentEditorHeight(textareaRef.current, textareaContentHeight);
-      const maxHeight = resolveComposerMaxHeight(composer);
+      const maxHeight = resolveComposerMaxHeight(composer, noticesRef.current);
       const minHeight = Math.min(
         currentHeight - currentEditorHeight + manualEditorMinHeight,
         maxHeight,
@@ -237,6 +254,7 @@ export function useMessageComposerResize({
       composerRef,
       enabled,
       manualEditorMinHeight,
+      noticesRef,
       resolvedHeight,
       resolvedManualEditorHeight,
       textareaContentHeight,
@@ -270,7 +288,7 @@ export function useMessageComposerResize({
     const currentEditorHeight =
       resolvedManualEditorHeight ??
       resolveCurrentEditorHeight(textareaRef.current, textareaContentHeight);
-    const maxHeight = resolveComposerMaxHeight(composer);
+    const maxHeight = resolveComposerMaxHeight(composer, noticesRef.current);
     setHeight(maxHeight);
     setManualEditorHeight(currentEditorHeight + maxHeight - currentHeight);
     setIsFullHeight(true);
@@ -278,6 +296,7 @@ export function useMessageComposerResize({
     composerRef,
     enabled,
     isFullHeight,
+    noticesRef,
     releaseManualResize,
     resolvedHeight,
     resolvedManualEditorHeight,

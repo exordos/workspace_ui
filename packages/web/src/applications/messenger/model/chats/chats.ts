@@ -16,12 +16,19 @@ import {
 } from "./messenger.model";
 import type { MessengerFolder } from "../messenger.types";
 
+export {
+  getWorkspaceStreamMemberAddRestriction,
+  selectWorkspaceStreamMemberUuids,
+} from "./messenger-stream-membership.lib";
+export { selectWorkspaceStreamConversationUiKind } from "./messenger-conversation-ui-kind.lib";
+
 // Данные каталога и индикаторы его готовности. Методы записи и realtime-курсор здесь недоступны.
 const FIELDS = [
   "ownerKey",
   "isLoading",
   "error",
   "lastLoadedAt",
+  "foldersConfirmed",
   "bootstrapRequestVersion",
   "realtimeReadyOwnerKey",
   "realtimeReadyRuntimeGeneration",
@@ -54,6 +61,7 @@ export const EMPTY_CHATS_CATALOG: ChatsCatalogSnapshot = {
   isLoading: false,
   error: null,
   lastLoadedAt: null,
+  foldersConfirmed: false,
   bootstrapRequestVersion: 0,
   realtimeReadyOwnerKey: null,
   realtimeReadyRuntimeGeneration: null,
@@ -87,6 +95,7 @@ function readCatalog(state: MessengerStoreState): ChatsCatalogSnapshot {
       isLoading,
       error,
       lastLoadedAt,
+      foldersConfirmed,
       bootstrapRequestVersion,
       realtimeReadyOwnerKey,
       realtimeReadyRuntimeGeneration,
@@ -107,6 +116,7 @@ function readCatalog(state: MessengerStoreState): ChatsCatalogSnapshot {
       isLoading,
       error,
       lastLoadedAt,
+      foldersConfirmed,
       bootstrapRequestVersion,
       realtimeReadyOwnerKey,
       realtimeReadyRuntimeGeneration,

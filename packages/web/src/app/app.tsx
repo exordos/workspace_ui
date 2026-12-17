@@ -44,7 +44,6 @@ import {
 import { parseWorkspaceProfileShareHash } from "~/shared/lib/workspace-profile-link.lib";
 import { ErrorBoundary, PageErrorFallback, PageLoader } from "~/shared/ui/error-boundary";
 import { useLayoutAuthGuard } from "~/widgets/layout/layout-auth-guard.hook";
-import { configureWorkspaceI18nStorageScope } from "~/widgets/layout/layout-i18n-scope.lib";
 import { resolveElectronTrayNavigation } from "./app-electron-navigation.lib";
 import { resolveMessageEntrySession } from "./app-message-entry.lib";
 import { AppMessageEntry } from "./app-message-entry.ui";
@@ -53,8 +52,6 @@ import { AppShortcutsHelpModal } from "./app-shortcuts-help-modal.ui";
 import { buildShortcutHelpSections } from "./app-shortcuts-help.lib";
 import { resolveGlobalNavigationRoute } from "./app-shortcuts.lib";
 import { useWorkspaceSessionRuntime } from "./workspace-session/workspace-session.hook";
-
-configureWorkspaceI18nStorageScope();
 
 const AppContent: React.FC = () => {
   const location = useLocation();

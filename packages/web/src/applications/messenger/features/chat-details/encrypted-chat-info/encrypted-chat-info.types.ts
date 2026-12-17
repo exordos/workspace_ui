@@ -63,6 +63,7 @@ export interface EncryptedChatInfoProps {
     readonly onToggle: () => void;
   };
   readonly onScreenChange?: (screen: EncryptedChatInfoScreen) => void;
+  readonly onMembersScroll?: () => void;
   readonly grantedRequests?: readonly EncryptedChatKeyRequestView[];
   readonly rejectedRequests?: readonly EncryptedChatKeyRequestView[];
 

@@ -281,6 +281,7 @@ export function EncryptedChatInfoConnected({
   renderAvatar,
   screen = "info",
   onScreenChange,
+  onMembersScroll,
   selectedLocalKeyUuid,
   onOpenLocalKey,
   onAddMember,
@@ -293,6 +294,7 @@ export function EncryptedChatInfoConnected({
   readonly topicUuid?: string;
   readonly screen?: EncryptedChatInfoProps["screen"];
   readonly onScreenChange?: EncryptedChatInfoProps["onScreenChange"];
+  readonly onMembersScroll?: () => void;
   readonly selectedLocalKeyUuid?: string;
   readonly onOpenLocalKey?: EncryptedChatInfoProps["onOpenLocalKey"];
   readonly onAddMember?: EncryptedChatInfoProps["onAddMember"];
@@ -389,6 +391,7 @@ export function EncryptedChatInfoConnected({
         channelTypeLabel={t(stream.isPrivate ? "channel.typeClosedProtected" : "channel.typeOpen")}
         keySharing={keySharing}
         onScreenChange={onScreenChange}
+        onMembersScroll={onMembersScroll}
         onOpenSettings={onScreenChange == null ? undefined : () => onScreenChange("settings")}
         participantsCount={members.length}
         onlineCount={onlineCount}

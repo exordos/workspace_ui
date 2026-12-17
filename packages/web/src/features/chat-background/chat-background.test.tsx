@@ -4,11 +4,12 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { setLocale } from "~/i18n/i18n";
+import { createSession, resetWorkspaceSessionScope } from "~/test/workspace-session.fixture";
 import { RightPanelUserAppearance } from "~/widgets/right-panel/right-panel-user-settings.ui";
 import { useChatBackground } from "./chat-background.hook";
 import {
   CHAT_BACKGROUNDS,
-  chatBackgroundStorageKey,
+  CHAT_BACKGROUND_KEY,
   parseChatBackgroundPreferences,
 } from "./chat-background.lib";
 import { ChatBackground, ChatBackgroundSettings } from "./chat-background.ui";
@@ -26,39 +27,24 @@ const conversationA = `topic:${stream}:${topicA}`;
 const conversationB = `topic:${stream}:${topicB}`;
 const routeA = `/org/demo.invalid/project/d0000000-0000-4000-8000-000000000001/stream/${stream}/topic/${topicA}`;
 beforeEach(() => {
-  const session = (id: string) => ({
-    accountId: `background-account-${id}`,
+  const owner = {
     instanceId: "background-instance",
     organizationId: "demo.invalid",
     organizationOrigin: "https://demo.invalid",
     projectId: "d0000000-0000-4000-8000-000000000001",
     userUuid: "d0000000-0000-4000-8000-000000000002",
-    runtimeGeneration: 1,
-    accessToken: "synthetic-test-access",
-    refreshToken: "synthetic-test-refresh",
-    login: "fixture@example.invalid",
-    profile: {
-      uuid: "d0000000-0000-4000-8000-000000000002",
-      username: "fixture",
-      firstName: null,
-      lastName: null,
-      email: null,
-    },
-  });
+  };
   useWorkspaceAuthStore.setState({
-    sessions: [session("a"), session("b")],
-    currentAccountId: "background-account-a",
+    sessions: [createSession("a", owner), createSession("b", owner)],
+    currentAccountId: "account-a",
     runtimeGeneration: 1,
   });
-  Object.keys(localStorage)
-    .filter((key) => key.startsWith("workspace-chat-background-v1:"))
-    .forEach((key) => localStorage.removeItem(key));
   setLocale("en");
   vi.clearAllMocks();
   prepare.mockResolvedValue(jpeg);
 });
 afterEach(() => {
-  useWorkspaceAuthStore.setState({ sessions: [], currentAccountId: null, runtimeGeneration: 0 });
+  resetWorkspaceSessionScope();
   vi.restoreAllMocks();
 });
 function Router({ children }: { readonly children: ReactNode }) {
@@ -110,22 +96,35 @@ describe("appearance backgrounds", () => {
   it("rejects a saved apply callback after leaving and returning to the same account", () => {
     const { result } = renderHook(() => useChatBackground(conversationA));
     const oldApply = result.current.apply;
-    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("background-account-b"));
-    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("background-account-a"));
+    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("account-b"));
+    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("account-a"));
     expect(oldApply({ preset: "forest" }, "all")).toBe(false);
-    expect(localStorage.getItem(result.current.key!)).toBeNull();
+    expect(localStorage.getItem(`${CHAT_BACKGROUND_KEY}:${result.current.key}`)).toBeNull();
     act(() => {
       expect(result.current.apply({ preset: "sea" }, "all")).toBe(true);
     });
     expect(result.current.background).toEqual({ preset: "sea" });
   });
+  it("preserves other backgrounds when reading the previous settings fails", () => {
+    const { result } = renderHook(() => useChatBackground(conversationA));
+    act(() => {
+      result.current.apply({ preset: "sea" }, "all");
+    });
+    const key = `${CHAT_BACKGROUND_KEY}:${result.current.key}`;
+    const previous = localStorage.getItem(key);
+    vi.spyOn(Storage.prototype, "getItem").mockImplementationOnce(() => {
+      throw new Error("storage unavailable");
+    });
+    expect(() => result.current.apply({ preset: "forest" }, "chat")).toThrow("storage");
+    expect(localStorage.getItem(key)).toBe(previous);
+  });
   it("discards a pending confirmation when the account changes", () => {
     render(<Both />);
     fireEvent.click(screen.getByRole("button", { name: "Sea" }));
-    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("background-account-b"));
+    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("account-b"));
     expect(screen.queryByRole("dialog", { name: "Apply background" })).not.toBeInTheDocument();
     expect(currentStyle()).toBe("");
-    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("background-account-a"));
+    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("account-a"));
     expect(currentStyle()).toBe("");
   });
   it("adds the fifth appearance row with the picture icon and a two-by-two preset/upload grid", () => {
@@ -242,8 +241,8 @@ describe("appearance backgrounds", () => {
     );
     render(<Both />);
     selectFile();
-    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("background-account-b"));
-    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("background-account-a"));
+    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("account-b"));
+    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("account-a"));
     await act(async () => {
       finish(jpeg);
       await Promise.resolve();
@@ -285,11 +284,11 @@ describe("appearance backgrounds", () => {
     render(<Both />);
     fireEvent.click(screen.getByRole("button", { name: "Sea" }));
     confirmScope("For all chats");
-    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("background-account-b"));
+    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("account-b"));
     expect(currentStyle()).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Forest" }));
     confirmScope("For all chats");
-    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("background-account-a"));
+    act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("account-a"));
     expect(currentStyle()).toContain(CHAT_BACKGROUNDS[1].image);
   });
   it("does not read or persist background preferences while logged out", () => {
@@ -317,6 +316,5 @@ describe("local background restoration boundary", () => {
       global: { image: jpeg },
       chats: {},
     });
-    expect(chatBackgroundStorageKey("owner-a")).not.toBe(chatBackgroundStorageKey("owner-b"));
   });
 });

@@ -10,6 +10,11 @@ interface ShortcodeIndices {
   canonicalShortcodeByUnified: ReadonlyMap<string, string>;
 }
 
+export interface EmojiShortcodeMatch {
+  shortcode: string;
+  unicode: string;
+}
+
 let shortcodeIndicesCache: ShortcodeIndices | null = null;
 
 function decodeUnicodeEmojiCode(code: string): string | null {
@@ -208,6 +213,31 @@ export function resolveShortcodeToUnicode(shortcode: string): string | null {
     return null;
   }
   return getShortcodeIndices().unicodeByShortcode.get(normalized) ?? null;
+}
+
+export function searchEmojiShortcodes(query: string, limit: number): EmojiShortcodeMatch[] {
+  const normalized = normalizeEmojiShortcodeName(query);
+  if (normalized.length === 0 || limit <= 0) return [];
+
+  const matches: (EmojiShortcodeMatch & { rank: number })[] = [];
+  for (const [shortcode, unicode] of getShortcodeIndices().unicodeByShortcode) {
+    const position = shortcode.indexOf(normalized);
+    if (position === -1) continue;
+    const partialMatchRank = position === 0 ? 1 : 2;
+    matches.push({ shortcode, unicode, rank: shortcode === normalized ? 0 : partialMatchRank });
+  }
+  matches.sort((a, b) => a.rank - b.rank || a.shortcode.length - b.shortcode.length);
+
+  const results: EmojiShortcodeMatch[] = [];
+  const seen = new Set<string>();
+  for (const { shortcode, unicode } of matches) {
+    const identity = unicode.replaceAll("\uFE0F", "");
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+    results.push({ shortcode, unicode });
+    if (results.length >= limit) break;
+  }
+  return results;
 }
 
 export function resolveUnicodeToCanonicalShortcode(unified: string): string | null {

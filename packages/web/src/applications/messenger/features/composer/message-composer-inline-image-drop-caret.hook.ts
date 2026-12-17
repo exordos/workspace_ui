@@ -1,32 +1,12 @@
 import { useCallback, useEffect, useRef } from "react";
+import {
+  createTextareaMirror,
+  getTextareaClientBounds,
+  syncTextareaMirror,
+} from "./message-composer-textarea-mirror.lib";
 import type { DragEvent, RefObject } from "react";
 
 const WORKSPACE_INLINE_IMAGE_DRAG_TYPE = "application/x-workspace-inline-image";
-const TEXT_LAYOUT_PROPERTIES = [
-  "direction",
-  "font-family",
-  "font-feature-settings",
-  "font-kerning",
-  "font-size",
-  "font-stretch",
-  "font-style",
-  "font-variant",
-  "font-weight",
-  "letter-spacing",
-  "line-height",
-  "overflow-wrap",
-  "padding-bottom",
-  "padding-left",
-  "padding-right",
-  "padding-top",
-  "tab-size",
-  "text-align",
-  "text-indent",
-  "text-transform",
-  "white-space",
-  "word-break",
-  "word-spacing",
-] as const;
 
 interface ActiveDropCaret {
   caret: HTMLDivElement;
@@ -46,19 +26,8 @@ function hasInlineImageDrag(dataTransfer: DataTransfer): boolean {
 
 function createDropCaretElements(textarea: HTMLTextAreaElement): ActiveDropCaret {
   const document = textarea.ownerDocument;
-  const mirror = document.createElement("div");
+  const mirror = createTextareaMirror(textarea);
   mirror.dataset.composerDropCaretMirror = "";
-  mirror.setAttribute("aria-hidden", "true");
-  Object.assign(mirror.style, {
-    position: "fixed",
-    boxSizing: "border-box",
-    margin: "0",
-    border: "0",
-    overflow: "hidden",
-    opacity: "0",
-    pointerEvents: "none",
-    zIndex: "2147483647",
-  });
 
   const caret = document.createElement("div");
   caret.dataset.composerDropCaret = "";
@@ -70,30 +39,8 @@ function createDropCaretElements(textarea: HTMLTextAreaElement): ActiveDropCaret
     zIndex: "2147483647",
   });
 
-  document.body.append(mirror, caret);
+  document.body.append(caret);
   return { caret, mirror, pointerX: 0, pointerY: 0, textarea };
-}
-
-function syncMirror(active: ActiveDropCaret): CSSStyleDeclaration {
-  const { mirror, textarea } = active;
-  const styles = textarea.ownerDocument.defaultView?.getComputedStyle(textarea);
-  if (styles == null) return mirror.style;
-
-  for (const property of TEXT_LAYOUT_PROPERTIES) {
-    mirror.style.setProperty(property, styles.getPropertyValue(property));
-  }
-
-  const bounds = textarea.getBoundingClientRect();
-  Object.assign(mirror.style, {
-    left: `${bounds.left + textarea.clientLeft}px`,
-    top: `${bounds.top + textarea.clientTop}px`,
-    width: `${textarea.clientWidth}px`,
-    height: `${textarea.clientHeight}px`,
-  });
-  mirror.textContent = `${textarea.value}\u200b`;
-  mirror.scrollTop = textarea.scrollTop;
-  mirror.scrollLeft = textarea.scrollLeft;
-  return styles;
 }
 
 function measureDropCaret(active: ActiveDropCaret): DOMRect | null {
@@ -107,8 +54,7 @@ function measureDropCaret(active: ActiveDropCaret): DOMRect | null {
     }
 
     const caretRangeFromPoint = Reflect.get(document, "caretRangeFromPoint") as
-      | ((x: number, y: number) => Range | null)
-      | undefined;
+      ((x: number, y: number) => Range | null) | undefined;
     const range = caretRangeFromPoint?.call(document, pointerX, pointerY);
     if (range == null || !mirror.contains(range.startContainer)) return null;
     return range.getBoundingClientRect();
@@ -139,18 +85,16 @@ export function useMessageComposerInlineImageDropCaret(
       if (active == null) return;
       active.pointerX = pointerX;
       active.pointerY = pointerY;
-      const textareaStyles = syncMirror(active);
+      const bounds = getTextareaClientBounds(textarea);
+      const textareaStyles = syncTextareaMirror(active.mirror, textarea, bounds);
       const caretBounds = measureDropCaret(active);
       if (caretBounds == null || caretBounds.height <= 0) {
         active.caret.style.display = "none";
         return;
       }
 
-      const textareaBounds = textarea.getBoundingClientRect();
-      const visibleTop = textareaBounds.top + textarea.clientTop;
-      const visibleBottom = visibleTop + textarea.clientHeight;
-      const top = Math.max(caretBounds.top, visibleTop);
-      const bottom = Math.min(caretBounds.bottom, visibleBottom);
+      const top = Math.max(caretBounds.top, bounds.top);
+      const bottom = Math.min(caretBounds.bottom, bounds.bottom);
       if (bottom <= top) {
         active.caret.style.display = "none";
         return;

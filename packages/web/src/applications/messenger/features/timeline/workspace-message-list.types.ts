@@ -69,6 +69,7 @@ export interface WorkspaceMessageListActions {
   onOpenMessageInChat?: (messageUuid: MessengerUuid) => void;
   onOpenWorkspaceReference?: (reference: WorkspaceMessageConversationReference) => void;
   onOpenAuthorProfile?: (userUuid: MessengerUuid) => void;
+  onMentionAuthor?: (userUuid: MessengerUuid) => void;
   onOpenJitsiCall?: (url: string, locationName?: string) => void;
   onToggleMessageSelection?: (messageUuid: MessengerUuid) => void;
   onEditMessage?: (messageUuid: MessengerUuid) => void;

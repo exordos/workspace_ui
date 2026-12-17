@@ -3,6 +3,7 @@ import { useTranslation } from "~/i18n/i18n";
 import {
   HOTKEYS,
   FIXED_HOTKEYS,
+  MODIFIED_CLICK_BINDINGS,
   getHotkeyBinding,
   formatHotkey,
   hotkeyFromEvent,
@@ -13,6 +14,7 @@ import type { HotkeyId } from "~/shared/lib/hotkeys";
 import { AppDialog } from "~/shared/ui/app-dialog";
 import { Button } from "~/shared/ui/button";
 import { SearchInput } from "~/shared/ui/search-input";
+import { Select } from "~/shared/ui/select";
 
 export function HotkeySettingsDialog({
   onClose,
@@ -63,6 +65,7 @@ export function HotkeySettingsDialog({
   const filtered = HOTKEYS.filter(matches);
   const fixed = FIXED_HOTKEYS.filter(matches);
   const selected = HOTKEYS.find((item) => item.id === recording);
+  const isEditingPointerShortcut = selected?.kind === "pointer";
   const closeEditor = () => {
     setRecording(null);
     setError(null);
@@ -145,7 +148,9 @@ export function HotkeySettingsDialog({
                           onClick={(event) => {
                             opener.current = event.currentTarget;
                             setError(null);
-                            setCandidate(null);
+                            setCandidate(
+                              item.kind === "pointer" ? (binding ?? item.defaultBinding) : null,
+                            );
                             setRecording(item.id);
                           }}
                         >
@@ -200,6 +205,7 @@ export function HotkeySettingsDialog({
           if (!open) closeEditor();
         }}
         onOpenAutoFocus={(event) => {
+          if (isEditingPointerShortcut) return;
           // Focus the recording field instead of the dialog close button.
           event.preventDefault();
           recordInput.current?.focus();
@@ -212,18 +218,34 @@ export function HotkeySettingsDialog({
         title={
           selected == null ? t("hotkeys.edit") : `${t("hotkeys.edit")}: ${t(selected.labelKey)}`
         }
-        description={t("hotkeys.record")}
+        description={t(isEditingPointerShortcut ? "hotkeys.chooseClickModifier" : "hotkeys.record")}
       >
         <div className="space-y-4">
-          <input
-            ref={recordInput}
-            readOnly
-            aria-label={t("hotkeys.recordInput")}
-            placeholder={t("hotkeys.recordInput")}
-            value={candidate == null ? "" : formatHotkey(candidate)}
-            onKeyDown={recordKey}
-            className="w-full rounded-lg border border-border-subtle bg-text-field-bg p-2 text-text-primary outline-none placeholder:text-text-secondary focus:border-accent focus:ring-1 focus:ring-accent"
-          />
+          {isEditingPointerShortcut ? (
+            <Select
+              aria-label={t("hotkeys.clickModifier")}
+              value={candidate ?? ""}
+              onValueChange={(binding) => {
+                if (recording == null) return;
+                setCandidate(binding);
+                setError(validateHotkeyBinding(recording, binding, overrides));
+              }}
+              options={MODIFIED_CLICK_BINDINGS.map((value) => ({
+                value,
+                label: formatHotkey(value),
+              }))}
+            />
+          ) : (
+            <input
+              ref={recordInput}
+              readOnly
+              aria-label={t("hotkeys.recordInput")}
+              placeholder={t("hotkeys.recordInput")}
+              value={candidate == null ? "" : formatHotkey(candidate)}
+              onKeyDown={recordKey}
+              className="w-full rounded-lg border border-border-subtle bg-text-field-bg p-2 text-text-primary outline-none placeholder:text-text-secondary focus:border-accent focus:ring-1 focus:ring-accent"
+            />
+          )}
           {error != null ? <p role="alert">{t(`hotkeys.${error}`)}</p> : null}
           <div className="flex flex-wrap gap-2">
             <Button

@@ -3,6 +3,7 @@ import {
   normalizeEmojiShortcodeName,
   resolveShortcodeToUnicode,
   resolveUnicodeToCanonicalShortcode,
+  searchEmojiShortcodes,
 } from "./emoji-shortcodes.lib";
 
 function emojiToNormalizedCodePointSequence(value: string): string {
@@ -40,6 +41,14 @@ describe("emoji-shortcodes.lib", () => {
     expect(resolveUnicodeToCanonicalShortcode("1f6e0-fe0f")).toBe("working_on_it");
     expect(resolveUnicodeToCanonicalShortcode("1f44d")).toBe("thumbs_up");
     expect(resolveUnicodeToCanonicalShortcode("1f62e")).toBe("open_mouth");
+  });
+
+  it("searches aliases and ranks the exact match without repeating its emoji", () => {
+    const unicode = resolveShortcodeToUnicode("heart");
+    const matches = searchEmojiShortcodes("HEART", 8);
+    expect(matches[0]).toEqual({ shortcode: "heart", unicode });
+    expect(matches.filter((match) => match.unicode === unicode)).toHaveLength(1);
+    expect(searchEmojiShortcodes("red-heart", 1)).toEqual([{ shortcode: "red_heart", unicode }]);
   });
 
   it("resolves fallback zulip aliases from emoji-picker list", () => {

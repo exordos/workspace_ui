@@ -1618,7 +1618,7 @@ describe("ChatPage Workspace route", () => {
       const textbox = screen.getByRole("textbox");
       const query = `${original}@bob`;
       fireEvent.change(textbox, { target: { value: query, selectionStart: query.length } });
-      fireEvent.mouseDown(await screen.findByRole("option", { name: /Bob Reed/ }));
+      fireEvent.click(await screen.findByRole("option", { name: /Bob Reed/ }));
       expect(textbox).toHaveValue(`${original}@Bob Reed `);
       fireEvent.click(
         screen.getByRole("button", { name: t(isEdit ? "common.save" : "chat.sendPlaceholder") }),
@@ -1644,6 +1644,42 @@ describe("ChatPage Workspace route", () => {
       expect(captured.editMessengerMessage).not.toHaveBeenCalled();
     },
   );
+
+  it("mentions an avatar author at the draft caret and sends the author's UUID", async () => {
+    captured.renderRealMessageList = true;
+    captured.renderRealComposerSection = true;
+    const openWorkspaceUserProfile = vi.fn();
+    const { container } = renderWorkspaceChatPageWithShellContexts(
+      `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
+      { openWorkspaceUserProfile },
+    );
+    const textbox = await screen.findByRole<HTMLTextAreaElement>("textbox");
+    await waitFor(() => expect(captured.composerProps?.draftSessionKey).toContain(":hydrated:"));
+    fireEvent.change(textbox, { target: { value: "Hello world" } });
+    textbox.focus();
+    textbox.setSelectionRange(5, 6);
+    const avatar = container.querySelector("[data-workspace-peer-avatar]");
+    if (avatar == null) throw new Error("Expected the author avatar");
+
+    fireEvent.contextMenu(avatar);
+    fireEvent.click(
+      await screen.findByRole("menuitem", {
+        name: t("workspaceMessenger.mentionInComposer"),
+      }),
+    );
+    expect(textbox).toHaveValue("Hello @Bob Reed world");
+    await waitFor(() => {
+      expect(textbox).toHaveFocus();
+      expect(textbox.selectionStart).toBe("Hello @Bob Reed ".length);
+    });
+    expect(openWorkspaceUserProfile).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: t("chat.sendPlaceholder") }));
+    await waitFor(() =>
+      expect(captured.sendMessengerMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ markdown: `Hello [Bob Reed](urn:user:${USER_B_UUID}) world` }),
+      ),
+    );
+  });
 
   it("opens the selected profile from a decrypted message", async () => {
     seedEncryptedReplyComposer();
@@ -3068,6 +3104,40 @@ describe("ChatPage Workspace route", () => {
       },
     });
     await waitFor(() => expect(captured.loadWorkspaceMessages).toHaveBeenCalledTimes(1));
+  });
+
+  it("checks mention membership in the current channel but skips it in a direct chat", async () => {
+    const channel = createBootstrapPayload();
+    const direct = createDirectPrivateBootstrapPayload();
+    useMessengerStore.getState().replaceBootstrapState(workspaceRuntimeOwnerKey(createSession()), {
+      ...channel,
+      streams: [...channel.streams, ...direct.streams],
+      topics: [...channel.topics, ...direct.topics],
+    });
+
+    renderWorkspaceChatPageWithShellContexts(
+      `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
+    );
+
+    await screen.findByTestId("old-composer-section");
+    expect(captured.composerProps?.mentionContext).toMatchObject({
+      streamUuid: STREAM_UUID,
+      checkChannelMembership: true,
+    });
+
+    await act(async () => {
+      await navigateTo?.(
+        `/org/org-a/project/project-a/stream/${DIRECT_STREAM_UUID}/topic/${DIRECT_TOPIC_UUID}`,
+      );
+    });
+
+    await waitFor(() =>
+      expect(captured.composerProps?.mentionContext).toMatchObject({
+        streamUuid: DIRECT_STREAM_UUID,
+        checkChannelMembership: false,
+      }),
+    );
+    expect(captured.directHeaderProps?.partner.name).toBe("Bob Reed");
   });
 
   it("hides the composer and shows a notice for a closed topic", async () => {

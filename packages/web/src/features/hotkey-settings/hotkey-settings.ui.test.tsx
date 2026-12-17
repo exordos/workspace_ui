@@ -2,7 +2,7 @@ import { fireEvent, screen, within, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { setLocale } from "~/i18n/i18n";
-import { HotkeysProvider, type HotkeyOverrides } from "~/shared/lib/hotkeys";
+import { formatHotkey, HotkeysProvider, type HotkeyOverrides } from "~/shared/lib/hotkeys";
 import { renderWithProviders } from "~/test/render";
 import { HotkeySettingsDialog } from "./hotkey-settings.ui";
 
@@ -72,5 +72,30 @@ describe("hotkey settings", () => {
       expect(screen.queryByLabelText("Press a shortcut")).not.toBeInTheDocument(),
     );
     expect(screen.getByText("Close or cancel")).toBeInTheDocument();
+  });
+
+  it("changes only the modifier of the author shortcut and keeps middle click fixed", async () => {
+    setLocale("en");
+    renderWithProviders(<Harness />);
+    const action = screen.getByRole("button", { name: /Mention message author/ });
+    expect(action).toHaveTextContent(formatHotkey("Shift+Click"));
+    expect(screen.getByText("Mention message author with middle click")).toBeInTheDocument();
+
+    fireEvent.click(action);
+    const modifier = screen.getByRole("combobox", { name: "Modifier" });
+    fireEvent.click(modifier);
+    fireEvent.click(screen.getByRole("option", { name: formatHotkey("Alt+Click") }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(action).toHaveFocus());
+    expect(action).toHaveTextContent(formatHotkey("Alt+Click"));
+
+    fireEvent.click(action);
+    fireEvent.click(screen.getByRole("button", { name: "Disable" }));
+    await waitFor(() => expect(action).toHaveFocus());
+    expect(action).toHaveTextContent("Disabled");
+    fireEvent.click(action);
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    await waitFor(() => expect(action).toHaveFocus());
+    expect(action).toHaveTextContent(formatHotkey("Shift+Click"));
   });
 });

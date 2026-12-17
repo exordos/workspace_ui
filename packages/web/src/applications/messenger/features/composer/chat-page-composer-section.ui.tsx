@@ -11,6 +11,7 @@ import { WorkspaceReplyTabs } from "./reply/workspace-reply.ui";
 import type { ChatPageComposerSectionProps } from "./chat-page-composer-section.types";
 
 export const ChatPageComposerSection = React.memo(function ChatPageComposerSection({
+  mentionControlRef,
   onCreatePoll,
   isDmView,
   activeDmUserIds,
@@ -150,6 +151,7 @@ export const ChatPageComposerSection = React.memo(function ChatPageComposerSecti
 
   return (
     <MessageComposer
+      mentionControlRef={mentionControlRef}
       onCreatePoll={onCreatePoll}
       onSend={onSend}
       onSendSticker={onSendSticker}
@@ -190,6 +192,7 @@ export const ChatPageComposerSection = React.memo(function ChatPageComposerSecti
       workspaceReplyTabs={
         workspaceReplySession?.tabs.length ? workspaceReplySession.tabs : undefined
       }
+      workspaceReplyActiveTabId={workspaceReplySession?.activeTabId}
       allowEmptyActiveValueSend={allowEmptyActiveValueSend}
       focusKey={focusKey}
       navigationFocusKey={navigationFocusKey}

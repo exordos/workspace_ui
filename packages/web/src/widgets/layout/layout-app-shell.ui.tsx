@@ -7,6 +7,7 @@ import { MediaViewerOverlay } from "~/features/media-viewer/media-viewer-overlay
 import { WorkspaceLoginForm } from "~/features/workspace-login/workspace-login-form.ui";
 import { OpenSearchContext } from "~/shared/contexts/open-search";
 import { RightDrawerContext } from "~/shared/contexts/right-drawer";
+import type { OpenRightDrawerInfoOptions } from "~/shared/contexts/right-drawer.types";
 import { brand } from "~/shared/lib/brand";
 import type {
   RightDrawerAccountScreen,
@@ -25,7 +26,7 @@ export interface LayoutAppShellProps {
   setRightDrawerOpen: (open: boolean) => void;
   toggleRightDrawerChatInfo: () => void;
   closeCurrentRightDrawer: () => void;
-  openRightDrawerInfo: () => void;
+  openRightDrawerInfo: (options?: OpenRightDrawerInfoOptions) => void;
   openRightDrawerUserProfile: (userId: number) => void;
   openWorkspaceUserProfile: (userUuid: string) => void;
   shouldShowChatShell: boolean;
@@ -36,6 +37,7 @@ export interface LayoutAppShellProps {
   rightDrawerAccountScreen: RightDrawerAccountScreen | null;
   rightDrawerChatScreen?: RightDrawerChatScreen | null;
   onChatScreenChange?: (screen: EncryptedChatInfoScreen, keyUuid?: string) => void;
+  onMembersScroll?: () => void;
   rightDrawerCanGoBack: boolean;
   onCloseRightDrawer: () => void;
   /** Shell back control for the active layer's internal screen history. */
@@ -71,6 +73,7 @@ export const LayoutAppShell = React.memo<LayoutAppShellProps>(function LayoutApp
   rightDrawerAccountScreen,
   rightDrawerChatScreen,
   onChatScreenChange,
+  onMembersScroll,
   rightDrawerCanGoBack,
   onCloseRightDrawer,
   onBackRightDrawer,
@@ -125,6 +128,7 @@ export const LayoutAppShell = React.memo<LayoutAppShellProps>(function LayoutApp
               rightDrawerAccountScreen={rightDrawerAccountScreen}
               rightDrawerChatScreen={rightDrawerChatScreen}
               onChatScreenChange={onChatScreenChange}
+              onMembersScroll={onMembersScroll}
               rightDrawerCanGoBack={rightDrawerCanGoBack}
               onCloseRightDrawer={onCloseRightDrawer}
               onBackRightDrawer={onBackRightDrawer}

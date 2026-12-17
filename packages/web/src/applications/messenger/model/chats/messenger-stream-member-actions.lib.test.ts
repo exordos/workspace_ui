@@ -233,6 +233,21 @@ describe("messenger stream member actions", () => {
     expect(addStreamUsers).not.toHaveBeenCalled();
   });
 
+  it("rejects additions to private streams before making a request", async () => {
+    seedStream({ audience: "private", isPrivate: true });
+    const addStreamUsers = vi.fn(() => Promise.resolve([]));
+
+    await expect(
+      addWorkspaceStreamMembers({
+        runtimeContext,
+        streamUuid: STREAM_UUID,
+        userUuids: [USER_B_UUID],
+        client: { addStreamUsers },
+      }),
+    ).rejects.toMatchObject({ code: "private-stream" });
+    expect(addStreamUsers).not.toHaveBeenCalled();
+  });
+
   it("removes a stream binding through Workspace API and removes it from the store", async () => {
     useMessengerStore.getState().upsertStreamBindings(OWNER_KEY, [
       {

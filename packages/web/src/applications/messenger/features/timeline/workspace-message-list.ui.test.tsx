@@ -18,6 +18,7 @@ import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.
 import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
 import { AUTH_IMAGE_PLACEHOLDER_SRC } from "~/shared/lib/media-display-url.lib";
 import { buildWorkspaceForwardUrn } from "~/shared/lib/workspace-reference-urn.lib";
+import { createSession, resetWorkspaceSessionScope } from "~/test/workspace-session.fixture";
 import { WorkspaceMessageListWithPreparation as WorkspaceMessageList } from "./workspace-message-list-with-preparation.ui";
 import { recordWorkspaceMessageQuickReactionUse } from "./workspace-message-quick-reaction-history.lib";
 import type { WorkspaceMessageListProps } from "./workspace-message-list.types";
@@ -1311,6 +1312,40 @@ describe("WorkspaceMessageList", () => {
 
     fireEvent.click(container.querySelector("[data-workspace-peer-avatar='true']")!);
     expect(onOpenAuthorProfile).toHaveBeenCalledWith("peer-user-uuid");
+  });
+
+  it("opens the avatar profile immediately and mentions by modified or middle click", () => {
+    const onOpenAuthorProfile = vi.fn();
+    const onMentionAuthor = vi.fn();
+    useUsersStore.getState().replaceUsers([createWorkspaceUser()]);
+    const { container } = render(
+      <WorkspaceMessageList
+        messages={[
+          createWorkspaceMessage({ authorUuid: "peer-user-uuid", userUuid: "peer-user-uuid" }),
+        ]}
+        currentUserUuid="current-user-uuid"
+        conversationId="topic:stream-uuid-1:topic-uuid-1"
+        actions={{ onOpenAuthorProfile, onMentionAuthor }}
+      />,
+    );
+    const avatar = container.querySelector("[data-workspace-peer-avatar='true']")!;
+    fireEvent.click(avatar, { detail: 1 });
+    expect(onOpenAuthorProfile).toHaveBeenCalledExactlyOnceWith("peer-user-uuid");
+
+    fireEvent.click(avatar, { detail: 1, shiftKey: true });
+    expect(onMentionAuthor).toHaveBeenCalledExactlyOnceWith("peer-user-uuid");
+    const middlePress = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+      button: 1,
+    });
+    fireEvent(avatar, middlePress);
+    expect(middlePress.defaultPrevented).toBe(true);
+    expect(onMentionAuthor).toHaveBeenCalledTimes(1);
+    fireEvent(avatar, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+    expect(onMentionAuthor).toHaveBeenCalledTimes(2);
+    expect(onMentionAuthor).toHaveBeenLastCalledWith("peer-user-uuid");
+    expect(onOpenAuthorProfile).toHaveBeenCalledTimes(1);
   });
 
   it("opens author profile from peer author label click", () => {
@@ -4889,8 +4924,11 @@ describe("WorkspaceMessageList", () => {
     const resolveAuthorLabel = vi.fn(() => "Test author");
     const onToggleMessageReaction = vi.fn();
     const message = createWorkspaceMessage({ uuid: "reaction-order" });
-    const key = "workspace-message-quick-reactions:v1";
-    const previous = localStorage.getItem(key);
+    const session = createSession("reactions", {
+      projectId: message.projectId,
+      userUuid: "current-user-uuid",
+    });
+    useWorkspaceAuthStore.getState().setSession(session);
     try {
       const { container, unmount } = render(
         <WorkspaceMessageList
@@ -4913,13 +4951,11 @@ describe("WorkspaceMessageList", () => {
       if (!button) throw new Error("Missing reaction trigger");
       fireEvent.click(button);
       expect(onToggleMessageReaction).toHaveBeenCalledWith(message.uuid, "👏");
+      act(() => useWorkspaceAuthStore.getState().setSession({ ...session, projectId: "another" }));
+      expect(trigger()).toHaveAttribute("data-workspace-message-quick-reaction", "❤️");
       unmount();
     } finally {
-      if (previous == null) localStorage.removeItem(key);
-      else localStorage.setItem(key, previous);
-      act(() => {
-        window.dispatchEvent(new StorageEvent("storage", { key }));
-      });
+      resetWorkspaceSessionScope();
     }
   });
 

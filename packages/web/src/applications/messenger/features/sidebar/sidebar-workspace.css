@@ -1,3 +1,7 @@
+[data-sidebar-pinned-card] {
+  background-color: color-mix(in srgb, var(--color-card-bg) 70%, var(--color-card-bg-active));
+}
+
 [data-sidebar-conversation-row]:is(
   :focus-visible,
   :has(a[data-sidebar-search-item]:focus-visible)
