@@ -251,7 +251,7 @@ export const useSettingsStore = create<SettingsState>(() => ({
 
   setAuthIdleTimeout(authIdleTimeout) {
     logStoreAction("settings", "setAuthIdleTimeout", { authIdleTimeout });
-    updateSettings({ authIdleTimeout });
+    settings.patch({ authIdleTimeout });
   },
 
   setHotkeysEnabled(hotkeysEnabled) {
