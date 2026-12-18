@@ -362,13 +362,11 @@ test("keeps poll controls within the bubble while voting and closing @mock", asy
   expect(voterRequests).toHaveLength(0);
 });
 
-test("submits a poll in an unencrypted Zulip conversation @mock", async ({
-  authenticated: page,
-}) => {
+test("submits a poll in an migrated native conversation @mock", async ({ authenticated: page }) => {
   await page.route(/\/messenger\/streams\/?(?:\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     await route.fulfill({
-      json: streamsSuccess().map((stream) => ({ ...stream, source_name: "zulip" })),
+      json: streamsSuccess(),
     });
   });
   await page.reload();
@@ -413,7 +411,7 @@ test("submits a poll in an unencrypted Zulip conversation @mock", async ({
     },
   );
   const dialog = page.getByRole("dialog");
-  await dialog.getByPlaceholder(/введите вопрос|enter a question/i).fill("Zulip round trip?");
+  await dialog.getByPlaceholder(/введите вопрос|enter a question/i).fill("Local poll?");
   const options = dialog.getByPlaceholder(/добавить ответ|add an answer/i);
   await options.nth(0).fill("Office");
   await options.nth(1).fill("Online");
@@ -422,11 +420,9 @@ test("submits a poll in an unencrypted Zulip conversation @mock", async ({
   expect(created).toMatchObject({
     stream_uuid: E2E_STREAM_UUID,
     topic_uuid: E2E_TOPIC_UUID,
-    payload: { kind: "poll", questions: [{ text: "Zulip round trip?" }] },
+    payload: { kind: "poll", questions: [{ text: "Local poll?" }] },
   });
-  await expect(
-    page.getByTestId("workspace-message-poll").getByText("Zulip round trip?"),
-  ).toBeVisible();
+  await expect(page.getByTestId("workspace-message-poll").getByText("Local poll?")).toBeVisible();
   await page.getByTestId("workspace-message-poll").click({ button: "right" });
   await page.getByRole("menuitem", { name: /завершить опрос|close poll/i }).click();
   await page

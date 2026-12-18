@@ -173,7 +173,6 @@ describe("CreateChatDialog", () => {
       name: "Alice",
       description: "",
       unreadCount: 0,
-      sourceName: "native",
       audience: "private",
       isPrivate: true,
       inviteOnly: true,

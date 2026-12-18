@@ -169,7 +169,6 @@ function seedWorkspaceMessengerContext(): void {
     name: "engineering",
     description: "",
     unreadCount: 0,
-    sourceName: "native",
     audience: "channel",
     isPrivate: false,
     inviteOnly: false,

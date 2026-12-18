@@ -6,7 +6,6 @@ import {
   prepareMessengerSessionSnapshot,
   restoreMessengerSessionCatalog,
 } from "~/applications/messenger/runtime/sync/messenger-session-snapshot.lib";
-import { loadExternalAccounts } from "~/entities/external-account/external-account-loader.lib";
 import type * as WorkspaceAuthModule from "~/entities/workspace-auth/workspace-auth.lib";
 import { ensureFreshWorkspaceSession } from "~/entities/workspace-auth/workspace-auth.lib";
 import {
@@ -29,9 +28,6 @@ vi.mock("~/applications/messenger/runtime/sync/messenger-session-snapshot.lib", 
   markMessengerSessionBootstrapError: vi.fn(),
   prepareMessengerSessionSnapshot: vi.fn(),
   restoreMessengerSessionCatalog: vi.fn(),
-}));
-vi.mock("~/entities/external-account/external-account-loader.lib", () => ({
-  loadExternalAccounts: vi.fn(),
 }));
 vi.mock("~/modules/users/users-runtime", () => ({
   refreshWorkspaceSessionUsers: vi.fn(),
@@ -122,10 +118,6 @@ describe("Workspace session snapshot coordination", () => {
       status: "applied",
       ownerKey: context.ownerKey,
     });
-    vi.mocked(loadExternalAccounts).mockResolvedValue({
-      status: "applied",
-      ownerKey: context.ownerKey,
-    });
   });
 
   it("applies users independently while the catalog is pending and after a catalog failure", async () => {
@@ -213,10 +205,10 @@ describe("Workspace session snapshot coordination", () => {
 
   it("uses a fresh epoch before all background expiry snapshots and retries on failure", async () => {
     const background = contextFor(B, "background");
-    vi.mocked(loadExternalAccounts).mockResolvedValueOnce({
+    vi.mocked(prepareMessengerSessionSnapshot).mockResolvedValueOnce({
       status: "failed",
       ownerKey: background.ownerKey,
-      error: "external accounts unavailable",
+      error: "catalog unavailable",
     });
     await expect(
       prepareWorkspaceSessionSnapshots(background, {
@@ -224,7 +216,7 @@ describe("Workspace session snapshot coordination", () => {
         expiry,
         resetRequired: true,
       }),
-    ).rejects.toThrow("external accounts unavailable");
+    ).rejects.toThrow("catalog unavailable");
     const secondEpoch = { ...epoch, epoch_version: 137 };
     vi.mocked(getEpoch).mockResolvedValueOnce(secondEpoch);
     await expect(
@@ -234,11 +226,7 @@ describe("Workspace session snapshot coordination", () => {
         resetRequired: true,
       }),
     ).resolves.toEqual({ ...newCursor, epochVersion: 137 });
-    for (const ownerOperation of [
-      refreshWorkspaceSessionUsers,
-      prepareMessengerSessionSnapshot,
-      loadExternalAccounts,
-    ]) {
+    for (const ownerOperation of [refreshWorkspaceSessionUsers, prepareMessengerSessionSnapshot]) {
       expect(ownerOperation).toHaveBeenCalledTimes(2);
       expect(ownerOperation).toHaveBeenCalledWith(
         expect.objectContaining({ runtimeContext: B, surface: "background" }),

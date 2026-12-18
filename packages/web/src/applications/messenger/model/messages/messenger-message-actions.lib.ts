@@ -409,9 +409,8 @@ export async function sendMessengerMessage({
   if (
     pollPayload != null &&
     !supportsMessengerPolls(
-      "source_name" in stream
+      "is_archived" in stream
         ? {
-            sourceName: stream.source_name,
             encryption: stream.encryption,
             isArchived: stream.is_archived,
           }
@@ -515,8 +514,7 @@ export async function sendMessengerE2eePayload({
       catalog.ownerKey === action.ownerKey ? catalog.streamsById[streamUuid] : undefined;
     return stream?.uuid === streamUuid &&
       stream.projectId === runtimeContext.projectId &&
-      stream.userUuid === runtimeContext.userUuid &&
-      (stream.encryption === true || stream.sourceName === "native")
+      stream.userUuid === runtimeContext.userUuid
       ? stream
       : undefined;
   };

@@ -64,7 +64,6 @@ async function seedPreview(plaintext = "Secret **preview**") {
     name: "Encrypted channel",
     description: "",
     unreadCount: 0,
-    sourceName: "native",
     audience: "channel",
     isPrivate: true,
     inviteOnly: true,

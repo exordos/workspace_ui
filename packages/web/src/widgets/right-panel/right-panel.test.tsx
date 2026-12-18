@@ -31,31 +31,6 @@ function RightPanelShell(
 
 const updateWorkspaceOwnStatusMock = vi.hoisted(() => vi.fn());
 
-vi.mock("./right-panel-external-account.integration", () => ({
-  RightPanelConnectExternalAccountDialog: ({ open }: { open: boolean }) =>
-    open ? <div role="dialog">Connect external account</div> : null,
-  RightPanelExternalAccountsList: ({ onConnect }: { onConnect: () => void }) => (
-    <>
-      <div data-testid="connected-external-accounts-list">Zulip · connected</div>
-      <button type="button" data-testid="connect-external-account-trigger" onClick={onConnect}>
-        Connect service
-      </button>
-    </>
-  ),
-}));
-
-vi.mock("~/features/manage-external-provider/manage-external-provider-entry.ui", () => ({
-  ManageExternalProviderEntry: ({
-    runtimeContext,
-  }: {
-    runtimeContext: WorkspaceAuthSession | null;
-  }) => (
-    <div data-testid="manage-external-provider-entry">
-      {runtimeContext?.organizationId ?? "no-runtime"}
-    </div>
-  ),
-}));
-
 vi.mock("~/modules/users/users-profile", async (importOriginal) => ({
   ...(await importOriginal<typeof UsersProfileModule>()),
   updateWorkspaceOwnStatus: (...args: unknown[]) => updateWorkspaceOwnStatusMock(...args),
@@ -258,22 +233,12 @@ describe("RightPanelShell", () => {
     expect(logoutButton.querySelector(".h-8.w-8")).toBeTruthy();
   });
 
-  it("opens the external-account feature from the profile and renders its compact list", () => {
+  it("keeps the profile menu free of retired chat connections", () => {
     setWorkspaceUserMenuSession();
-
     renderWithProviders(<RightPanelShell mode="user-menu" title="Profile" />);
 
-    expect(screen.queryByTestId("connected-external-accounts-list")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^external accounts$/i }));
-    expect(screen.getByTestId("connected-external-accounts-list")).toHaveTextContent(
-      "Zulip · connected",
-    );
-    expect(screen.getByTestId("manage-external-provider-entry")).toHaveTextContent(
-      "workspace.example.com",
-    );
-    const connectTrigger = screen.getByTestId("connect-external-account-trigger");
-    fireEvent.click(connectTrigger);
-    expect(screen.getByRole("dialog", { name: "" })).toHaveTextContent("Connect external account");
+    expect(screen.queryByRole("button", { name: /external accounts/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("user-menu-external-accounts")).not.toBeInTheDocument();
   });
 
   it("navigates before user-menu cache cleanup and preserves later navigation", async () => {

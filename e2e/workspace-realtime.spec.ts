@@ -191,8 +191,8 @@ test.describe("Workspace realtime @mock", () => {
     const sockets: WebSocketRoute[] = [];
     let epochRequests = 0;
     let recoveringFromExpiredCursor = false;
-    let externalSnapshotRequests = 0;
-    const externalSnapshotGate = createGate();
+    let folderSnapshotRequests = 0;
+    const folderSnapshotGate = createGate();
 
     await page.route(
       (url) => url.pathname.endsWith("/epoch/"),
@@ -216,22 +216,22 @@ test.describe("Workspace realtime @mock", () => {
     });
 
     await page.route(
-      (url) => url.pathname.endsWith("/external_accounts/"),
+      (url) => url.pathname.endsWith("/messenger/folders/"),
       async (route) => {
         if (!recoveringFromExpiredCursor || route.request().method() !== "GET") {
           await route.fallback();
           return;
         }
-        externalSnapshotRequests += 1;
-        if (externalSnapshotRequests === 1) {
+        folderSnapshotRequests += 1;
+        if (folderSnapshotRequests === 1) {
           await route.fulfill({
             status: 503,
             json: { message: "Snapshot temporarily unavailable" },
           });
           return;
         }
-        await externalSnapshotGate.promise;
-        await route.fulfill({ json: [] });
+        await folderSnapshotGate.promise;
+        await route.fulfill({ json: foldersSuccess() });
       },
     );
 
@@ -290,11 +290,11 @@ test.describe("Workspace realtime @mock", () => {
     await activeSocket.close({ code: 4410, reason: "epoch_pruned" });
 
     try {
-      await expect.poll(() => externalSnapshotRequests, { timeout: 20_000 }).toBe(2);
+      await expect.poll(() => folderSnapshotRequests, { timeout: 20_000 }).toBe(2);
       expect(epochRequests).toBeGreaterThanOrEqual(epochRequestsBeforeRecovery + 2);
       expect(socketUrls.length).toBe(connectionsBeforeRecovery);
     } finally {
-      externalSnapshotGate.release();
+      folderSnapshotGate.release();
     }
     await expect
       .poll(() => socketUrls.length, { timeout: 20_000 })

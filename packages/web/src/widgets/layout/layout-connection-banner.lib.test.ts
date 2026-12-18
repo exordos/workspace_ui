@@ -20,22 +20,22 @@ const readyHealth: ConnectionHealthSnapshot = {
 
 describe("resolveLayoutConnectionBannerMessage", () => {
   it("shows offline when navigator is offline", () => {
-    expect(resolveLayoutConnectionBannerMessage(false, readyHealth, 0)).toBe("app.offline");
+    expect(resolveLayoutConnectionBannerMessage(false, readyHealth)).toBe("app.offline");
   });
 
   it("shows offline when health phase is offline even if navigator reports online", () => {
-    expect(
-      resolveLayoutConnectionBannerMessage(true, { ...readyHealth, phase: "offline" }, 0),
-    ).toBe("app.offline");
+    expect(resolveLayoutConnectionBannerMessage(true, { ...readyHealth, phase: "offline" })).toBe(
+      "app.offline",
+    );
   });
 
   it("shows degraded when API transport failed but navigator is online", () => {
     expect(
-      resolveLayoutConnectionBannerMessage(
-        true,
-        { ...readyHealth, phase: "degraded", failureReason: "network" },
-        0,
-      ),
+      resolveLayoutConnectionBannerMessage(true, {
+        ...readyHealth,
+        phase: "degraded",
+        failureReason: "network",
+      }),
     ).toBe("app.connectionDegraded");
   });
 

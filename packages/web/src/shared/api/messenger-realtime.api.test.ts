@@ -122,7 +122,6 @@ const streamDto: WorkspaceMessengerStreamDto = {
   unread_count: 3,
   active_unread_count: 3,
   passive_unread_count: 0,
-  source_name: "native",
   invite_only: false,
   announce: false,
   private: false,
@@ -614,11 +613,10 @@ describe("messenger-realtime.api", () => {
   });
 
   it.each(["stream.created", "stream.updated", "stream.read"] as const)(
-    "normalizes %s for Zulip streams without provider identifiers",
+    "normalizes %s for streams without provider identifiers",
     (kind) => {
       const stream: WorkspaceMessengerStreamDto = {
         ...streamDto,
-        source_name: "zulip",
       };
       const event = createEvent({ kind, ...stream });
       const expected = {
@@ -727,7 +725,6 @@ describe("messenger-realtime.api", () => {
           message_uuid: MESSAGE_UUID,
           user_uuid: USER_UUID,
           emoji_name: "thumbs_up",
-          source_name: "native",
         }),
       ),
     ).toBeNull();

@@ -1,7 +1,7 @@
 import emojibaseShortcodes from "emojibase-data/en/shortcodes/emojibase.json";
 import {
-  ZULIP_CANONICAL_SHORTCODE_BY_UNIFIED_OVERRIDES,
-  ZULIP_SHORTCODE_TO_UNIFIED_OVERRIDES,
+  CANONICAL_SHORTCODE_BY_UNIFIED_OVERRIDES,
+  SHORTCODE_TO_UNIFIED_OVERRIDES,
 } from "~/shared/lib/emoji-shortcodes-overrides.data";
 
 /** Runtime emoji shortcode resolution: normalization, indices, and lookup. */
@@ -123,8 +123,8 @@ function applyDatasetShortcodes(
   }
 }
 
-function applyZulipShortcodeOverrides(aliasToCodepoints: Map<string, Set<string>>): void {
-  for (const [aliasRaw, unifiedRaw] of Object.entries(ZULIP_SHORTCODE_TO_UNIFIED_OVERRIDES)) {
+function applyShortcodeOverrides(aliasToCodepoints: Map<string, Set<string>>): void {
+  for (const [aliasRaw, unifiedRaw] of Object.entries(SHORTCODE_TO_UNIFIED_OVERRIDES)) {
     const alias = normalizeEmojiShortcodeName(aliasRaw);
     const unified = normalizeUnifiedCodeForLookup(unifiedRaw);
     if (alias.length === 0 || unified.length === 0) {
@@ -135,10 +135,8 @@ function applyZulipShortcodeOverrides(aliasToCodepoints: Map<string, Set<string>
   }
 }
 
-function applyZulipCanonicalOverrides(canonicalShortcodeByUnified: Map<string, string>): void {
-  for (const [unifiedRaw, aliasRaw] of Object.entries(
-    ZULIP_CANONICAL_SHORTCODE_BY_UNIFIED_OVERRIDES,
-  )) {
+function applyCanonicalOverrides(canonicalShortcodeByUnified: Map<string, string>): void {
+  for (const [unifiedRaw, aliasRaw] of Object.entries(CANONICAL_SHORTCODE_BY_UNIFIED_OVERRIDES)) {
     const unified = normalizeUnifiedCodeForLookup(unifiedRaw);
     const alias = normalizeEmojiShortcodeName(aliasRaw);
     if (unified.length > 0 && alias.length > 0) {
@@ -193,8 +191,8 @@ function buildShortcodeIndices(): ShortcodeIndices {
   const aliasToCodepoints = new Map<string, Set<string>>();
   const canonicalShortcodeByUnified = new Map<string, string>();
   applyDatasetShortcodes(aliasToCodepoints, canonicalShortcodeByUnified);
-  applyZulipShortcodeOverrides(aliasToCodepoints);
-  applyZulipCanonicalOverrides(canonicalShortcodeByUnified);
+  applyShortcodeOverrides(aliasToCodepoints);
+  applyCanonicalOverrides(canonicalShortcodeByUnified);
 
   return {
     unicodeByShortcode: buildUnicodeByShortcode(aliasToCodepoints),

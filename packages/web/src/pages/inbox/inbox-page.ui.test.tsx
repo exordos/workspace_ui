@@ -52,7 +52,6 @@ function stream(overrides: Partial<MessengerStream> = {}): MessengerStream {
     name: "Engineering",
     description: "",
     unreadCount: 3,
-    sourceName: "native",
     audience: "channel",
     isPrivate: false,
     inviteOnly: false,

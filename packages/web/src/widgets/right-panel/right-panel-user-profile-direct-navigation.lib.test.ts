@@ -24,7 +24,6 @@ function createStream(overrides: Partial<MessengerStream> = {}): MessengerStream
     name: "dm",
     description: "",
     unreadCount: 0,
-    sourceName: "native",
     audience: "private",
     isPrivate: true,
     inviteOnly: true,

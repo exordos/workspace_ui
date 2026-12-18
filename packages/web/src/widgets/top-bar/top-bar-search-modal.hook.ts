@@ -17,7 +17,7 @@ export function useTopBarSearchModal(options: {
   setOpen: (open: boolean) => void;
   onSelectUserUuid: (userUuid: string) => boolean;
 } {
-  const { navigate, mode = "zulip", pathname = "" } = options;
+  const { navigate, mode = "global", pathname = "" } = options;
   const open = useSearchModalStore((s) => s.open);
   const setOpen = useSearchModalStore((s) => s.setOpen);
   const closeModal = useSearchModalStore((s) => s.closeModal);

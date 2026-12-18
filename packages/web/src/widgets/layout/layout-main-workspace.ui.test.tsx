@@ -180,7 +180,6 @@ describe("LayoutMainWorkspace", () => {
       name: "Protected chat",
       description: "",
       unreadCount: 0,
-      sourceName: "native",
       audience: "channel",
       isPrivate: true,
       encryption: true,

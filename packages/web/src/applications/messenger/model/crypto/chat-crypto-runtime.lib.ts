@@ -108,8 +108,7 @@ export async function openRealChatSession({
     const stream = catalog.streamsById[streamUuid];
     return stream?.uuid === streamUuid &&
       stream.projectId === runtimeContext.projectId &&
-      stream.userUuid === runtimeContext.userUuid &&
-      (stream.encryption === true || stream.sourceName === "native")
+      stream.userUuid === runtimeContext.userUuid
       ? stream
       : undefined;
   };

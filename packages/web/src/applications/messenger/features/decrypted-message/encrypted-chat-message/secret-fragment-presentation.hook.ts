@@ -59,8 +59,7 @@ export function useSecretFragmentPresentation(
     owner === messageOwner &&
     (message == null || message.projectId === runtime.projectId) &&
     stream?.projectId === runtime.projectId &&
-    stream.userUuid === runtime.userUuid &&
-    (stream.encryption === true || stream.sourceName === "native");
+    stream.userUuid === runtime.userUuid;
   const scopeKey = allowed
     ? JSON.stringify([owner, runtime.runtimeGeneration, message?.uuid, message?.payload, secret])
     : "";
@@ -105,8 +104,7 @@ export function useSecretFragmentPresentation(
         catalog.ownerKey === owner &&
         catalog.streamsById[secret.streamUuid]?.projectId === runtime.projectId &&
         catalog.streamsById[secret.streamUuid]?.userUuid === runtime.userUuid &&
-        (catalog.streamsById[secret.streamUuid]?.encryption === true ||
-          catalog.streamsById[secret.streamUuid]?.sourceName === "native")
+        catalog.streamsById[secret.streamUuid] != null
       );
     };
     const decryption = decryptRealChatEnvelopeResult(

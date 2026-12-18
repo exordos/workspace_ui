@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  workspaceOrgApiOriginFromZulipRealmRoot,
+  normalizeWorkspaceApiOrigin,
   workspaceOrgOriginFromLoginServerUrlInput,
 } from "./workspace-org-origin.lib";
 
 describe("workspaceOrgOriginFromLoginServerUrlInput", () => {
   it("returns origin from typed server URL", () => {
-    expect(workspaceOrgOriginFromLoginServerUrlInput("https://workspace.genesis-core.team")).toBe(
-      "https://workspace.genesis-core.team",
+    expect(workspaceOrgOriginFromLoginServerUrlInput("https://workspace.example.com")).toBe(
+      "https://workspace.example.com",
     );
   });
 
@@ -24,34 +24,32 @@ describe("workspaceOrgOriginFromLoginServerUrlInput", () => {
   });
 });
 
-describe("workspaceOrgApiOriginFromZulipRealmRoot", () => {
-  it("keeps zulip subdomain on the original realm origin", () => {
-    expect(workspaceOrgApiOriginFromZulipRealmRoot("https://zulip.genesis-core.team")).toBe(
-      "https://zulip.genesis-core.team",
+describe("normalizeWorkspaceApiOrigin", () => {
+  it("preserves the original server subdomain", () => {
+    expect(normalizeWorkspaceApiOrigin("https://zulip.example.com")).toBe(
+      "https://zulip.example.com",
     );
   });
 
   it("normalizes hostname case without changing the host", () => {
-    expect(workspaceOrgApiOriginFromZulipRealmRoot("https://ZULIP.genesis-core.team")).toBe(
-      "https://zulip.genesis-core.team",
+    expect(normalizeWorkspaceApiOrigin("https://ZULIP.example.com")).toBe(
+      "https://zulip.example.com",
     );
   });
 
-  it("preserves non-default port on the original realm origin", () => {
-    expect(workspaceOrgApiOriginFromZulipRealmRoot("https://zulip.genesis-core.team:8443")).toBe(
-      "https://zulip.genesis-core.team:8443",
+  it("preserves the server port", () => {
+    expect(normalizeWorkspaceApiOrigin("https://zulip.example.com:8443")).toBe(
+      "https://zulip.example.com:8443",
     );
   });
 
-  it("leaves non-zulip hosts unchanged", () => {
-    expect(workspaceOrgApiOriginFromZulipRealmRoot("https://chat.example.com")).toBe(
+  it("leaves other hosts unchanged", () => {
+    expect(normalizeWorkspaceApiOrigin("https://chat.example.com")).toBe(
       "https://chat.example.com",
     );
   });
 
   it("returns trimmed input when URL cannot be parsed", () => {
-    expect(workspaceOrgApiOriginFromZulipRealmRoot("https://not a host")).toBe(
-      "https://not a host",
-    );
+    expect(normalizeWorkspaceApiOrigin("https://not a host")).toBe("https://not a host");
   });
 });

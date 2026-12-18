@@ -63,7 +63,6 @@ function seedStream(overrides: Partial<MessengerStream> = {}): void {
     name: "General",
     description: "",
     unreadCount: 0,
-    sourceName: "native",
     audience: "channel",
     isPrivate: false,
     inviteOnly: false,

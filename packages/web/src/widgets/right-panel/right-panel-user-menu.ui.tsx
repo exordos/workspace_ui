@@ -8,7 +8,6 @@ import {
   useWorkspaceAuthStore,
 } from "~/entities/workspace-auth/workspace-auth.model";
 import { resolveWorkspacePostLogoutRoute } from "~/entities/workspace-auth/workspace-post-logout-route.lib";
-import { ManageExternalProviderEntry } from "~/features/manage-external-provider/manage-external-provider-entry.ui";
 import { useTranslation } from "~/i18n/i18n";
 import { useUserById } from "~/modules/users/users";
 import { readManualStatus, updateWorkspaceOwnStatus } from "~/modules/users/users-profile";
@@ -24,10 +23,6 @@ import { Icon } from "~/shared/ui/icon";
 import { PanelMenuList, PanelMenuListItem, PanelMenuRow } from "~/shared/ui/panel-menu-row";
 import { ScrollArea } from "~/shared/ui/scroll-area";
 import { SectionLabel } from "~/shared/ui/section-label";
-import {
-  RightPanelConnectExternalAccountDialog,
-  RightPanelExternalAccountsList,
-} from "./right-panel-external-account.integration";
 import { APP_VERSION, getInstanceLabel } from "./right-panel-user-menu-constants.lib";
 import { RightPanelUserMenuStatusDialog } from "./right-panel-user-menu-status-dialog.ui";
 import { RightPanelUserAppearance, RightPanelUserSettings } from "./right-panel-user-settings.ui";
@@ -63,14 +58,12 @@ export const RightPanelUserMenu: React.FC<RightPanelUserMenuProps> = ({
   const currentWorkspaceRuntime = useWorkspaceAuthStore(selectCurrentWorkspaceRuntimeContext);
   const currentWorkspaceUser = useUserById(currentWorkspaceSession?.userUuid);
   const currentThemeMode = useThemeStore((s) => s.mode);
-  const [externalAccountsOpen, setExternalAccountsOpen] = useState(false);
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
   const [statusTextDraft, setStatusTextDraft] = useState("");
   const [statusAwayDraft, setStatusAwayDraft] = useState(false);
   const [statusEmojiDraft, setStatusEmojiDraft] = useState<string>("");
   const [statusEmojiPickerOpen, setStatusEmojiPickerOpen] = useState(false);
   const [statusSubmitting, setStatusSubmitting] = useState(false);
-  const [externalAccountDialogOpen, setExternalAccountDialogOpen] = useState(false);
   const currentServerLabel = useMemo(
     () =>
       currentWorkspaceSession != null
@@ -291,31 +284,6 @@ export const RightPanelUserMenu: React.FC<RightPanelUserMenuProps> = ({
                   </div>
                 </PanelMenuListItem>
               )}
-              {currentWorkspaceSession != null && (
-                <PanelMenuListItem
-                  details={
-                    externalAccountsOpen && (
-                      <div
-                        className="space-y-3 py-3 pl-4 pr-2"
-                        data-testid="user-menu-external-accounts"
-                      >
-                        <RightPanelExternalAccountsList
-                          onConnect={() => setExternalAccountDialogOpen(true)}
-                        />
-                        <ManageExternalProviderEntry runtimeContext={currentWorkspaceSession} />
-                      </div>
-                    )
-                  }
-                >
-                  <PanelMenuRow
-                    label={t("externalAccounts.title")}
-                    icon="links_compact"
-                    onClick={() => setExternalAccountsOpen((open) => !open)}
-                    aria-expanded={externalAccountsOpen}
-                    right={<MenuChevron open={externalAccountsOpen} />}
-                  />
-                </PanelMenuListItem>
-              )}
               <PanelMenuListItem>
                 <PanelMenuRow
                   label={t("settings.personalInfo")}
@@ -445,10 +413,6 @@ export const RightPanelUserMenu: React.FC<RightPanelUserMenuProps> = ({
         handleStatusEmojiPick={handleStatusEmojiPick}
         clearStatusDraft={clearStatusDraft}
         handleSaveStatus={handleSaveStatus}
-      />
-      <RightPanelConnectExternalAccountDialog
-        open={externalAccountDialogOpen}
-        onOpenChange={setExternalAccountDialogOpen}
       />
     </div>
   );

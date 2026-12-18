@@ -27,7 +27,7 @@ describe("LayoutLoadingGate", () => {
 
     render(
       <div className="relative flex h-screen flex-col">
-        <LayoutConnectionBanner online={false} health={offlineHealth} rateLimitSeconds={0} />
+        <LayoutConnectionBanner online={false} health={offlineHealth} />
         <LayoutLoadingGate showFullscreenLoader showConnectionBlocked={false}>
           <div>shell-content</div>
         </LayoutLoadingGate>

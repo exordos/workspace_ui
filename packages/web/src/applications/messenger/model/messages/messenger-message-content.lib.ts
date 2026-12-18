@@ -66,8 +66,7 @@ export function canPrepareMessengerEncryptedMessage({
     message.projectId === runtime.projectId &&
     stream?.uuid === message.streamUuid &&
     stream.projectId === runtime.projectId &&
-    stream.userUuid === runtime.userUuid &&
-    (stream.encryption === true || stream.sourceName === "native")
+    stream.userUuid === runtime.userUuid
   );
 }
 

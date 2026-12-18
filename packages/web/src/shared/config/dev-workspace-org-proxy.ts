@@ -1,12 +1,9 @@
 /**
  * Dev-only dynamic Workspace API proxy (Vite + browser client).
  *
- * In dev, Workspace REST uses {@link X_WORKSPACE_DEV_TARGET_ORIGIN} with the workspace org target;
- * `/user_uploads` fetches use the same header with the **Zulip realm** origin (files live on the
- * realm host). Vite middleware forwards `/user_uploads/...` without a gateway prefix; the static
- * proxy is the fallback. If
- * `WORKSPACE_API_BASE` is an absolute URL, the client falls back to
- * `/{prefix}/workspace{REST}/...` (see {@link DEV_WORKSPACE_ORG_PROXY_PATH_PREFIX}).
+ * Workspace REST and media requests use {@link X_WORKSPACE_DEV_TARGET_ORIGIN}
+ * to select the upstream origin. The middleware forwards media paths unchanged.
+ * The static proxy handles requests without a target header.
  * Keep in sync with `vite-dev-workspace-org-proxy.ts`.
  */
 
@@ -83,7 +80,7 @@ export function workspaceDevProxyUpstreamPathname(input: {
   return `${suffix}${rel}`;
 }
 
-/** Request header carrying the Zulip realm origin (https://host, optional port). */
+/** Request header carrying the Workspace or media origin (https://host, optional port). */
 export const X_WORKSPACE_DEV_TARGET_ORIGIN = "X-Workspace-Dev-Target-Origin";
 
 /** True when value is https origin, or http on localhost/127.0.0.1/::1 only. */

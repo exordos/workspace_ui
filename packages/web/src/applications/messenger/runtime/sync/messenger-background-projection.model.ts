@@ -29,10 +29,6 @@ import {
   readMessengerReadBoundary,
 } from "../../model/messages/messenger-read-boundary.lib";
 import { conversationIdForStream, conversationIdForTopic } from "../../model/messenger-ids.lib";
-import {
-  resolveMessengerMessageLiveEffectPolicy,
-  type MessengerMessageLiveEffectPolicyReason,
-} from "./messenger-live-effects.lib";
 import type { MessengerFolder, MessengerMessage } from "../../model/messenger.types";
 
 const MAX_RECENT_EVENTS = 50;
@@ -73,8 +69,6 @@ export interface MessengerBackgroundNotificationCandidate {
   topicNotificationMode: WorkspaceMessengerTopicNotificationMode | null;
   hasCurrentUserMention?: boolean;
   hasWildcardMention?: boolean;
-  notificationEligible?: boolean;
-  liveEffectPolicyReason?: MessengerMessageLiveEffectPolicyReason;
   observedAt: number;
 }
 
@@ -636,17 +630,6 @@ function applyMessageProjection(
     return compactProjection(nextProjection, observedAt);
   }
 
-  const liveEffectPolicy = resolveMessengerMessageLiveEffectPolicy(
-    {
-      provider: event.message.provider,
-      createdAt: event.message.created_at,
-    },
-    observedAt,
-  );
-  if (!liveEffectPolicy.notificationEligible) {
-    return compactProjection(nextProjection, observedAt);
-  }
-
   const streamNotificationMode =
     baseProjection.streamSnapshotsById[event.message.stream_uuid]?.notificationMode ?? null;
   const streamSnapshot = baseProjection.streamSnapshotsById[event.message.stream_uuid];
@@ -710,8 +693,6 @@ function applyMessageProjection(
     topicNotificationMode,
     hasCurrentUserMention,
     hasWildcardMention,
-    notificationEligible: liveEffectPolicy.notificationEligible,
-    liveEffectPolicyReason: liveEffectPolicy.reason,
     observedAt,
   };
   return compactProjection(

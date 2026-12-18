@@ -1,9 +1,6 @@
 import { useEffect, useState } from "react";
 import { useChatsCatalog } from "~/applications/messenger/model/chats/chats";
-import {
-  supportsMessengerPolls,
-  supportsMessengerPollManagement,
-} from "~/applications/messenger/model/messages/polls/messenger-poll-actions.lib";
+import { supportsMessengerPolls } from "~/applications/messenger/model/messages/polls/messenger-poll-actions.lib";
 import type { MessengerMessage } from "~/applications/messenger/model/messenger.types";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { WorkspaceAvatar } from "~/features/workspace-avatar/workspace-avatar.ui";
@@ -48,7 +45,6 @@ function PollBubbleSession({
     !source.pollState.isClosed &&
     !expired &&
     participant &&
-    supportsMessengerPollManagement(stream, source.payload) &&
     (source.authorUuid === runtime.userUuid ||
       ["owner", "administrator", "moderator"].includes(stream.role)) &&
     props.presentationMode !== "preview";

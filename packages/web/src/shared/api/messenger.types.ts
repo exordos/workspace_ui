@@ -1,13 +1,5 @@
 import { isWorkspaceCalendarRealtimeEvent } from "./calendar-realtime.lib";
 import { decodeMailRealtimeChange, type WorkspaceMailRealtimeEvent } from "./mail-realtime.lib";
-import {
-  isWorkspaceExternalAccountDto,
-  type WorkspaceExternalAccountDto,
-} from "./messenger-external-accounts.types";
-import {
-  isWorkspaceExternalChatDto,
-  type WorkspaceExternalChatDto,
-} from "./messenger-external-chats.types";
 import type { WorkspaceCalendarRealtimeEvent } from "./calendar-realtime.lib";
 
 export type WorkspaceMessengerUuid = string;
@@ -17,7 +9,6 @@ export type WorkspaceMessengerRole = "guest" | "member" | "moderator" | "adminis
 
 // DTO в этом файле повторяют JSON от сервера как есть.
 // Адаптеры в applications/messenger/model/chats и model/messages переводят их в доменные типы.
-export type WorkspaceMessengerSourceName = "native" | "zulip";
 export type WorkspaceMessengerStreamNotificationMode = "mentions_only" | "muted" | "all_messages";
 export type WorkspaceMessengerTopicNotificationMode = "mute" | "default" | "unmute" | "follow";
 export type WorkspaceMessengerTopicSummaryReasoningEffort =
@@ -38,9 +29,6 @@ export interface WorkspaceMessengerStreamDto {
   unread_count: number;
   active_unread_count: number;
   passive_unread_count: number;
-  source_name: WorkspaceMessengerSourceName;
-  provider_uuid?: WorkspaceMessengerUuid | null;
-  provider_identity?: string | null;
   invite_only: boolean;
   announce: boolean;
   private: boolean;
@@ -179,33 +167,6 @@ export type WorkspaceMessengerMessagePayloadDto =
   | WorkspaceMessengerPollPayloadDto
   | WorkspaceMessengerE2eePayloadDto;
 
-export type WorkspaceMessengerDeliveryClass = "live" | "backfill";
-
-export interface WorkspaceMessengerProviderDto {
-  kind: "zulip";
-  account_uuid?: WorkspaceMessengerUuid;
-  external_id: string | null;
-  capabilities?: Record<string, unknown>;
-  delivery_class?: WorkspaceMessengerDeliveryClass;
-  notification_eligible?: boolean;
-}
-
-export type WorkspaceMessengerDeliveryStatus =
-  "pending" | "delivered" | "failed" | "manual_reconciliation_required" | "discarded";
-
-export interface WorkspaceMessengerDeliveryDto {
-  external_operation_uuid?: WorkspaceMessengerUuid | null;
-  status?: WorkspaceMessengerDeliveryStatus;
-  safe_error?: string | null;
-  can_retry?: boolean;
-  can_discard?: boolean;
-  duplicate_risk?: boolean;
-  retry_requires_confirmation?: boolean;
-  original_url?: string | null;
-  reconciliation_reason?: string | null;
-  updated_at?: WorkspaceMessengerDateTime | null;
-}
-
 export interface WorkspaceMessengerDraftDto {
   uuid: WorkspaceMessengerUuid;
   project_id: WorkspaceMessengerUuid;
@@ -254,14 +215,8 @@ export interface WorkspaceMessengerMessageReactionEventPayloadDto {
   message_uuid: WorkspaceMessengerUuid;
   user_uuid: WorkspaceMessengerUuid;
   emoji_name: string;
-  source_name: WorkspaceMessengerSourceName;
-  provider_uuid?: WorkspaceMessengerUuid | null;
-  provider_identity?: string | null;
   old_message_uuid?: WorkspaceMessengerUuid | null;
   old_emoji_name?: string | null;
-  old_source_name?: WorkspaceMessengerSourceName | null;
-  old_provider_uuid?: WorkspaceMessengerUuid | null;
-  old_provider_identity?: string | null;
 }
 
 export interface WorkspaceMessengerMessagesReadPayloadDto {
@@ -285,11 +240,6 @@ export interface WorkspaceMessengerMessageDto {
   is_own: boolean;
   // Optional backend projection metadata.
   mentioned?: boolean;
-  source_name?: WorkspaceMessengerSourceName;
-  provider_uuid?: WorkspaceMessengerUuid | null;
-  provider_identity?: string | null;
-  provider?: WorkspaceMessengerProviderDto | null;
-  delivery?: WorkspaceMessengerDeliveryDto | null;
   reactions: WorkspaceMessengerReactionAggregate;
   reaction_users: WorkspaceMessengerReactionUsers;
   created_at: WorkspaceMessengerDateTime;
@@ -329,7 +279,7 @@ export interface WorkspaceMessengerFolderDto {
 export interface WorkspaceMessengerUserDto {
   uuid: WorkspaceMessengerUuid;
   username: string;
-  source: "iam" | "zulip";
+  source: "iam" | "native" | "hidden";
   avatar?: string | null;
   status: WorkspaceMessengerUserStatus;
   status_emoji?: string | null;
@@ -373,7 +323,6 @@ export interface WorkspaceMessengerUpdateFolderItemRequestBody {
 export interface WorkspaceMessengerCreateStreamRequestBody {
   name: string;
   description: string;
-  source_name: WorkspaceMessengerSourceName;
   invite_only?: boolean;
   announce?: boolean;
   direct_user_uuid?: WorkspaceMessengerUuid;
@@ -519,32 +468,6 @@ export type WorkspaceMessengerUserUpdatedPayloadDto = {
   kind: "user.updated";
 } & WorkspaceMessengerUserDto;
 
-export interface WorkspaceMessengerExternalAccountEventPayloadDto {
-  kind: "external_account.created" | "external_account.updated" | "external_account.deleted";
-  uuid: WorkspaceMessengerUuid;
-  snapshot: WorkspaceExternalAccountDto;
-}
-
-export interface WorkspaceMessengerExternalChatEventPayloadDto {
-  kind: "external_chat.created" | "external_chat.updated" | "external_chat.deleted";
-  uuid: WorkspaceMessengerUuid;
-  snapshot: WorkspaceExternalChatDto;
-}
-
-// Operation details can be extended by the provider without changing the
-// messenger timeline contract. The client only needs the stable operation ID
-// while it advances the realtime cursor.
-export type WorkspaceExternalOperationSnapshotDto = {
-  uuid: WorkspaceMessengerUuid;
-} & Record<string, unknown>;
-
-export interface WorkspaceMessengerExternalOperationEventPayloadDto {
-  kind: "external_operation.created" | "external_operation.updated" | "external_operation.deleted";
-  uuid: WorkspaceMessengerUuid;
-  snapshot: WorkspaceExternalOperationSnapshotDto;
-}
-
-// REST-события - это долговечные строки серверного outbox для догонки и reconnect.
 export type WorkspaceMessengerEventPayloadDto =
   | ({ kind: "stream.created" | "stream.updated" | "stream.read" } & WorkspaceMessengerStreamDto)
   | WorkspaceMessengerStreamDeletedPayloadDto
@@ -563,10 +486,7 @@ export type WorkspaceMessengerEventPayloadDto =
   | WorkspaceMessengerUuidDeletedPayloadDto
   | WorkspaceMessengerFileCreatedOrUpdatedPayloadDto
   | WorkspaceMessengerFileDeletedPayloadDto
-  | WorkspaceMessengerUserUpdatedPayloadDto
-  | WorkspaceMessengerExternalAccountEventPayloadDto
-  | WorkspaceMessengerExternalChatEventPayloadDto
-  | WorkspaceMessengerExternalOperationEventPayloadDto;
+  | WorkspaceMessengerUserUpdatedPayloadDto;
 
 export type WorkspaceMessengerEventObjectType =
   | "message"
@@ -577,10 +497,7 @@ export type WorkspaceMessengerEventObjectType =
   | "user"
   | "folder"
   | "folder_item"
-  | "file"
-  | "external_account"
-  | "external_chat"
-  | "external_operation";
+  | "file";
 
 export type WorkspaceMessengerEventAction = "created" | "updated" | "deleted" | "read";
 
@@ -756,25 +673,6 @@ export type WorkspaceRealtimeEvent =
       type: "user";
       kind: "user.updated";
       user: WorkspaceMessengerUserDto;
-    }
-  | {
-      epoch_version: WorkspaceMessengerEpochVersion;
-      type: "external_account";
-      kind: "external_account.created" | "external_account.updated" | "external_account.deleted";
-      external_account: WorkspaceExternalAccountDto;
-    }
-  | {
-      epoch_version: WorkspaceMessengerEpochVersion;
-      type: "external_chat";
-      kind: "external_chat.created" | "external_chat.updated" | "external_chat.deleted";
-      external_chat: WorkspaceExternalChatDto;
-    }
-  | {
-      epoch_version: WorkspaceMessengerEpochVersion;
-      type: "external_operation";
-      kind:
-        "external_operation.created" | "external_operation.updated" | "external_operation.deleted";
-      external_operation: WorkspaceExternalOperationSnapshotDto;
     };
 
 export interface WorkspaceMessengerMessageDeletedPayloadDtoWithoutKind {
@@ -869,24 +767,6 @@ function isRole(value: unknown): value is WorkspaceMessengerRole {
   );
 }
 
-function isSourceName(value: unknown): value is WorkspaceMessengerSourceName {
-  return value === "native" || value === "zulip";
-}
-
-function isDeliveryClass(value: unknown): value is WorkspaceMessengerDeliveryClass {
-  return value === "live" || value === "backfill";
-}
-
-function isDeliveryStatus(value: unknown): value is WorkspaceMessengerDeliveryStatus {
-  return (
-    value === "pending" ||
-    value === "delivered" ||
-    value === "failed" ||
-    value === "manual_reconciliation_required" ||
-    value === "discarded"
-  );
-}
-
 function isStreamNotificationMode(
   value: unknown,
 ): value is WorkspaceMessengerStreamNotificationMode {
@@ -923,10 +803,7 @@ function isWorkspaceMessengerEventObjectType(
     value === "user" ||
     value === "folder" ||
     value === "folder_item" ||
-    value === "file" ||
-    value === "external_account" ||
-    value === "external_chat" ||
-    value === "external_operation"
+    value === "file"
   );
 }
 
@@ -992,24 +869,6 @@ function expectedWorkspaceMessengerEventMetadata(payloadKind: string): {
       return { objectType: "file", action: "updated" };
     case "file.deleted":
       return { objectType: "file", action: "deleted" };
-    case "external_account.created":
-      return { objectType: "external_account", action: "created" };
-    case "external_account.updated":
-      return { objectType: "external_account", action: "updated" };
-    case "external_account.deleted":
-      return { objectType: "external_account", action: "deleted" };
-    case "external_chat.created":
-      return { objectType: "external_chat", action: "created" };
-    case "external_chat.updated":
-      return { objectType: "external_chat", action: "updated" };
-    case "external_chat.deleted":
-      return { objectType: "external_chat", action: "deleted" };
-    case "external_operation.created":
-      return { objectType: "external_operation", action: "created" };
-    case "external_operation.updated":
-      return { objectType: "external_operation", action: "updated" };
-    case "external_operation.deleted":
-      return { objectType: "external_operation", action: "deleted" };
     default:
       return null;
   }
@@ -1045,50 +904,6 @@ function isMessageDeleteDto(
 function isOptionalStringArray(value: unknown): value is string[] | undefined {
   return (
     value === undefined || (Array.isArray(value) && value.every((item) => typeof item === "string"))
-  );
-}
-
-export function isWorkspaceMessengerProviderDto(
-  value: unknown,
-): value is WorkspaceMessengerProviderDto {
-  return (
-    isRecord(value) &&
-    value.kind === "zulip" &&
-    (value.account_uuid === undefined || isUuid(value.account_uuid)) &&
-    (value.external_id === null || typeof value.external_id === "string") &&
-    (value.capabilities === undefined || isRecord(value.capabilities)) &&
-    (value.delivery_class === undefined || isDeliveryClass(value.delivery_class)) &&
-    (value.notification_eligible === undefined || typeof value.notification_eligible === "boolean")
-  );
-}
-
-export function isWorkspaceMessengerDeliveryDto(
-  value: unknown,
-): value is WorkspaceMessengerDeliveryDto {
-  if (!isRecord(value)) {
-    return false;
-  }
-
-  return (
-    (value.external_operation_uuid === undefined ||
-      value.external_operation_uuid === null ||
-      isUuid(value.external_operation_uuid)) &&
-    (value.status === undefined || isDeliveryStatus(value.status)) &&
-    (value.safe_error === undefined ||
-      value.safe_error === null ||
-      typeof value.safe_error === "string") &&
-    (value.can_retry === undefined || typeof value.can_retry === "boolean") &&
-    (value.can_discard === undefined || typeof value.can_discard === "boolean") &&
-    (value.duplicate_risk === undefined || typeof value.duplicate_risk === "boolean") &&
-    (value.retry_requires_confirmation === undefined ||
-      typeof value.retry_requires_confirmation === "boolean") &&
-    (value.original_url === undefined ||
-      value.original_url === null ||
-      typeof value.original_url === "string") &&
-    (value.reconciliation_reason === undefined ||
-      value.reconciliation_reason === null ||
-      typeof value.reconciliation_reason === "string") &&
-    (value.updated_at === undefined || isNullableDateTime(value.updated_at))
   );
 }
 
@@ -1261,9 +1076,6 @@ export function isWorkspaceMessengerStreamDto(
     isNonNegativeInteger(value.unread_count) &&
     isNonNegativeInteger(value.active_unread_count) &&
     isNonNegativeInteger(value.passive_unread_count) &&
-    isSourceName(value.source_name) &&
-    (value.provider_uuid === undefined || isNullableUuid(value.provider_uuid)) &&
-    (value.provider_identity == null || typeof value.provider_identity === "string") &&
     typeof value.invite_only === "boolean" &&
     typeof value.announce === "boolean" &&
     typeof value.private === "boolean" &&
@@ -1359,15 +1171,6 @@ export function isWorkspaceMessengerMessageDto(
     typeof value.starred === "boolean" &&
     typeof value.is_own === "boolean" &&
     (value.mentioned === undefined || typeof value.mentioned === "boolean") &&
-    (value.source_name === undefined || isSourceName(value.source_name)) &&
-    (value.provider_uuid === undefined || isNullableUuid(value.provider_uuid)) &&
-    (value.provider_identity == null || typeof value.provider_identity === "string") &&
-    (value.provider === undefined ||
-      value.provider === null ||
-      isWorkspaceMessengerProviderDto(value.provider)) &&
-    (value.delivery === undefined ||
-      value.delivery === null ||
-      isWorkspaceMessengerDeliveryDto(value.delivery)) &&
     isWorkspaceMessengerReactionAggregate(value.reactions) &&
     isWorkspaceMessengerReactionUsers(value.reaction_users) &&
     isDateTime(value.created_at) &&
@@ -1404,18 +1207,10 @@ function isWorkspaceMessengerMessageReactionEventPayloadDto(
     isUuid(record.message_uuid) &&
     isUuid(record.user_uuid) &&
     isNonEmptyString(record.emoji_name) &&
-    isSourceName(record.source_name) &&
-    (record.provider_uuid === undefined || isNullableUuid(record.provider_uuid)) &&
-    (record.provider_identity == null || typeof record.provider_identity === "string") &&
     (record.old_message_uuid === undefined || isNullableUuid(record.old_message_uuid)) &&
     (record.old_emoji_name === undefined ||
       record.old_emoji_name === null ||
-      isNonEmptyString(record.old_emoji_name)) &&
-    (record.old_source_name === undefined ||
-      record.old_source_name === null ||
-      isSourceName(record.old_source_name)) &&
-    (record.old_provider_uuid === undefined || isNullableUuid(record.old_provider_uuid)) &&
-    (record.old_provider_identity == null || typeof record.old_provider_identity === "string")
+      isNonEmptyString(record.old_emoji_name))
   );
 }
 
@@ -1469,7 +1264,7 @@ export function isWorkspaceMessengerUserDto(value: unknown): value is WorkspaceM
     isUuid(value.uuid) &&
     typeof value.username === "string" &&
     value.username.trim().length > 0 &&
-    (value.source === "iam" || value.source === "zulip") &&
+    (value.source === "iam" || value.source === "native" || value.source === "hidden") &&
     (value.avatar == null || typeof value.avatar === "string") &&
     isUserStatus(value.status) &&
     (value.status_emoji == null || typeof value.status_emoji === "string") &&
@@ -1569,31 +1364,6 @@ export function isWorkspaceMessengerEventPayloadDto(
       return isUuid(value.uuid) && isNullableUuid(value.stream_uuid);
     case "user.updated":
       return isWorkspaceMessengerUserDto(value);
-    case "external_account.created":
-    case "external_account.updated":
-    case "external_account.deleted":
-      return (
-        isUuid(value.uuid) &&
-        isWorkspaceExternalAccountDto(value.snapshot) &&
-        value.snapshot.uuid === value.uuid
-      );
-    case "external_chat.created":
-    case "external_chat.updated":
-    case "external_chat.deleted":
-      return (
-        isUuid(value.uuid) &&
-        isWorkspaceExternalChatDto(value.snapshot) &&
-        value.snapshot.uuid === value.uuid
-      );
-    case "external_operation.created":
-    case "external_operation.updated":
-    case "external_operation.deleted":
-      return (
-        isUuid(value.uuid) &&
-        isRecord(value.snapshot) &&
-        isUuid(value.snapshot.uuid) &&
-        value.snapshot.uuid === value.uuid
-      );
     default:
       return false;
   }
@@ -1806,28 +1576,6 @@ export function isWorkspaceRealtimeEvent(value: unknown): value is WorkspaceReal
       return isWorkspaceRealtimeFileEvent(value);
     case "user":
       return value.kind === "user.updated" && isWorkspaceMessengerUserDto(value.user);
-    case "external_account":
-      return (
-        (value.kind === "external_account.created" ||
-          value.kind === "external_account.updated" ||
-          value.kind === "external_account.deleted") &&
-        isWorkspaceExternalAccountDto(value.external_account)
-      );
-    case "external_chat":
-      return (
-        (value.kind === "external_chat.created" ||
-          value.kind === "external_chat.updated" ||
-          value.kind === "external_chat.deleted") &&
-        isWorkspaceExternalChatDto(value.external_chat)
-      );
-    case "external_operation":
-      return (
-        (value.kind === "external_operation.created" ||
-          value.kind === "external_operation.updated" ||
-          value.kind === "external_operation.deleted") &&
-        isRecord(value.external_operation) &&
-        isUuid(value.external_operation.uuid)
-      );
     default:
       return false;
   }

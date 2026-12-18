@@ -454,8 +454,7 @@ function OrganizationLogin({
     setStep("credentials");
   }, []);
 
-  // Нейтральные ключи без бренда Zulip: «добавить сервер» / «подключение к серверу».
-  let title = isAddServer ? t("auth.addServer") : t("auth.connectToZulip");
+  let title = isAddServer ? t("auth.addServer") : t("auth.connectToServer");
   if (reauthAccount != null) title = t("auth.reauthTitle");
   const descriptionByStep: Record<LoginStep, string> = {
     organization: t("auth.organizationStepHint"),
@@ -518,7 +517,7 @@ function OrganizationLogin({
                 inputMode="url"
                 autoComplete="url"
                 required
-                placeholder={t("auth.zulipServerUrlHint")}
+                placeholder={t("auth.serverUrlHint")}
                 value={realm}
                 onValueChange={handleRealmChange}
                 options={organizationOptions}

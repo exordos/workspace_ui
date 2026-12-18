@@ -10,12 +10,7 @@ import type {
 } from "./workspace-message-render/workspace-message-document.types";
 
 export type WorkspaceNotificationMessageTrigger =
-  | "metadata_unavailable"
-  | "dm"
-  | "wildcard_mention"
-  | "mention"
-  | "followed_topic"
-  | "stream";
+  "metadata_unavailable" | "dm" | "wildcard_mention" | "mention" | "followed_topic" | "stream";
 
 export interface WorkspaceDesktopNotificationMessageContext {
   kind: "dm" | "stream";
@@ -27,7 +22,6 @@ export interface WorkspaceDesktopNotificationMessageContext {
   resolveMention?: WorkspaceMessageMentionResolver;
   hasCurrentUserMention?: boolean;
   hasWildcardMention?: boolean;
-  notificationEligible?: boolean;
   streamNotificationMode?: WorkspaceMessengerStreamNotificationMode | null;
   topicNotificationMode?: WorkspaceMessengerTopicNotificationMode | null;
 }
@@ -231,7 +225,6 @@ export function shouldWorkspaceDesktopNotify(
     ? "metadata_unavailable"
     : classifyWorkspaceNotificationTrigger(input.message);
   const blocked =
-    input.message.notificationEligible === false ||
     input.message.isOwn ||
     input.message.read ||
     isWorkspaceDesktopNotificationMuted(input.message) ||

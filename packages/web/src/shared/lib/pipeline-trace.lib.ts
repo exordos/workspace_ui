@@ -166,24 +166,6 @@ export function logFolderFlow(phase: string, data?: Record<string, unknown>): vo
   tracePipeline("folders", phase, data);
 }
 
-/** Min/max message id and count for chat-list / API traces (no message content). */
-export function summarizeZulipMessagesForFlowDebug(messages: readonly { id: number }[]): {
-  count: number;
-  minId: number | null;
-  maxId: number | null;
-} {
-  if (messages.length === 0) {
-    return { count: 0, minId: null, maxId: null };
-  }
-  let minId = messages[0]!.id;
-  let maxId = messages[0]!.id;
-  for (const m of messages) {
-    if (m.id < minId) minId = m.id;
-    if (m.id > maxId) maxId = m.id;
-  }
-  return { count: messages.length, minId, maxId };
-}
-
 export function logChatListFlow(phase: string, data?: Record<string, unknown>): void {
   tracePipeline("chat-list", phase, data);
 }

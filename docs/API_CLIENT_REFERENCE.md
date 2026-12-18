@@ -23,29 +23,26 @@ The transport defaults are `/api/workspace/v1` for Workspace and `/api/workspace
 
 ## Domain endpoints
 
-| Domain                                   | Concrete module                                                                                                                                                                                            |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Streams and memberships                  | [messenger-streams.api.ts](../packages/web/src/shared/api/messenger-streams.api.ts)                                                                                                                        |
-| Topics                                   | [messenger-topics.api.ts](../packages/web/src/shared/api/messenger-topics.api.ts)                                                                                                                          |
-| Messages and message operations          | [messenger-messages.api.ts](../packages/web/src/shared/api/messenger-messages.api.ts)                                                                                                                      |
-| Folders                                  | [messenger-folders.api.ts](../packages/web/src/shared/api/messenger-folders.api.ts)                                                                                                                        |
-| Drafts                                   | [messenger-drafts.api.ts](../packages/web/src/shared/api/messenger-drafts.api.ts)                                                                                                                          |
-| Files and multipart upload               | [messenger-files.api.ts](../packages/web/src/shared/api/messenger-files.api.ts), [messenger-upload.internal.ts](../packages/web/src/shared/api/messenger-upload.internal.ts)                               |
-| Realtime epoch, events and subscriptions | [messenger-realtime.api.ts](../packages/web/src/shared/api/messenger-realtime.api.ts)                                                                                                                      |
-| External accounts and chats              | [messenger-external-accounts.api.ts](../packages/web/src/shared/api/messenger-external-accounts.api.ts), [messenger-external-chats.api.ts](../packages/web/src/shared/api/messenger-external-chats.api.ts) |
-| External provider administration         | [messenger-external-provider-admin.api.ts](../packages/web/src/shared/api/messenger-external-provider-admin.api.ts)                                                                                        |
-| Topic summary management                 | [messenger-topic-summary-management.api.ts](../packages/web/src/shared/api/messenger-topic-summary-management.api.ts)                                                                                      |
+| Domain                                   | Concrete module                                                                                                                                                              |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Streams and memberships                  | [messenger-streams.api.ts](../packages/web/src/shared/api/messenger-streams.api.ts)                                                                                          |
+| Topics                                   | [messenger-topics.api.ts](../packages/web/src/shared/api/messenger-topics.api.ts)                                                                                            |
+| Messages and message operations          | [messenger-messages.api.ts](../packages/web/src/shared/api/messenger-messages.api.ts)                                                                                        |
+| Folders                                  | [messenger-folders.api.ts](../packages/web/src/shared/api/messenger-folders.api.ts)                                                                                          |
+| Drafts                                   | [messenger-drafts.api.ts](../packages/web/src/shared/api/messenger-drafts.api.ts)                                                                                            |
+| Files and multipart upload               | [messenger-files.api.ts](../packages/web/src/shared/api/messenger-files.api.ts), [messenger-upload.internal.ts](../packages/web/src/shared/api/messenger-upload.internal.ts) |
+| Realtime epoch, events and subscriptions | [messenger-realtime.api.ts](../packages/web/src/shared/api/messenger-realtime.api.ts)                                                                                        |
+| Topic summary management                 | [messenger-topic-summary-management.api.ts](../packages/web/src/shared/api/messenger-topic-summary-management.api.ts)                                                        |
 
 DTO definitions and runtime guards live in [messenger.types.ts](../packages/web/src/shared/api/messenger.types.ts) and specialized adjacent `*.types.ts` modules. Do not duplicate those interfaces here. Convert DTOs through the existing [catalog adapters](../packages/web/src/applications/messenger/model/chats/messenger-catalog-adapters.lib.ts) and [message adapter](../packages/web/src/applications/messenger/model/messages/messenger-message-adapter.lib.ts) before writing stores.
 
 Poll message snapshots may include `poll_state.questions[].option_voter_previews`, keyed by answer UUID. The client saves these previews with the existing message snapshot and uses up to five UUIDs in the bubble. The voter dialog opens with the embedded list. When its length matches the answer count, the list is complete. Otherwise `getPollVoters` continues from the last embedded UUID using the exclusive `pageMarker`, then follows the server's pagination headers. Older snapshots without previews still use the UUID-ordered voter endpoint. Anonymous polls, hidden results, and read-only message previews do not request voter identities.
 
-Zulip provenance can contain only `{"kind":"zulip"}`. Provider identifiers such as `source.stream_id` are optional metadata; stream identity and navigation use Workspace UUIDs. The same source validation applies to REST snapshots and realtime events.
-
-External-account registry snapshots identify the provider at the top level and may omit legacy lifecycle settings (`kind`, `selection_mode`, `history_depth`, `default_project_id`). Parse registry settings separately from the lifecycle contract, preserve missing values in domain/cache profiles, and keep credentials out of both. Credential editing reads the latest settings before replacement so unknown provider options and an omitted API key survive. The v5 contract was checked against backend revision `83352b47cba8d086c0e4493b3b38a8b327e7edb0` (PR #194).
+Stream, topic and message snapshots use Workspace UUIDs. The same contract applies to HTTP and realtime events. Messenger has no provider selector or synchronization status. Account settings for mail and calendar belong to those applications.
 
 ## Calling rules
 
+- Keep chat API responses out of the service worker cache. The [web build](../packages/web/vite.config.ts) retains media caching for uploads, avatars and external content.
 - Use the concrete domain API module and its typed options. `workspace-client.ts` is not a generic `request()` interface.
 - Preserve UUID identifiers, backend pagination markers and event generation/version pairs. Do not pass UUIDs into legacy integer-only guards or infer pagination completion from an arbitrary page size.
 - Capture async runtime ownership before a request; cancellation alone does not prevent every stale store/cache write. Follow [async safety](ORG_SCOPED_ASYNC_SAFETY.md).

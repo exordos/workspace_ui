@@ -37,14 +37,12 @@ describe("LayoutConnectionBanner", () => {
   });
 
   it("renders nothing when there is no connection message", () => {
-    const { container } = render(
-      <LayoutConnectionBanner online health={readyHealth} rateLimitSeconds={0} />,
-    );
+    const { container } = render(<LayoutConnectionBanner online health={readyHealth} />);
     expect(container.firstChild).toBeNull();
   });
 
   it("renders an absolute overlay with retry action when offline", () => {
-    render(<LayoutConnectionBanner online={false} health={readyHealth} rateLimitSeconds={0} />);
+    render(<LayoutConnectionBanner online={false} health={readyHealth} />);
 
     expect(screen.getByTestId("layout-top-banner-host")).toHaveClass("absolute", "z-overlay");
     expect(screen.getByRole("alert")).toHaveClass("bg-bg-elevated", "text-text-primary");
@@ -57,7 +55,7 @@ describe("LayoutConnectionBanner", () => {
   });
 
   it("does not auto-expand on hover and expands on click", () => {
-    render(<LayoutConnectionBanner online={false} health={readyHealth} rateLimitSeconds={0} />);
+    render(<LayoutConnectionBanner online={false} health={readyHealth} />);
 
     fireEvent.click(screen.getByRole("button", { name: "a11y.hideTopBanner" }));
     const collapsedTrigger = screen.getByRole("button", { name: "a11y.showTopBanner" });
@@ -73,7 +71,7 @@ describe("LayoutConnectionBanner", () => {
   });
 
   it("does not auto-expand on focus and expands on keyboard click", () => {
-    render(<LayoutConnectionBanner online={false} health={readyHealth} rateLimitSeconds={0} />);
+    render(<LayoutConnectionBanner online={false} health={readyHealth} />);
 
     fireEvent.click(screen.getByRole("button", { name: "a11y.hideTopBanner" }));
     const collapsedTrigger = screen.getByRole("button", { name: "a11y.showTopBanner" });
@@ -91,33 +89,30 @@ describe("LayoutConnectionBanner", () => {
       <LayoutConnectionBanner
         online
         health={{ ...readyHealth, phase: "degraded", failureReason: "network" }}
-        rateLimitSeconds={0}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "a11y.hideTopBanner" }));
 
-    rerender(<LayoutConnectionBanner online={false} health={readyHealth} rateLimitSeconds={0} />);
+    rerender(<LayoutConnectionBanner online={false} health={readyHealth} />);
     expect(screen.getByRole("button", { name: "a11y.showTopBanner" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "app.retryConnection" })).not.toBeInTheDocument();
   });
 
   it("resets collapse state after the banner disappears and a new episode starts", () => {
-    const { rerender } = render(
-      <LayoutConnectionBanner online={false} health={readyHealth} rateLimitSeconds={0} />,
-    );
+    const { rerender } = render(<LayoutConnectionBanner online={false} health={readyHealth} />);
 
     fireEvent.click(screen.getByRole("button", { name: "a11y.hideTopBanner" }));
 
-    rerender(<LayoutConnectionBanner online health={readyHealth} rateLimitSeconds={0} />);
+    rerender(<LayoutConnectionBanner online health={readyHealth} />);
     expect(screen.queryByTestId("layout-top-banner-host")).not.toBeInTheDocument();
 
-    rerender(<LayoutConnectionBanner online={false} health={readyHealth} rateLimitSeconds={0} />);
+    rerender(<LayoutConnectionBanner online={false} health={readyHealth} />);
     expect(screen.getByRole("button", { name: "app.retryConnection" })).toBeInTheDocument();
   });
 
   it("collapses on escape and restores focus to the collapsed strip", () => {
-    render(<LayoutConnectionBanner online={false} health={readyHealth} rateLimitSeconds={0} />);
+    render(<LayoutConnectionBanner online={false} health={readyHealth} />);
 
     fireEvent.keyDown(screen.getByTestId("layout-top-banner-expanded"), { key: "Escape" });
 
@@ -132,7 +127,7 @@ describe("LayoutConnectionBanner", () => {
       notifications: { show: vi.fn() },
     };
 
-    render(<LayoutConnectionBanner online={false} health={readyHealth} rateLimitSeconds={0} />);
+    render(<LayoutConnectionBanner online={false} health={readyHealth} />);
 
     expect(screen.getByTestId("layout-top-banner-mac-titlebar-strip")).toHaveClass(
       ELECTRON_MAC_TITLEBAR_STRIP_CLASS,

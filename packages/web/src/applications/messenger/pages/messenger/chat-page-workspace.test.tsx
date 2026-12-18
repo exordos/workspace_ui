@@ -545,7 +545,6 @@ function createBootstrapPayload(): MessengerBootstrapPayload {
         name: "general",
         description: "",
         unreadCount: 1,
-        sourceName: "native",
         audience: "channel",
         isPrivate: false,
         inviteOnly: false,

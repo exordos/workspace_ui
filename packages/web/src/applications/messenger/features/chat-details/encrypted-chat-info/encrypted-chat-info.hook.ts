@@ -78,11 +78,7 @@ export function useEncryptedChatInfo(streamUuid: string, sendingKeyUuid: string 
     )
       return;
     const stream = catalog.streamsById[streamUuid];
-    if (
-      stream?.projectId !== current.projectId ||
-      (stream.encryption !== true && stream.sourceName !== "native")
-    )
-      return;
+    if (stream?.projectId !== current.projectId) return;
     const keyUuid =
       stream.encryption === true ? stream.currentEncryptionKey?.keyUuid : sendingKeyUuid;
     if (keyUuid == null) return;

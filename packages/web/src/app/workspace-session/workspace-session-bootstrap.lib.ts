@@ -7,8 +7,6 @@ import {
   restoreMessengerSessionCatalog,
 } from "~/applications/messenger/runtime/sync/messenger-session-snapshot.lib";
 import { useActivityStore } from "~/entities/activity/activity.model";
-import { loadExternalAccounts } from "~/entities/external-account/external-account-loader.lib";
-import { invalidateExternalChatsForOwner } from "~/entities/external-chat/external-chat.model";
 import {
   buildWorkspaceRequestOptions,
   ensureFreshWorkspaceSession,
@@ -130,7 +128,6 @@ export async function prepareWorkspaceSessionSnapshots(
   // A Calendar read started before this boundary can miss an event the new cursor skips.
   markCalendarRealtimeReset(owner, loginId, isCurrent);
   if (resetRequired && readWorkspaceSession(owner, "active") != null) {
-    invalidateExternalChatsForOwner(ownerKey);
     useActivityStore.getState().invalidateUnreadMentions(ownerKey);
   }
 
@@ -141,16 +138,6 @@ export async function prepareWorkspaceSessionSnapshots(
     prepareMessengerSessionSnapshot({ ...scope, reset: resetRequired }).then(requireSnapshot),
     mail.prepareRealtimeSnapshot(boundary, isCurrent),
   ];
-  if (resetRequired) {
-    requiredSnapshots.push(
-      loadExternalAccounts({
-        ...scope,
-        surface: "background",
-        restoreCache: false,
-        publishIfSelected: () => readWorkspaceSession(owner, "active") != null,
-      }).then(requireSnapshot),
-    );
-  }
   const results = await Promise.allSettled(requiredSnapshots);
   requireCurrent();
   const failure = results.find((result) => result.status === "rejected");

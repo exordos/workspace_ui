@@ -44,7 +44,6 @@ const streamDto: WorkspaceMessengerStreamDto = {
   unread_count: 3,
   active_unread_count: 3,
   passive_unread_count: 0,
-  source_name: "native",
   invite_only: false,
   announce: false,
   private: false,
@@ -123,9 +122,6 @@ describe("messenger adapters", () => {
       activeUnreadCount: 3,
       passiveUnreadCount: 0,
       notificationMode: "all_messages",
-      sourceName: "native",
-      providerUuid: null,
-      providerIdentity: null,
       isArchived: false,
       color: 0x2563eb,
       directUserUuid: null,
@@ -253,21 +249,6 @@ describe("messenger adapters", () => {
     ).toEqual(expect.objectContaining({ lastMessageUuid: MESSAGE_UUID }));
   });
 
-  it("keeps the flattened provider identity on Zulip streams", () => {
-    const stream = adaptMessengerStream({
-      ...streamDto,
-      source_name: "zulip",
-      provider_uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      provider_identity: "7",
-    });
-    expect(stream).toMatchObject({
-      sourceName: "zulip",
-      providerUuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      providerIdentity: "7",
-    });
-    expect(stream).not.toHaveProperty("source");
-  });
-
   it("maps messages to topic conversations and markdown content", () => {
     expect(adaptMessengerMessage(messageDto)).toEqual({
       uuid: MESSAGE_UUID,
@@ -283,11 +264,6 @@ describe("messenger adapters", () => {
       starred: false,
       isOwn: true,
       mentioned: undefined,
-      sourceName: "native",
-      providerUuid: null,
-      providerIdentity: null,
-      provider: null,
-      delivery: null,
       reactions: {
         thumbs_up: 2,
         eyes: 1,
@@ -301,41 +277,15 @@ describe("messenger adapters", () => {
     });
   });
 
-  it("keeps external message provenance and backend mention state", () => {
+  it("keeps the backend mention state", () => {
     expect(
       adaptMessengerMessage({
         ...messageDto,
         mentioned: true,
-        source_name: "zulip",
-        provider_uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        provider_identity: "42",
-        provider: {
-          kind: "zulip",
-          account_uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-          external_id: "message-42",
-          capabilities: {},
-          delivery_class: "backfill",
-          notification_eligible: false,
-        },
-        delivery: {
-          status: "delivered",
-          safe_error: null,
-        },
       }),
     ).toEqual(
       expect.objectContaining({
         mentioned: true,
-        sourceName: "zulip",
-        providerUuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        providerIdentity: "42",
-        provider: expect.objectContaining({
-          delivery_class: "backfill",
-          notification_eligible: false,
-        }),
-        delivery: {
-          status: "delivered",
-          safe_error: null,
-        },
       }),
     );
   });

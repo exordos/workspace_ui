@@ -43,8 +43,7 @@ export function useChatCryptoSession(streamUuid: string | null, topicUuid?: stri
   const stream = useChatsCatalog((state) =>
     state.ownerKey === ownerKey && streamUuid !== null ? state.streamsById[streamUuid] : undefined,
   );
-  const enabled =
-    !!stream && (stream.encryption === true || stream.sourceName === "native") && runtime !== null;
+  const enabled = !!stream && runtime !== null;
   const scopeKey = enabled ? `${ownerKey}:${runtime.runtimeGeneration}:${streamUuid}` : "";
   const keyUuid = stream?.currentEncryptionKey?.keyUuid;
   const runtimeRef = useRef(runtime);
@@ -71,8 +70,7 @@ export function useChatCryptoSession(streamUuid: string | null, topicUuid?: stri
         latest.runtimeGeneration === runtime?.runtimeGeneration &&
         catalog.ownerKey === ownerKey &&
         streamUuid !== null &&
-        (catalog.streamsById[streamUuid]?.encryption === true ||
-          catalog.streamsById[streamUuid]?.sourceName === "native")
+        catalog.streamsById[streamUuid] != null
       );
     },
     [ownerKey, runtime?.runtimeGeneration, streamUuid],
@@ -92,8 +90,7 @@ export function useChatCryptoSession(streamUuid: string | null, topicUuid?: stri
         workspaceRuntimeOwnerKey(live) === ownerKey &&
         live.runtimeGeneration === runtime.runtimeGeneration &&
         catalog.ownerKey === ownerKey &&
-        (catalog.streamsById[streamUuid]?.encryption === true ||
-          catalog.streamsById[streamUuid]?.sourceName === "native")
+        catalog.streamsById[streamUuid] != null
       );
     };
     setView({ scopeKey, session: null, state: emptyState, loading: true, error: false });

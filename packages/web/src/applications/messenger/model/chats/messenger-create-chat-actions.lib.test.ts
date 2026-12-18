@@ -68,7 +68,6 @@ function createStreamDto(
     unread_count: 0,
     active_unread_count: 0,
     passive_unread_count: 0,
-    source_name: "native",
     invite_only: false,
     announce: false,
     private: false,
@@ -351,7 +350,6 @@ describe("messenger create chat actions", () => {
       {
         name: "Product",
         description: "Roadmap",
-        source_name: "native",
         invite_only: true,
         announce: false,
       },
@@ -390,7 +388,6 @@ describe("messenger create chat actions", () => {
     expect(createStreamWithDefaultTopic).toHaveBeenCalledWith(expect.any(Object), {
       name: "Direct",
       description: "Private workspace",
-      source_name: "native",
       direct_user_uuid: USER_B,
     });
     expect(useMessengerStore.getState().streamsById[STREAM_A]).toEqual(

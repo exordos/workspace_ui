@@ -79,7 +79,6 @@ function createStream(overrides: Partial<MessengerStream> = {}): MessengerStream
     name: "Engineering",
     description: "",
     unreadCount: 0,
-    sourceName: "native",
     audience: "channel",
     isPrivate: false,
     inviteOnly: false,
@@ -172,9 +171,6 @@ function createMessage(overrides: Partial<MessengerMessage> = {}): MessengerMess
     starred: false,
     isOwn: false,
     mentioned: false,
-    sourceName: "native",
-    provider: null,
-    delivery: null,
     reactions: {},
     reactionUserUuidsByEmojiName: {},
     ownReactionUuidsByEmojiName: {},
@@ -402,7 +398,7 @@ describe("messenger cache", () => {
     expect(snapshot.streamBindings).toEqual([]);
   });
 
-  it("keeps external provenance when a message is restored from cache", async () => {
+  it("keeps the imported message and mention flag when a message is restored from cache", async () => {
     const message: MessengerMessage = {
       uuid: MESSAGE_UUID,
       conversationId: `topic:${STREAM_UUID}:${TOPIC_UUID}`,
@@ -417,16 +413,6 @@ describe("messenger cache", () => {
       starred: false,
       isOwn: false,
       mentioned: true,
-      sourceName: "zulip",
-      provider: {
-        kind: "zulip",
-        account_uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        external_id: "message-42",
-        capabilities: {},
-        delivery_class: "backfill",
-        notification_eligible: false,
-      },
-      delivery: { status: "delivered", safe_error: null },
       reactions: {},
       reactionUserUuidsByEmojiName: {},
       ownReactionUuidsByEmojiName: {},

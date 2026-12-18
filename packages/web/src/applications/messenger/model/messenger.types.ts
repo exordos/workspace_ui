@@ -1,8 +1,5 @@
 import type {
-  WorkspaceMessengerDeliveryDto,
   WorkspaceMessengerFolderItemChatType,
-  WorkspaceMessengerProviderDto,
-  WorkspaceMessengerSourceName,
   WorkspaceMessengerStreamNotificationMode,
   WorkspaceMessengerTopicNotificationMode,
   WorkspaceMessengerTopicSummaryReasoningEffort,
@@ -140,9 +137,6 @@ export interface MessengerStream {
   readonly unreadCount: number;
   readonly activeUnreadCount?: number;
   readonly passiveUnreadCount?: number;
-  readonly sourceName: WorkspaceMessengerSourceName;
-  readonly providerUuid?: MessengerUuid | null;
-  readonly providerIdentity?: string | null;
   readonly audience: MessengerAudience;
   readonly isPrivate: boolean;
   readonly encryption?: boolean;
@@ -229,17 +223,7 @@ export interface MessengerMessage {
   readonly pinned: boolean;
   readonly starred: boolean;
   readonly isOwn: boolean;
-  // The fields below stay optional because durable cache rows can predate provenance.
   readonly mentioned?: boolean;
-  readonly sourceName?: WorkspaceMessengerSourceName;
-  readonly providerUuid?: MessengerUuid | null;
-  readonly providerIdentity?: string | null;
-  readonly provider?:
-    | (Readonly<Omit<WorkspaceMessengerProviderDto, "capabilities">> & {
-        readonly capabilities?: Readonly<Record<string, unknown>>;
-      })
-    | null;
-  readonly delivery?: Readonly<WorkspaceMessengerDeliveryDto> | null;
   readonly reactions: Readonly<MessengerReactionCountsByName>;
   readonly reactionUserUuidsByEmojiName: Readonly<Record<string, readonly MessengerUuid[]>>;
   readonly optimisticReactionUserUuidsByEmojiName?: Readonly<

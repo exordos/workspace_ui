@@ -12,7 +12,7 @@ import {
 } from "./src/shared/config/workspace-api-layout";
 import { applyBrandEnvDefaults } from "./src/shared/lib/brand-defaults.lib";
 import { buildPermissionsPolicyHeader } from "./src/shared/lib/permissions-policy";
-import { workspaceOrgApiOriginFromZulipRealmRoot } from "./src/shared/lib/workspace-org-origin.lib";
+import { normalizeWorkspaceApiOrigin } from "./src/shared/lib/workspace-org-origin.lib";
 import { installDevWorkspaceOrgProxyMiddleware } from "./vite-dev-workspace-org-proxy";
 
 const webPackageVersion = (
@@ -119,7 +119,7 @@ function deriveLegacyWorkspaceOrigin(
   }
 
   const normalizedWorkspaceOrigin = workspaceOrigin.replace(/\/+$/, "");
-  return workspaceOrgApiOriginFromZulipRealmRoot(normalizedWorkspaceOrigin);
+  return normalizeWorkspaceApiOrigin(normalizedWorkspaceOrigin);
 }
 
 export default defineConfig(({ mode }) => {
@@ -175,15 +175,10 @@ export default defineConfig(({ mode }) => {
         changeOrigin: true,
         rewrite: (pathValue) => rewriteUserUploadsPathForUpstream(pathValue),
       }),
-      "/external_content": withDevProxyRequestLog(
-        "external_content",
-        workspaceOrigin,
-        proxyDebug,
-        {
-          target: workspaceOrigin,
-          changeOrigin: true,
-        },
-      ),
+      "/external_content": withDevProxyRequestLog("external_content", workspaceOrigin, proxyDebug, {
+        target: workspaceOrigin,
+        changeOrigin: true,
+      }),
       "/avatar": withDevProxyRequestLog("avatar", workspaceOrigin, proxyDebug, {
         target: workspaceOrigin,
         changeOrigin: true,
@@ -264,33 +259,6 @@ export default defineConfig(({ mode }) => {
                 cleanupOutdatedCaches: true,
                 runtimeCaching: [
                   {
-                    urlPattern:
-                      /^https:\/\/.*\/api\/v1\/(messages|events|typing|realm\/presence)/,
-                    handler: "NetworkFirst",
-                    options: {
-                      cacheName: "api-realtime-cache",
-                      expiration: { maxEntries: 30, maxAgeSeconds: 60 },
-                      networkTimeoutSeconds: 10,
-                    },
-                  },
-                  {
-                    urlPattern: /^https:\/\/.*\/api\/v1\/(users|server_settings|realm)/,
-                    handler: "NetworkFirst",
-                    options: {
-                      cacheName: "api-static-cache",
-                      expiration: { maxEntries: 30, maxAgeSeconds: 300 },
-                      networkTimeoutSeconds: 15,
-                    },
-                  },
-                  {
-                    urlPattern: /^https:\/\/.*\/api\/v1\//,
-                    handler: "NetworkFirst",
-                    options: {
-                      cacheName: "api-cache",
-                      expiration: { maxEntries: 50, maxAgeSeconds: 120 },
-                    },
-                  },
-                  {
                     urlPattern: /^https:\/\/.*\/user_uploads\//,
                     handler: "CacheFirst",
                     options: {
@@ -347,10 +315,7 @@ export default defineConfig(({ mode }) => {
           // Vite 8 / Rolldown: manualChunks must be a function (object form removed).
           manualChunks(id) {
             if (!id.includes("node_modules")) return;
-            if (
-              id.includes("/node_modules/react/") ||
-              id.includes("/node_modules/react-dom/")
-            ) {
+            if (id.includes("/node_modules/react/") || id.includes("/node_modules/react-dom/")) {
               return "react";
             }
             if (id.includes("/node_modules/react-router-dom/")) {

@@ -63,7 +63,6 @@ function selfStream(): MessengerStream {
     name: "Personal notes",
     description: "",
     unreadCount: 0,
-    sourceName: "native",
     audience: "private",
     isPrivate: true,
     inviteOnly: false,
