@@ -6,6 +6,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Remove Zulip account settings, sync controls and delivery badges. Messages already
+  saved in Workspace stay in their chats after the backend upgrade. New messages
+  stay in Workspace.
+
 ## [0.12.2] — 2026-12-17
 
 ### Changed
