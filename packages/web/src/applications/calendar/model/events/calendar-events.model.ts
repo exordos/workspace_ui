@@ -45,7 +45,6 @@ interface CalendarEventsSnapshot {
 interface CalendarEventsOptions {
   captureRequest: CaptureCalendarRequest;
   canWrite: (calendarId: string) => boolean;
-  canCreateEvent?: (calendarId: string) => boolean;
   signal?: AbortSignal;
   pageLimit?: number;
 }
@@ -90,7 +89,6 @@ export interface CalendarEventInvalidation {
 export function createCalendarEventsModel({
   captureRequest,
   canWrite,
-  canCreateEvent = canWrite,
   signal,
   pageLimit = 100,
 }: CalendarEventsOptions) {
@@ -447,7 +445,6 @@ export function createCalendarEventsModel({
   const writes = createCalendarEventWrites({
     captureRequest,
     canWrite,
-    canCreateEvent,
     signal,
     getRecord,
     getRevision: () => revision,
@@ -493,9 +490,6 @@ export function createCalendarEventsModel({
     move: writes.move,
     remove: writes.remove,
     reconcileWrite: writes.reconcileWrite,
-    canRetryVerifiedCreate: writes.canRetryVerifiedCreate,
-    hasVerifiedCreateConflict: writes.hasVerifiedCreateConflict,
-    discardVerifiedCreate: writes.discardVerifiedCreate,
   };
 }
 

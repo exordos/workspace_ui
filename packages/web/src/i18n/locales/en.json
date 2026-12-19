@@ -1739,9 +1739,7 @@
       "create": "Create calendar",
       "name": "Calendar name",
       "local": "Personal calendars",
-      "imported": "Imported calendars",
       "readOnly": "Read-only",
-      "createOnly": "New events only",
       "rename": "Rename",
       "renameNamed": "Rename {{name}}",
       "deleteNamed": "Delete {{name}}",
@@ -1756,40 +1754,7 @@
       "unknown": "The server response was lost. Check whether your changes were saved.",
       "stale": "The Workspace session changed. Check the current data before trying again.",
       "resume": "Resume pending calendar change",
-      "originalAbsent": "The event was not found. You can retry the original save.",
-      "retryOriginal": "Retry original save",
-      "createConflict": "An event with this ID already exists with different details. Opening it closes this draft.",
-      "openFoundEvent": "Open existing event",
       "checkResult": "Check result"
-    },
-    "caldav": {
-      "title": "Calendar connections",
-      "connect": "Connect CalDAV",
-      "disconnect": "Disconnect",
-      "disconnectConfirm": "Disconnect account",
-      "reconnect": "Reconnect",
-      "url": "CalDAV server URL",
-      "invalidUrl": "Enter an HTTPS URL without credentials in the address.",
-      "username": "Username",
-      "password": "App password",
-      "loading": "Loading calendar connections…",
-      "loadError": "Could not load calendar connections.",
-      "empty": "No CalDAV connections",
-      "refresh": "Refresh connections",
-      "confirmDisconnect": "Disconnect {{account}}? Imported calendars and events remain available.",
-      "unavailable": "This connection is no longer available.",
-      "status": {
-        "new": "Waiting to sync",
-        "syncing": "Syncing",
-        "active": "Connected",
-        "error": "Connection error",
-        "disabled": "Disconnected"
-      },
-      "issue": {
-        "failed": "Could not change the connection. Check the settings and try again.",
-        "unknown": "Could not confirm the change. Refresh connections before trying again.",
-        "stale": "The Workspace session changed. Refresh connections and try again."
-      }
     },
     "meeting": {
       "meeting": "Meeting",

@@ -56,13 +56,7 @@ function requestQuery(input: RequestInfo | URL | undefined): URLSearchParams {
 
 function fixture(
   canWrite: (id: string) => boolean = (id) => id === personalCalendar,
-  {
-    canCreateEvent,
-    getAccessToken,
-  }: {
-    canCreateEvent?: (id: string) => boolean;
-    getAccessToken?: WorkspaceClientOptions["getAccessToken"];
-  } = {},
+  { getAccessToken }: Pick<WorkspaceClientOptions, "getAccessToken"> = {},
 ) {
   const fetchImpl = vi.fn<typeof fetch>();
   const lifetime = new AbortController();
@@ -70,7 +64,6 @@ function fixture(
   let selection = 0;
   const model = createCalendarEventsModel({
     canWrite,
-    canCreateEvent,
     signal: lifetime.signal,
     captureRequest(signal): CalendarRequestContext | null {
       if (signal?.aborted) return null;
@@ -679,38 +672,19 @@ describe("calendar event writes", () => {
   });
 });
 
-describe("CalDAV event creation", () => {
-  const canCreateEvent = (id: string) => id === otherCalendar;
-  const importedEvent = { ...event(firstId), calendar_uuid: otherCalendar };
+describe("Internal calendar event creation", () => {
   const input = { id: firstId, calendarId: otherCalendar, ...fields() };
-  const missing = () => Response.json({ type: "RecordNotFound" }, { status: 404 });
-
-  it("keeps creation permission separate from update, move and delete", async () => {
-    const { model, fetchImpl } = fixture(undefined, { canCreateEvent });
-    fetchImpl
-      .mockResolvedValueOnce(Response.json(importedEvent))
-      .mockResolvedValueOnce(Response.json(importedEvent));
-
-    await expect(model.create(input)).resolves.toMatchObject({
-      status: "confirmed",
-      value: { calendarId: otherCalendar },
-    });
-    model.openDetails(firstId);
-    await model.retryDetails(firstId);
-    await expect(model.update(firstId, fields())).resolves.toMatchObject({ status: "failed" });
-    await expect(model.move(firstId, personalCalendar)).resolves.toMatchObject({
-      status: "failed",
-    });
-    await expect(model.remove(firstId)).resolves.toMatchObject({ status: "failed" });
-    expect(fetchImpl.mock.calls.map(([, options]) => options?.method)).toEqual(["POST", "GET"]);
+  it("requires a writable calendar before creating an event", async () => {
+    const { model, fetchImpl } = fixture();
+    await expect(model.create(input)).resolves.toMatchObject({ status: "failed" });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("rechecks the connection permission when dispatch follows an async token", async () => {
+  it("rechecks calendar write access when dispatch follows an async token", async () => {
     const token = Promise.withResolvers<string>();
     const started = Promise.withResolvers<void>();
     let active = true;
-    const { model, fetchImpl } = fixture(undefined, {
-      canCreateEvent: (id) => active && canCreateEvent(id),
+    const { model, fetchImpl } = fixture((id) => active && id === otherCalendar, {
       getAccessToken: () => {
         started.resolve();
         return token.promise;
@@ -722,112 +696,5 @@ describe("CalDAV event creation", () => {
     token.resolve("fixture-token");
     await expect(saving).resolves.toMatchObject({ status: "failed" });
     expect(fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it("requires fresh verification before repeating the original calendar and payload", async () => {
-    const { model, fetchImpl } = fixture(undefined, { canCreateEvent });
-    fetchImpl
-      .mockRejectedValueOnce(new TypeError("Lost response"))
-      .mockResolvedValueOnce(missing());
-
-    const saving = model.create(input);
-    expect(model.create(input)).toBe(saving);
-    await expect(saving).resolves.toMatchObject({ status: "failed" });
-    expect(model.canRetryVerifiedCreate(firstId)).toBe(true);
-    expect(fetchImpl.mock.calls.map(([, options]) => options?.method)).toEqual(["POST", "GET"]);
-    await expect(model.create({ ...input, title: "Changed title" })).resolves.toMatchObject({
-      status: "failed",
-    });
-    await expect(model.create({ ...input, calendarId: personalCalendar })).resolves.toMatchObject({
-      status: "failed",
-    });
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-
-    fetchImpl.mockResolvedValueOnce(missing()).mockResolvedValueOnce(Response.json(importedEvent));
-    await expect(
-      model.create({ ...input, startsAtUtc: iso(3, "12:00:00.000000") }),
-    ).resolves.toMatchObject({ status: "confirmed" });
-    expect(fetchImpl.mock.calls.map(([, options]) => options?.method)).toEqual([
-      "POST",
-      "GET",
-      "GET",
-      "POST",
-    ]);
-    expect(fetchImpl.mock.calls[0]?.[1]?.body).toBe(fetchImpl.mock.calls[3]?.[1]?.body);
-    expect(model.canRetryVerifiedCreate(firstId)).toBe(false);
-  });
-
-  it("settles a delayed provider creation from GET without repeating the POST", async () => {
-    const { model, fetchImpl } = fixture(undefined, { canCreateEvent });
-    fetchImpl
-      .mockRejectedValueOnce(new TypeError("Lost response"))
-      .mockResolvedValueOnce(missing())
-      .mockResolvedValueOnce(Response.json(importedEvent));
-    await expect(model.create(input)).resolves.toMatchObject({ status: "failed" });
-
-    await expect(model.create(input)).resolves.toMatchObject({ status: "confirmed" });
-    expect(fetchImpl.mock.calls.map(([, options]) => options?.method)).toEqual([
-      "POST",
-      "GET",
-      "GET",
-    ]);
-    expect(model.canRetryVerifiedCreate(firstId)).toBe(false);
-  });
-
-  it("ends the verified retry when the form discards it", async () => {
-    const { model, fetchImpl } = fixture(undefined, { canCreateEvent });
-    fetchImpl
-      .mockRejectedValueOnce(new TypeError("Lost response"))
-      .mockResolvedValueOnce(missing());
-    await model.create(input);
-    expect(model.canRetryVerifiedCreate(firstId)).toBe(true);
-    model.discardVerifiedCreate(firstId);
-    expect(model.canRetryVerifiedCreate(firstId)).toBe(false);
-    await expect(model.reconcileWrite(firstId)).resolves.toMatchObject({ status: "failed" });
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps a differing provider event available without enabling the verified create retry", async () => {
-    const { model, fetchImpl } = fixture(undefined, { canCreateEvent });
-    const changed = {
-      ...importedEvent,
-      payload: { ...importedEvent.payload, title: "Changed on provider" },
-    };
-    fetchImpl
-      .mockRejectedValueOnce(new TypeError("Lost response"))
-      .mockResolvedValueOnce(Response.json(changed));
-
-    await expect(model.create(input)).resolves.toMatchObject({ status: "failed" });
-    expect(model.canRetryVerifiedCreate(firstId)).toBe(false);
-    expect(model.hasVerifiedCreateConflict(firstId)).toBe(true);
-    await expect(model.create({ ...input, title: "Edit draft" })).resolves.toMatchObject({
-      status: "failed",
-    });
-    model.discardVerifiedCreate(firstId);
-    expect(model.hasVerifiedCreateConflict(firstId)).toBe(false);
-    fetchImpl.mockResolvedValueOnce(Response.json(changed));
-    const closeDetails = model.openDetails(firstId);
-    await vi.waitFor(() => {
-      expect(model.getSnapshot().details.get(firstId)?.event?.title).toBe("Changed on provider");
-    });
-    closeDetails();
-    expect(fetchImpl.mock.calls.map(([, options]) => options?.method)).toEqual([
-      "POST",
-      "GET",
-      "GET",
-    ]);
-  });
-
-  it("never reconciles or publishes a provider write from an ended selection", async () => {
-    const { model, fetchImpl, switchAwayAndBack } = fixture(undefined, { canCreateEvent });
-    const response = Promise.withResolvers<Response>();
-    fetchImpl.mockReturnValueOnce(response.promise);
-    const saving = model.create(input);
-    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledOnce());
-    switchAwayAndBack();
-    response.resolve(Response.json(importedEvent));
-    await expect(saving).resolves.toEqual({ status: "stale" });
-    expect(fetchImpl).toHaveBeenCalledOnce();
-    expect(model.canRetryVerifiedCreate(firstId)).toBe(false);
   });
 });

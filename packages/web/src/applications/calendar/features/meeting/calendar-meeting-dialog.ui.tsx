@@ -41,12 +41,7 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarEventDialogProps>) {
     !Number.isFinite(startsAt.getTime()) ||
     !Number.isFinite(endsAt.getTime());
   const mutationBlocked = props.pending === true || props.issue === "unknown";
-  const fieldsDisabled =
-    mutationBlocked ||
-    props.accessDenied === true ||
-    props.readOnly === true ||
-    props.retryOriginal === true ||
-    props.createConflict === true;
+  const fieldsDisabled = mutationBlocked || props.accessDenied === true || props.readOnly === true;
   const hasCalendar =
     editing ||
     calendarOptions.some((option) => option.value === draft.calendarId && !option.disabled);
@@ -195,28 +190,6 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarEventDialogProps>) {
           <CalendarEventWriteNotice {...props} />
           {calendarUnavailable ? (
             <p role="status">{t("calendarUi.meeting.calendarUnavailable")}</p>
-          ) : null}
-          {props.retryOriginal && !props.pending ? (
-            <div className="space-y-2">
-              <p role="status">{t("calendarUi.operation.originalAbsent")}</p>
-              <Button
-                type="button"
-                size="sm"
-                variant="neutral"
-                disabled={!hasCalendar}
-                onClick={props.onRetryOriginal}
-              >
-                {t("calendarUi.operation.retryOriginal")}
-              </Button>
-            </div>
-          ) : null}
-          {props.createConflict ? (
-            <div className="space-y-2">
-              <p role="alert">{t("calendarUi.operation.createConflict")}</p>
-              <Button type="button" size="sm" variant="neutral" onClick={props.onOpenFoundEvent}>
-                {t("calendarUi.operation.openFoundEvent")}
-              </Button>
-            </div>
           ) : null}
           <div className="calendar-meeting-dialog__actions">
             {confirmDelete ? (

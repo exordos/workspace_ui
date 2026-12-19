@@ -70,12 +70,10 @@ function fixture() {
       if (openSurface) runtime.retainSurface();
       return {
         runtime,
-        invalidateAccounts: vi.spyOn(runtime.accounts, "invalidate"),
         invalidateEvents: vi.spyOn(runtime.events, "invalidate"),
         invalidateCatalog: vi.spyOn(runtime.calendars, "invalidate"),
         refreshEvents: vi.spyOn(runtime.events, "refreshOpen").mockResolvedValue(true),
         refreshCatalog: vi.spyOn(runtime.calendars, "load").mockResolvedValue(true),
-        refreshAccounts: vi.spyOn(runtime.accounts, "load").mockResolvedValue(true),
       };
     },
   };
@@ -190,55 +188,16 @@ describe("Calendar realtime", () => {
   it("invalidates an existing reset owner before coalescing both refreshes and refuses stale resets", async () => {
     vi.useFakeTimers();
     const { owner, loginId, createRuntime } = fixture();
-    const {
-      invalidateEvents,
-      invalidateCatalog,
-      invalidateAccounts,
-      refreshEvents,
-      refreshCatalog,
-      refreshAccounts,
-    } = createRuntime();
+    const { invalidateEvents, invalidateCatalog, refreshEvents, refreshCatalog } = createRuntime();
     markCalendarRealtimeReset(owner, loginId, () => false);
     expect(invalidateEvents).not.toHaveBeenCalled();
     markCalendarRealtimeReset(owner, loginId, () => true);
     markCalendarRealtimeReset(owner, loginId, () => true);
     expect(invalidateEvents).toHaveBeenCalledTimes(2);
     expect(invalidateCatalog).toHaveBeenCalledTimes(2);
-    expect(invalidateAccounts).toHaveBeenCalledTimes(2);
     expect(refreshEvents).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(50);
     expect(refreshEvents).toHaveBeenCalledOnce();
     expect(refreshCatalog).toHaveBeenCalledOnce();
-    expect(refreshAccounts).toHaveBeenCalledOnce();
-  });
-
-  it("refreshes only CalDAV account metadata for an external account status change", async () => {
-    vi.useFakeTimers();
-    const { event, context, applier, createRuntime } = fixture();
-    const {
-      invalidateAccounts,
-      invalidateCatalog,
-      invalidateEvents,
-      refreshAccounts,
-      refreshCatalog,
-      refreshEvents,
-    } = createRuntime();
-    const statusChange: WorkspaceCalendarRealtimeEvent = {
-      type: "calendar",
-      project_id: projectId,
-      user_uuid: userUuid,
-      epoch_version: event.epoch_version,
-      kind: "external_account.updated",
-      snapshot: { uuid: eventId, provider: "caldav" },
-    };
-
-    expect(applier.applyEvent(statusChange, context)).toBeUndefined();
-    expect(invalidateAccounts).toHaveBeenCalledOnce();
-    expect(invalidateCatalog).not.toHaveBeenCalled();
-    expect(invalidateEvents).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(50);
-    expect(refreshAccounts).toHaveBeenCalledOnce();
-    expect(refreshCatalog).not.toHaveBeenCalled();
-    expect(refreshEvents).not.toHaveBeenCalled();
   });
 });

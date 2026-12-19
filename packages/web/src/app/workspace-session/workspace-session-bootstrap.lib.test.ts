@@ -256,7 +256,6 @@ describe("Workspace session snapshot coordination", () => {
     const closeCalendar = calendar.retainSurface();
     const catalogInvalidation = vi.spyOn(calendar.calendars, "invalidate");
     const eventInvalidation = vi.spyOn(calendar.events, "invalidate");
-    const accountRefresh = vi.spyOn(calendar.accounts, "load").mockResolvedValue(true);
     const catalogRefresh = vi.spyOn(calendar.calendars, "load");
     const eventRefresh = vi.spyOn(calendar.events, "refreshOpen");
     const waitingCalendar = Promise.withResolvers<boolean>();
@@ -300,7 +299,6 @@ describe("Workspace session snapshot coordination", () => {
       useWorkspaceAuthStore.getState().removeSession(A.accountId);
       catalogInvalidation.mockRestore();
       eventInvalidation.mockRestore();
-      accountRefresh.mockRestore();
       catalogRefresh.mockRestore();
       eventRefresh.mockRestore();
     }

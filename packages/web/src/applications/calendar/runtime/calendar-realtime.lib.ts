@@ -14,7 +14,7 @@ const REFRESH_DELAY_MS = 50;
 const FIRST_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
 
-type Target = "accounts" | "catalog" | "events";
+type Target = "catalog" | "events";
 
 interface RefreshState {
   version: number;
@@ -45,7 +45,6 @@ function realtimeState(runtime: CalendarRuntime): CalendarRealtimeState {
   const state: CalendarRealtimeState = {
     position: null,
     refresh: {
-      accounts: { version: 0, retryDelay: 0 },
       catalog: { version: 0, retryDelay: 0 },
       events: { version: 0, retryDelay: 0 },
     },
@@ -80,7 +79,6 @@ function scheduleRefresh(runtime: CalendarRuntime, target: Target, state: Refres
 
     // Calendar REST can stall indefinitely without holding the common Workspace journal.
     const refresh = {
-      accounts: runtime.accounts.load,
       catalog: runtime.calendars.load,
       events: runtime.events.refreshOpen,
     }[target];
@@ -99,9 +97,6 @@ function invalidateTarget(
   const refresh = state.refresh[target];
   refresh.version++;
   switch (target) {
-    case "accounts":
-      runtime.accounts.invalidate();
-      break;
     case "catalog":
       runtime.calendars.invalidate();
       break;
@@ -114,7 +109,6 @@ function invalidateTarget(
 
 function invalidateEpoch(runtime: CalendarRuntime, state: CalendarRealtimeState): void {
   state.position = null;
-  invalidateTarget(runtime, state, "accounts");
   invalidateTarget(runtime, state, "catalog");
   invalidateTarget(runtime, state, "events");
 }
@@ -142,11 +136,6 @@ function invalidateChange(
     case "calendar.calendar.created":
     case "calendar.calendar.updated":
       invalidateTarget(runtime, state, "catalog");
-      return;
-    case "external_account.created":
-    case "external_account.updated":
-    case "external_account.deleted":
-      invalidateTarget(runtime, state, "accounts");
       return;
   }
 }

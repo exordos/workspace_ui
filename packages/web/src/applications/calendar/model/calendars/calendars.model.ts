@@ -19,7 +19,6 @@ export interface CalendarCatalogEntry {
   readonly name: string;
   readonly primary: boolean;
   readonly readOnly: boolean;
-  readonly externalAccountId: string | null;
 }
 
 export interface CalendarCatalogSnapshot {
@@ -72,12 +71,12 @@ function emptySnapshot(): CalendarCatalogSnapshot {
 }
 
 function toCatalogEntry(dto: WorkspaceCalendarDto): CalendarCatalogEntry {
+  if (dto.external_account_uuid != null) throw new Error("Expected an internal calendar");
   return {
     id: dto.uuid.toLowerCase(),
     name: dto.name,
     primary: dto.primary,
     readOnly: dto.read_only,
-    externalAccountId: dto.external_account_uuid ?? null,
   };
 }
 
@@ -90,6 +89,8 @@ async function collectCalendars(
     request.isInvalidated,
     (page) => {
       for (const dto of page) {
+        // Older servers can still return linked calendars during an upgrade.
+        if (dto.external_account_uuid != null) continue;
         const calendar = toCatalogEntry(dto);
         calendars.set(calendar.id, calendar);
       }
@@ -249,12 +250,7 @@ export function createCalendarCatalog(
   function canWrite(id: string): boolean {
     const state = store.getState();
     const calendar = state.calendars.get(id.toLowerCase());
-    return (
-      state.isComplete &&
-      calendar != null &&
-      !calendar.readOnly &&
-      calendar.externalAccountId === null
-    );
+    return state.isComplete && calendar != null && !calendar.readOnly;
   }
 
   function applyConfirmed(command: CalendarCommand, value: CatalogWriteValue): void {

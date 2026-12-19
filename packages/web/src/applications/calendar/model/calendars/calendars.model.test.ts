@@ -55,7 +55,7 @@ function setup(fetchImpl: typeof fetch, lifetime?: AbortSignal) {
 }
 
 describe("Calendar catalog reads", () => {
-  it("publishes only a complete paginated catalog and deduplicates UUIDs", async () => {
+  it("publishes only a complete internal catalog, skipping linked calendars across pages", async () => {
     const next = Promise.withResolvers<Response>();
     const marker = "0001+opaque/marker=";
     const fetchImpl = vi
@@ -83,14 +83,11 @@ describe("Calendar catalog reads", () => {
     await expect(pending).resolves.toBe(true);
     const state = catalog.getSnapshot();
     expect(state).toMatchObject({ status: "ready", isComplete: true, error: null });
-    expect([...state.calendars.keys()]).toEqual([calendar.uuid, imported.uuid, readOnly.uuid]);
+    expect([...state.calendars.keys()]).toEqual([calendar.uuid, readOnly.uuid]);
     expect(state.calendars.get(calendar.uuid)).toMatchObject({
       name: "Renamed",
-      externalAccountId: null,
     });
-    expect(state.calendars.get(imported.uuid)).toMatchObject({
-      externalAccountId: imported.external_account_uuid,
-    });
+    expect(state.calendars.has(imported.uuid)).toBe(false);
     expect(catalog.canWrite(calendar.uuid)).toBe(true);
     expect(catalog.canWrite(imported.uuid)).toBe(false);
     expect(catalog.canWrite(readOnly.uuid)).toBe(false);
@@ -150,7 +147,7 @@ describe("Calendar catalog reads", () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
       .mockReturnValueOnce(old.promise)
-      .mockResolvedValueOnce(page([imported]));
+      .mockResolvedValueOnce(page([second]));
     const { catalog, returnToOwner } = setup(fetchImpl);
     const older = catalog.load();
     await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
@@ -159,7 +156,7 @@ describe("Calendar catalog reads", () => {
     await expect(catalog.load()).resolves.toBe(true);
     old.resolve(page([calendar], "unused"));
     await expect(older).resolves.toBe(false);
-    expect([...catalog.getSnapshot().calendars.keys()]).toEqual([imported.uuid]);
+    expect([...catalog.getSnapshot().calendars.keys()]).toEqual([second.uuid]);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(fetchImpl.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
   });
@@ -170,7 +167,7 @@ describe("Calendar catalog reads", () => {
       .fn<typeof fetch>()
       .mockResolvedValueOnce(page([calendar]))
       .mockReturnValueOnce(old.promise)
-      .mockResolvedValueOnce(page([imported]));
+      .mockResolvedValueOnce(page([second]));
     const { catalog } = setup(fetchImpl);
     await catalog.load();
     const older = catalog.load();
@@ -183,7 +180,7 @@ describe("Calendar catalog reads", () => {
     await expect(catalog.load()).resolves.toBe(true);
     old.resolve(page([calendar]));
     await expect(older).resolves.toBe(false);
-    expect([...catalog.getSnapshot().calendars.keys()]).toEqual([imported.uuid]);
+    expect([...catalog.getSnapshot().calendars.keys()]).toEqual([second.uuid]);
   });
 
   it("uses a fresh credential generation after discarding its old read", async () => {
@@ -191,7 +188,7 @@ describe("Calendar catalog reads", () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
       .mockReturnValueOnce(old.promise)
-      .mockResolvedValueOnce(page([imported]));
+      .mockResolvedValueOnce(page([second]));
     const { catalog, rotateCredentials } = setup(fetchImpl);
     const pending = catalog.load();
     await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
@@ -199,7 +196,7 @@ describe("Calendar catalog reads", () => {
     rotateCredentials();
     old.resolve(page([calendar]));
     await expect(pending).resolves.toBe(true);
-    expect([...catalog.getSnapshot().calendars.keys()]).toEqual([imported.uuid]);
+    expect([...catalog.getSnapshot().calendars.keys()]).toEqual([second.uuid]);
   });
 
   it("clears and aborts work when the login lifetime ends", async () => {
