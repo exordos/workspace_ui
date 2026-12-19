@@ -24,11 +24,11 @@ Previously, path defaults lived only as string literals in [`packages/web/src/sh
 
 Adopt **option 2**:
 
-- [`packages/web/src/shared/config/workspace-api-layout.ts`](../../packages/web/src/shared/config/workspace-api-layout.ts) exports fixed `ZULIP_API_PATH`, `WORKSPACE_REST_API_PATH`, `WORKSPACE_GATEWAY_V1_PATH`, `WORKSPACE_API_PATH`.
-- [`env.ts`](../../packages/web/src/shared/lib/env.ts) re-exports those constants on `env`; no `VITE_ZULIP_API_PATH` / `VITE_WORKSPACE_API_PATH`.
+- [`packages/web/src/shared/config/workspace-api-layout.ts`](../../packages/web/src/shared/config/workspace-api-layout.ts) exports fixed `WORKSPACE_REST_API_PATH`, `WORKSPACE_GATEWAY_V1_PATH`, `WORKSPACE_API_PATH`.
+- [`env.ts`](../../packages/web/src/shared/lib/env.ts) re-exports those constants on `env`.
 - [`vite.config.ts`](../../packages/web/vite.config.ts) uses the same defaults for dev proxy path resolution when `loadEnv` omits keys (undefined), keeping dev aligned with the client bundle.
 
-`ZULIP_API_PATH` is fixed to `/api/v1` so JSON API calls against a canonical Zulip realm URL stay standard.
+Messenger uses the Workspace gateway for all API requests.
 
 ## Consequences
 

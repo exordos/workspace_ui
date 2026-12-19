@@ -155,7 +155,6 @@ function seedArchiveContext(accountId = "archive-account-a", isArchived = false)
     name: "Engineering",
     description: "",
     unreadCount: 0,
-    sourceName: "native",
     audience: "channel",
     isPrivate: false,
     inviteOnly: false,

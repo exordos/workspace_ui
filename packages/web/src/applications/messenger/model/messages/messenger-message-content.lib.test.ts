@@ -57,7 +57,6 @@ const stream: MessengerStream = {
   name: "Native chat",
   description: "",
   unreadCount: 0,
-  sourceName: "native",
   audience: "channel",
   isPrivate: true,
   encryption: false,
@@ -165,10 +164,6 @@ describe("encrypted message capability", () => {
     {
       name: "stream user mismatch",
       change: { stream: { ...stream, userUuid: "other" } },
-    },
-    {
-      name: "unsupported external stream",
-      change: { stream: { ...stream, sourceName: "zulip", encryption: false } },
     },
     {
       name: "ordinary Markdown",

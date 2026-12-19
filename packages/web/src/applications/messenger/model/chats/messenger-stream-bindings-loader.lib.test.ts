@@ -92,7 +92,6 @@ function createStream(role: MessengerStream["role"] = "member"): MessengerStream
     name: "Channel",
     description: "",
     unreadCount: 0,
-    sourceName: "native",
     audience: "channel",
     isPrivate: false,
     encryption: false,

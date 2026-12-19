@@ -1,16 +1,11 @@
 /**
  * Connection health state for API resilience UI and coordinated reconnect.
  *
- * Tracks offline/degraded/rate-limited phases and serializes bootstrap retry attempts
- * with exponential backoff and Zulip rate-limit gate awareness.
+ * Tracks offline/degraded phases and serializes bootstrap retry attempts
+ * with exponential backoff.
  */
 import { createLogger } from "~/shared/lib/logger";
 import { isOnline, onReconnect, onStatusChange } from "~/shared/lib/network";
-import {
-  getZulipRateLimitBlockedUntil,
-  subscribeZulipRateLimitGate,
-  waitUntilZulipRateLimitReleased,
-} from "~/shared/lib/zulip-rate-limit-gate";
 
 const log = createLogger("connection-health");
 
@@ -18,12 +13,7 @@ const MIN_BACKOFF_MS = 2000;
 const MAX_BACKOFF_MS = 30_000;
 
 export type ConnectionHealthPhase =
-  | "offline"
-  | "connecting"
-  | "ready"
-  | "degraded"
-  | "blocked"
-  | "rate_limited";
+  "offline" | "connecting" | "ready" | "degraded" | "blocked" | "rate_limited";
 
 export type ConnectionFailureReason = "network" | "timeout" | "server" | "rate_limit" | "unknown";
 
@@ -125,14 +115,13 @@ function shouldClearFailureUiOnNetworkRestore(): boolean {
   );
 }
 
-/** Restores connection UI after browser online without the removed Zulip probe. */
+/** Restores connection UI after browser online. */
 function restoreReadyAfterBrowserOnline(): void {
   if (!isOnline()) {
     return;
   }
 
   if (!shouldClearFailureUiOnNetworkRestore()) {
-    syncRateLimitFromGate();
     notify();
     return;
   }
@@ -147,7 +136,6 @@ function restoreReadyAfterBrowserOnline(): void {
     failureReason: null,
     isReconnecting: false,
   };
-  syncRateLimitFromGate();
   notify();
 }
 
@@ -165,38 +153,6 @@ function notify(): void {
     } catch {
       /* listener must not break others */
     }
-  }
-}
-
-function syncRateLimitFromGate(): void {
-  const until = getZulipRateLimitBlockedUntil();
-  const now = Date.now();
-  if (until > now) {
-    const retryAfterMs = until - now;
-    if (snapshot.phase === "rate_limited" && snapshot.failureReason === "rate_limit") {
-      return;
-    }
-    snapshot = {
-      ...snapshot,
-      phase: "rate_limited",
-      retryAfterMs,
-      failureReason: "rate_limit",
-    };
-    return;
-  }
-  if (snapshot.phase === "rate_limited") {
-    let nextPhase: ConnectionHealthPhase = "ready";
-    if (!isOnline()) {
-      nextPhase = "offline";
-    } else if (snapshot.lastFailureAt != null) {
-      nextPhase = "degraded";
-    }
-    snapshot = {
-      ...snapshot,
-      phase: nextPhase,
-      retryAfterMs: 0,
-      failureReason: snapshot.lastFailureAt != null ? snapshot.failureReason : null,
-    };
   }
 }
 
@@ -238,11 +194,7 @@ async function runReconnectAttempt(): Promise<void> {
     reconnectTimer = setTimeout(() => void runReconnectAttempt(), MIN_BACKOFF_MS);
     return;
   }
-
-  syncRateLimitFromGate();
-  const rateLimitMs = Math.max(0, getZulipRateLimitBlockedUntil() - Date.now());
-  const backoffMs = getBackoffMs(reconnectBackoffAttempt);
-  const waitMs = Math.max(backoffMs, rateLimitMs);
+  const waitMs = getBackoffMs(reconnectBackoffAttempt);
 
   snapshot = {
     ...snapshot,
@@ -265,7 +217,6 @@ async function runReconnectAttempt(): Promise<void> {
   }
 
   try {
-    await waitUntilZulipRateLimitReleased(signal);
     const ok = await fn();
     if (ok) {
       reportSuccess();
@@ -290,8 +241,6 @@ async function runReconnectAttempt(): Promise<void> {
 
 export function getConnectionHealthSnapshot(): ConnectionHealthSnapshot {
   // Do not sync or clone here — useSyncExternalStore compares snapshots with Object.is.
-  // `syncRateLimitFromGate` updates `retryAfterMs` over time; running it during getSnapshot
-  // would replace `snapshot` every render and cause "Maximum update depth exceeded".
   return snapshot;
 }
 
@@ -306,7 +255,6 @@ export function setConnectionPhase(phase: ConnectionHealthPhase): void {
   if (snapshot.phase === phase) return;
   const previousPhase = snapshot.phase;
   snapshot = { ...snapshot, phase };
-  syncRateLimitFromGate();
   log.info("Connection phase changed", { from: previousPhase, to: phase });
   notify();
 }
@@ -323,7 +271,6 @@ export function reportSuccess(): void {
     failureReason: null,
     isReconnecting: false,
   };
-  syncRateLimitFromGate();
   if (previousPhase !== snapshot.phase) {
     log.info("Connection restored", { from: previousPhase, to: snapshot.phase });
   }
@@ -344,13 +291,12 @@ export function reportFailure(options: {
     retryAfterMs: options.retryAfterMs ?? snapshot.retryAfterMs,
     isReconnecting: false,
   };
-  syncRateLimitFromGate();
   log.warn("Connection degraded", { reason: options.reason, phase: snapshot.phase });
   notify();
 }
 
 /**
- * Serializes reconnect work with backoff and rate-limit waits.
+ * Serializes reconnect work with backoff.
  * `fn` should return true when the connection is restored.
  */
 export function scheduleReconnect(
@@ -412,7 +358,6 @@ export function initConnectionHealth(): () => void {
     if (!online) {
       transportFailureActive = true;
       snapshot = { ...snapshot, phase: "offline", isReconnecting: false };
-      syncRateLimitFromGate();
       notify();
       return;
     }
@@ -423,11 +368,6 @@ export function initConnectionHealth(): () => void {
     handleBrowserNetworkOnline();
   });
 
-  const unsubRateLimit = subscribeZulipRateLimitGate(() => {
-    syncRateLimitFromGate();
-    notify();
-  });
-
   if (!isOnline()) {
     snapshot = { ...snapshot, phase: "offline" };
     notify();
@@ -436,7 +376,6 @@ export function initConnectionHealth(): () => void {
   return () => {
     unsubStatus();
     unsubReconnect();
-    unsubRateLimit();
     stopScheduledReconnect();
     listeners.clear();
     manualReconnectListeners.clear();

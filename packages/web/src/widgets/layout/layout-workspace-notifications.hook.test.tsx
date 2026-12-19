@@ -753,57 +753,6 @@ describe("useLayoutWorkspaceNotifications", () => {
     expect(requestAttentionMock).not.toHaveBeenCalled();
   });
 
-  it("passes the backend notification gate to the final policy before all effects", async () => {
-    const session = createSession("provider-gate");
-    const ownerKey = workspaceRuntimeOwnerKey(session);
-    const messageUuid = "provider-gate-message";
-
-    shouldWorkspaceDesktopNotifyMock.mockImplementationOnce(({ message }) => ({
-      notify: message.notificationEligible !== false,
-      trigger: "dm",
-    }));
-    useWorkspaceAuthStore.setState({
-      sessions: [session],
-      currentAccountId: session.accountId,
-      runtimeGeneration: 1,
-    });
-    useSettingsStore.setState({ notificationSound: "glass" });
-    useMessengerBackgroundProjectionStore.setState({
-      projectionsByOwnerKey: {
-        [ownerKey]: createProjection(ownerKey, {
-          notificationCandidates: [
-            createCandidate(ownerKey, messageUuid, {
-              notificationEligible: false,
-              liveEffectPolicyReason: "provider_gate_closed",
-            }),
-          ],
-          messageIdSnapshotsById: {
-            [messageUuid]: createMessageSnapshot(ownerKey, messageUuid),
-          },
-        }),
-      },
-    });
-
-    renderHook(() =>
-      useLayoutWorkspaceNotifications({
-        enabled: true,
-        navigate: vi.fn(),
-        pathname: OTHER_CONVERSATION_PATHNAME,
-      }),
-    );
-
-    await waitFor(() => {
-      expect(shouldWorkspaceDesktopNotifyMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          message: expect.objectContaining({ notificationEligible: false }),
-        }),
-      );
-    });
-    expect(showNotificationMock).not.toHaveBeenCalled();
-    expect(playNotificationSoundMock).not.toHaveBeenCalled();
-    expect(requestAttentionMock).not.toHaveBeenCalled();
-  });
-
   it("defers a fresh unknown candidate until stream metadata can resolve the audience", async () => {
     const session = createSession("deferred");
     const ownerKey = workspaceRuntimeOwnerKey(session);
@@ -1670,7 +1619,6 @@ describe("generic notification fallback", () => {
   it.each([
     { isOwn: true },
     { read: true },
-    { notificationEligible: false },
     { streamNotificationMode: "muted" as const },
     { topicNotificationMode: "mute" as const },
   ])("preserves explicit suppression: %j", async (overrides) => {

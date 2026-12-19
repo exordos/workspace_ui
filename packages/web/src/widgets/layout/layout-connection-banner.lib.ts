@@ -5,13 +5,9 @@ import type { LayoutTopBannerSeverity } from "./layout-top-banner.types";
 export function resolveLayoutConnectionBannerMessage(
   online: boolean,
   health: ConnectionHealthSnapshot,
-  rateLimitSeconds: number,
 ): string | null {
   if (!online || health.phase === "offline") {
     return t("app.offline");
-  }
-  if (rateLimitSeconds > 0) {
-    return t("app.rateLimitResume", { seconds: rateLimitSeconds });
   }
   if (health.phase === "rate_limited" && health.retryAfterMs > 0) {
     const seconds = Math.max(1, Math.ceil(health.retryAfterMs / 1000));

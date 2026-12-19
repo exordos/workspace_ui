@@ -15,12 +15,10 @@ import {
   setConnectionPhase,
   subscribeConnectionHealth,
 } from "./connection-health";
-import { resetZulipRateLimitGateForTests } from "./zulip-rate-limit-gate";
 
 const isOnlineMock = vi.fn();
 const onStatusChangeMock = vi.fn();
 const onReconnectMock = vi.fn();
-const waitUntilZulipRateLimitReleasedMock = vi.fn();
 
 vi.mock("./logger", () => ({
   createLogger: () => ({
@@ -37,22 +35,10 @@ vi.mock("./network", () => ({
   onReconnect: (...args: unknown[]) => onReconnectMock(...args),
 }));
 
-vi.mock("./zulip-rate-limit-gate", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./zulip-rate-limit-gate")>();
-  return {
-    ...actual,
-    waitUntilZulipRateLimitReleased: (...args: unknown[]) =>
-      waitUntilZulipRateLimitReleasedMock(...args),
-    subscribeZulipRateLimitGate: () => () => {},
-  };
-});
-
 describe("connection-health", () => {
   beforeEach(() => {
     resetConnectionHealthForTests();
-    resetZulipRateLimitGateForTests();
     isOnlineMock.mockReturnValue(true);
-    waitUntilZulipRateLimitReleasedMock.mockResolvedValue(undefined);
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-03-14T12:00:00.000Z"));
   });
@@ -60,7 +46,6 @@ describe("connection-health", () => {
   afterEach(() => {
     vi.useRealTimers();
     resetConnectionHealthForTests();
-    resetZulipRateLimitGateForTests();
   });
 
   it("reportSuccess clears failure metadata", () => {

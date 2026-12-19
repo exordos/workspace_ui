@@ -125,7 +125,6 @@ function createDirectWorkspaceStream(overrides: Partial<MessengerStream> = {}): 
     name: "Alice Workspace",
     description: "",
     unreadCount: 0,
-    sourceName: "native",
     audience: "private",
     isPrivate: true,
     inviteOnly: false,

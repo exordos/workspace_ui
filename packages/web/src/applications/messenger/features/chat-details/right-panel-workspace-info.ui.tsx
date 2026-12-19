@@ -833,8 +833,8 @@ export const RightPanelWorkspaceInfo: React.FC<RightPanelWorkspaceInfoProps> = (
   const encrypted = useChatsCatalog(
     (state) => streamUuid != null && state.streamsById[streamUuid]?.encryption === true,
   );
-  const native = useChatsCatalog(
-    (state) => streamUuid != null && state.streamsById[streamUuid]?.sourceName === "native",
+  const hasStream = useChatsCatalog(
+    (state) => streamUuid != null && state.streamsById[streamUuid] != null,
   );
   const ownerKey = useWorkspaceAuthStore((state) => {
     const runtime = selectCurrentWorkspaceRuntimeContext(state);
@@ -854,7 +854,7 @@ export const RightPanelWorkspaceInfo: React.FC<RightPanelWorkspaceInfoProps> = (
   });
   if (
     streamUuid != null &&
-    (encrypted || (native && (chatScreen === "key" || chatScreen === "local-key")))
+    (encrypted || (hasStream && (chatScreen === "key" || chatScreen === "local-key")))
   ) {
     const renderEncryptedInfo = (actions?: WorkspaceChannelMemberActions) => (
       <EncryptedChatInfoConnected
@@ -895,7 +895,7 @@ export const RightPanelWorkspaceInfo: React.FC<RightPanelWorkspaceInfoProps> = (
     );
   }
   const encryptionKeysRow =
-    native && onChatScreenChange != null ? (
+    hasStream && onChatScreenChange != null ? (
       <PanelMenuRow
         label={t("e2ee.keyTitle")}
         icon="chatLock"

@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => {
   const messenger = {
     ownerKey: "account:a:instance:i:organization:o:project:p:user:u",
     streamsById: {
-      s: { projectId: "p", userUuid: "u", role: "member", sourceName: "native", isArchived: false },
+      s: { projectId: "p", userUuid: "u", role: "member", isArchived: false },
     },
   };
   return { runtime, auth, messenger, mutate: vi.fn(), voters: vi.fn() };

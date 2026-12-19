@@ -73,7 +73,6 @@ function seedRuntime(accountId = "account-a") {
     name: "Encrypted channel",
     description: "",
     unreadCount: 0,
-    sourceName: "native",
     audience: "channel",
     isPrivate: true,
     inviteOnly: true,
@@ -114,11 +113,11 @@ function encryptedMessage(index: number, ciphertext = `ciphertext-${index}`): Me
   };
 }
 
-function configureOrdinaryStream(sourceName: MessengerStream["sourceName"] = "native") {
+function configureOrdinaryStream() {
   const catalog = useMessengerStore.getState();
   const current = catalog.streamsById[STREAM_UUID];
   if (catalog.ownerKey == null || current == null) throw new Error("Missing synthetic stream");
-  const stream = { ...current, sourceName, encryption: false };
+  const stream = { ...current, encryption: false };
   delete stream.currentEncryptionKey;
   catalog.upsertStream(catalog.ownerKey, stream);
 }
@@ -577,17 +576,6 @@ describe("WorkspaceMessageList encrypted preparation", () => {
     expect(screen.getByText("Retry decrypted text")).toBeInTheDocument();
     expect(screen.getByText("Ordinary text")).toBe(ordinary);
     expect(cryptoRuntime.decryptRealChatMessageResult).toHaveBeenCalledTimes(3);
-  });
-
-  it("does not decrypt encrypted payloads from an unsupported external stream", async () => {
-    configureOrdinaryStream("zulip");
-    const { container } = render(view([ordinaryMessage(1), encryptedMessage(2)]));
-    expect(await screen.findByText("Ordinary text")).toBeInTheDocument();
-    expect(container.querySelector("[data-encrypted-message-state='locked']")).toBeInTheDocument();
-    expect(cryptoRuntime.decryptRealChatMessageResult).not.toHaveBeenCalled();
-    expect(
-      container.querySelector("[data-workspace-message-quick-action='request-message-key']"),
-    ).toBeNull();
   });
 
   it.each(["older", "newer"] as const)(

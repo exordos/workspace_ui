@@ -275,7 +275,6 @@ function seedWarmModels(session: WorkspaceAuthSession) {
         unread_count: 0,
         active_unread_count: 0,
         passive_unread_count: 0,
-        source_name: "native",
         invite_only: false,
         announce: false,
         private: false,

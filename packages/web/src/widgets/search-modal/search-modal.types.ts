@@ -1,4 +1,4 @@
-export type SearchModalMode = "zulip" | "workspace";
+export type SearchModalMode = "global" | "workspace";
 
 export interface SearchModalProps {
   open: boolean;

@@ -91,7 +91,6 @@ it("tracks unread personal messages and clears the indicator on read or account 
     unreadCount: 0,
     activeUnreadCount: 0,
     passiveUnreadCount: 0,
-    sourceName: "native",
     audience: "private",
     isPrivate: true,
     inviteOnly: false,

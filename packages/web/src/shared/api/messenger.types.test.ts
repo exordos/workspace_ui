@@ -47,7 +47,6 @@ const streamDto = {
   unread_count: 3,
   active_unread_count: 3,
   passive_unread_count: 0,
-  source_name: "native",
   invite_only: false,
   announce: false,
   private: false,
@@ -128,7 +127,6 @@ const reactionEventPayloadDto = {
   message_uuid: MESSAGE_UUID,
   user_uuid: USER_UUID,
   emoji_name: "thumbs_up",
-  source_name: "native",
 };
 
 const userDto = {
@@ -329,92 +327,6 @@ describe("Workspace messenger DTO guards", () => {
     ).toBe(false);
   });
 
-  it("accepts external message provenance and legacy provider metadata", () => {
-    const provider = {
-      kind: "zulip",
-      account_uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      external_id: "message-42",
-      capabilities: {},
-    } as const;
-
-    expect(
-      isWorkspaceMessengerMessageDto({
-        ...messageDto,
-        mentioned: false,
-        source_name: "zulip",
-        provider_uuid: USER_UUID,
-        provider_identity: "42",
-        provider: {
-          ...provider,
-          delivery_class: "backfill",
-          notification_eligible: false,
-        },
-        delivery: {
-          status: "delivered",
-          safe_error: null,
-          can_retry: false,
-          updated_at: DATE,
-        },
-      }),
-    ).toBe(true);
-    expect(isWorkspaceMessengerMessageDto({ ...messageDto, provider })).toBe(true);
-    expect(
-      isWorkspaceMessengerMessageDto({
-        ...messageDto,
-        provider: {
-          kind: "zulip",
-          external_id: "message-42",
-          provider_realm_uuid: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-          chat_key: "channel:7",
-        },
-      }),
-    ).toBe(true);
-    expect(
-      isWorkspaceMessengerMessageDto({
-        ...messageDto,
-        provider: null,
-        delivery: null,
-      }),
-    ).toBe(true);
-    expect(
-      isWorkspaceMessengerMessageDto({
-        ...messageDto,
-        provider: {
-          ...provider,
-          provider_sequence: "42",
-        },
-        delivery: {
-          status: "delivered",
-          future_delivery_field: "kept-compatible",
-        },
-      }),
-    ).toBe(true);
-    expect(
-      isWorkspaceMessengerMessageDto({
-        ...messageDto,
-        provider: { ...provider, delivery_class: "archive" },
-      }),
-    ).toBe(false);
-    expect(
-      isWorkspaceMessengerMessageDto({
-        ...messageDto,
-        provider: { ...provider, notification_eligible: "false" },
-      }),
-    ).toBe(false);
-    expect(
-      isWorkspaceMessengerMessageDto({
-        ...messageDto,
-        provider: { ...provider, account_uuid: 42 },
-      }),
-    ).toBe(false);
-    expect(
-      isWorkspaceMessengerMessageDto({
-        ...messageDto,
-        provider: { ...provider, capabilities: null },
-      }),
-    ).toBe(false);
-  });
-
   it("keeps a user valid when the avatar is missing or uses an unknown format", () => {
     expect(isWorkspaceMessengerUserDto({ ...userDto, avatar: undefined })).toBe(true);
     expect(
@@ -524,12 +436,12 @@ describe("Workspace messenger DTO guards", () => {
     ).toBe(true);
   });
 
-  it("accepts users synchronized from Zulip", () => {
+  it("accepts imported users as local profiles", () => {
     expect(
       isWorkspaceMessengerUserDto({
         uuid: USER_UUID,
         username: "Slon",
-        source: "zulip",
+        source: "native",
         avatar: `urn:gavatar:${USER_UUID}`,
         status: "offline",
         email: "slon@example.com",
@@ -636,7 +548,7 @@ describe("Workspace messenger DTO guards", () => {
     ).toBe(true);
   });
 
-  it("requires stream notification mode, archive flag, and flat provider fields", () => {
+  it("requires stream notification mode and archive flag", () => {
     expect(isWorkspaceMessengerStreamDto({ ...streamDto, notification_mode: undefined })).toBe(
       false,
     );
@@ -652,17 +564,6 @@ describe("Workspace messenger DTO guards", () => {
       true,
     );
     expect(isWorkspaceMessengerStreamDto({ ...streamDto, last_message_uuid: "bad" })).toBe(false);
-    expect(
-      isWorkspaceMessengerStreamDto({
-        ...streamDto,
-        source_name: "zulip",
-        provider_uuid: USER_UUID,
-        provider_identity: "123",
-      }),
-    ).toBe(true);
-    expect(isWorkspaceMessengerStreamDto({ ...streamDto, source_name: "invalid" })).toBe(false);
-    expect(isWorkspaceMessengerStreamDto({ ...streamDto, provider_uuid: "invalid" })).toBe(false);
-    expect(isWorkspaceMessengerStreamDto({ ...streamDto, provider_identity: 123 })).toBe(false);
   });
 
   it("validates the flat current encryption key UUID returned by the backend", () => {
@@ -776,7 +677,6 @@ describe("Workspace messenger DTO guards", () => {
           ...reactionEventPayloadDto,
           old_message_uuid: MESSAGE_UUID,
           old_emoji_name: "eyes",
-          old_source_name: "native",
         }),
       ),
     ).toBe(true);
@@ -889,13 +789,13 @@ describe("Workspace messenger DTO guards", () => {
     expect(isWorkspaceMessengerRawEventDto(malformedKnownEvent)).toBe(true);
     expect(isWorkspaceMessengerRealtimeEventDto(malformedKnownEvent)).toBe(true);
 
-    const zulipUserEvent = {
+    const importedUserEvent = {
       ...eventDto({ kind: "user.updated", ...userDto }),
-      payload: { kind: "user.updated" as const, ...userDto, source: "zulip" as const },
+      payload: { kind: "user.updated" as const, ...userDto, source: "native" as const },
     };
-    expect(isWorkspaceMessengerEventDto(zulipUserEvent)).toBe(true);
-    expect(isWorkspaceMessengerRawEventDto(zulipUserEvent)).toBe(true);
-    expect(isWorkspaceMessengerRealtimeEventDto(zulipUserEvent)).toBe(true);
+    expect(isWorkspaceMessengerEventDto(importedUserEvent)).toBe(true);
+    expect(isWorkspaceMessengerRawEventDto(importedUserEvent)).toBe(true);
+    expect(isWorkspaceMessengerRealtimeEventDto(importedUserEvent)).toBe(true);
   });
 
   it("accepts dispatch-ready realtime events and websocket frames", () => {

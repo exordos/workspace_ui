@@ -48,7 +48,7 @@ All paths below are relative to `packages/web/src`. Use the [scenario traces](pl
 | Shell lifecycle                         | [widgets/layout](../packages/web/src/widgets/layout/)                                                                  |
 | Message list                            | [features/timeline](../packages/web/src/applications/messenger/features/timeline/)                                     |
 
-Messenger `model/messages` uses Workspace UUIDs and the Workspace API. Remaining `zulip-*` helpers serve their existing legacy integrations.
+Messenger uses Workspace UUIDs throughout. Historic message links and emoji shortcodes remain displayable without contacting a chat provider.
 
 User references use `[Name](urn:user:UUID)`. The exact Markdown title `"silent"`, as in `[Name](urn:user:UUID "silent")`, keeps the link label without an `@` prefix in message bodies and previews. It uses the same UUID profile action and does not count as a mention in the local desktop notification fallback. Other notification reasons, such as a direct message or a followed topic, retain their existing policy.
 

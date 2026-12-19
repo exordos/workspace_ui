@@ -770,12 +770,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
           onRemove={interactiveActions?.onRemoveOutgoingMessage}
         />
       );
-    } else if (
-      serverMessage != null &&
-      isOwn &&
-      !isPreview &&
-      (serverMessage.delivery == null || serverMessage.delivery.status === "delivered")
-    ) {
+    } else if (serverMessage != null && isOwn && !isPreview) {
       deliveryIndicator = <WorkspaceMessageAcceptedIndicator />;
     }
 

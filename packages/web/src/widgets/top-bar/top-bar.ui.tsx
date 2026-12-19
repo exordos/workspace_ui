@@ -33,7 +33,7 @@ export const TopBar: React.FC<{ reauthRequired?: boolean }> = ({ reauthRequired 
   const location = useLocation();
   const navigate = useNavigate();
   const openSearchModal = useSearchModalStore((s) => s.openModal);
-  const searchModalMode = isWorkspaceMessengerRoute(location.pathname) ? "workspace" : "zulip";
+  const searchModalMode = isWorkspaceMessengerRoute(location.pathname) ? "workspace" : "global";
   const {
     open: searchOpen,
     setOpen: setSearchOpen,

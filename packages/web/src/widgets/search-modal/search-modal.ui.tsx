@@ -43,7 +43,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   open,
   onOpenChange,
   onSelectUserUuid,
-  mode = "zulip",
+  mode = "global",
 }) => {
   const query = useSearchModalStore((s) => s.query);
   const setQuery = useSearchModalStore((s) => s.setQuery);

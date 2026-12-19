@@ -41,12 +41,6 @@ export const JITSI_PARTICIPANTS_POLL_UNFOCUSED_MS = 30_000;
 /** Background Workspace folder rail + selective folder/items refresh. */
 export const FOLDER_SYNC_POLL_INTERVAL_MS = 5 * 60_000;
 
-/**
- * Hard cap for each Zulip HTTP request (until response headers + JSON body read via fetch).
- * Retries receive a fresh timeout window. Does not apply to GET long-poll `.../events`.
- */
-export const ZULIP_API_FETCH_TIMEOUT_MS = 60_000;
-
 // ---
 // Layout
 // ---
@@ -75,9 +69,6 @@ export const APP_SHELL_MIN_WIDTH_PX = 360;
 // ---
 // Messenger defaults
 // ---
-
-/** Default Zulip stream slug used when no last-opened messenger chat is saved. */
-export const DEFAULT_MESSENGER_STREAM_SLUG = "general";
 
 /** Debounce for persisting the last opened messenger chat to localStorage. */
 export const LAST_MESSENGER_ROUTE_PERSIST_DEBOUNCE_MS = 300;

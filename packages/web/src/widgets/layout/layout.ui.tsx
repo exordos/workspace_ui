@@ -57,7 +57,6 @@ import {
   useLayoutWorkspaceNotifications,
   type WorkspaceNotificationOwner,
 } from "./layout-workspace-notifications.hook";
-import { useZulipRateLimitCountdownSeconds } from "./layout-zulip-rate-limit-banner.hook";
 
 const EMPTY_LEGACY_STREAMS: StreamWithLast[] = [];
 const EMPTY_LEGACY_DMS: SidebarChat[] = [];
@@ -135,11 +134,10 @@ export const Layout: React.FC<{
   const openRightDrawerAccountScreen = useRightDrawerStore((s) => s.openAccountScreen);
 
   const online = useLayoutOnlineStatus();
-  const rateLimitSeconds = useZulipRateLimitCountdownSeconds(online);
   const connectionHealth = useConnectionHealthSnapshot();
   const connectionBannerMessage = useMemo(
-    () => resolveLayoutConnectionBannerMessage(online, connectionHealth, rateLimitSeconds),
-    [connectionHealth, online, rateLimitSeconds],
+    () => resolveLayoutConnectionBannerMessage(online, connectionHealth),
+    [connectionHealth, online],
   );
   const workspaceMessengerRoute = useMemo(
     () => parseWorkspaceMessengerRoute(location.pathname),
@@ -333,11 +331,7 @@ export const Layout: React.FC<{
   return (
     <div className="relative flex h-screen max-h-[100dvh] min-h-app-shell w-full min-w-app-shell-min flex-col overflow-hidden bg-bg text-text-primary">
       {topBannerKind === "connection" ? (
-        <LayoutConnectionBanner
-          online={online}
-          health={connectionHealth}
-          rateLimitSeconds={rateLimitSeconds}
-        />
+        <LayoutConnectionBanner online={online} health={connectionHealth} />
       ) : null}
       <LayoutBootstrapErrorBanner
         error={shouldShowChatShell ? bootstrapError : null}

@@ -79,7 +79,6 @@ const streamDto = {
   unread_count: 3,
   active_unread_count: 3,
   passive_unread_count: 0,
-  source_name: "native",
   invite_only: false,
   announce: false,
   private: false,
@@ -92,7 +91,6 @@ const streamDto = {
 const createBody = {
   name: "Engineering",
   description: "Engineering workspace",
-  source_name: "native",
   invite_only: false,
   announce: false,
 } as const;
@@ -241,7 +239,6 @@ describe("messenger-streams api", () => {
         {
           name: "Direct",
           description: "Private workspace",
-          source_name: "native",
           direct_user_uuid: OTHER_USER_UUID,
         },
       ),
@@ -251,7 +248,6 @@ describe("messenger-streams api", () => {
     expect(requestBody(init)).toEqual({
       name: "Direct",
       description: "Private workspace",
-      source_name: "native",
       direct_user_uuid: OTHER_USER_UUID,
     });
   });
@@ -336,16 +332,15 @@ describe("messenger-streams api", () => {
   });
 
   it.each([false, true])(
-    "loads Zulip streams without provider identifiers (private=%s)",
+    "loads streams without provider identifiers (private=%s)",
     async (privateStream) => {
-      const zulipStream = {
+      const secondStream = {
         ...streamDto,
         uuid: BINDING_UUID,
-        source_name: "zulip",
         private: privateStream,
         direct_user_uuid: privateStream ? OTHER_USER_UUID : null,
       };
-      const streams = [streamDto, zulipStream];
+      const streams = [streamDto, secondStream];
 
       await expect(
         getStreamsPage({ accessToken: "access-token", fetchImpl: createFetchMock(streams) }),
@@ -434,7 +429,6 @@ it("rejects an encrypted create response that reuses a plaintext direct stream",
       {
         name: "Protected",
         description: "",
-        source_name: "native",
         encryption: true,
         current_encryption_key_uuid: STREAM_UUID,
       },
@@ -452,7 +446,6 @@ it("accepts an encrypted create only with the requested initial generation", asy
       {
         name: "Protected",
         description: "",
-        source_name: "native",
         encryption: true,
         current_encryption_key_uuid: key,
       },

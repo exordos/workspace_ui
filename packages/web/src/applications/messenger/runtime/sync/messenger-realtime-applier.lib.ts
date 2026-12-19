@@ -39,7 +39,6 @@ import {
 } from "../../model/messenger-cache.lib";
 import { conversationIdForStream, conversationIdForTopic } from "../../model/messenger-ids.lib";
 import { useMessengerBackgroundProjectionStore } from "./messenger-background-projection.model";
-import { resolveMessengerMessageLiveEffectPolicy } from "./messenger-live-effects.lib";
 import { removeMessengerStreamProjection } from "./messenger-stream-projection-cleanup.lib";
 import type { DeletedMessagePointerRepairPlan } from "../../model/chats/messenger-deleted-message-pointer-repair.lib";
 import type {
@@ -235,12 +234,7 @@ function isSupportedRealtimeEvent(event: WorkspaceRealtimeEvent): event is Messe
 }
 
 function isNonMessengerRealtimeEvent(event: WorkspaceRealtimeEvent): boolean {
-  return (
-    event.type === "user" ||
-    event.type === "external_account" ||
-    event.type === "external_chat" ||
-    event.type === "external_operation"
-  );
+  return event.type === "user";
 }
 
 function isNotificationProjectionEvent(event: WorkspaceRealtimeEvent): boolean {
@@ -529,8 +523,7 @@ function applyMessageRealtimeEvent(
   if (
     shouldProject() &&
     context.notificationsEnabled === true &&
-    options.onMessageCreated != null &&
-    resolveMessengerMessageLiveEffectPolicy(message).liveSideEffectsEligible
+    options.onMessageCreated != null
   ) {
     void writeRealtimeCacheBestEffort(() =>
       options.onMessageCreated?.(ownerKey, message, stream, context),

@@ -67,9 +67,6 @@ function createStream(overrides: Partial<MessengerStream> & { uuid: string }): M
     name: overrides.name ?? "engineering",
     description: overrides.description ?? "",
     unreadCount: overrides.unreadCount ?? 0,
-    sourceName: overrides.sourceName ?? "native",
-    providerUuid: overrides.providerUuid ?? null,
-    providerIdentity: overrides.providerIdentity ?? null,
     audience: overrides.audience ?? "channel",
     isPrivate: overrides.isPrivate ?? false,
     inviteOnly: overrides.inviteOnly ?? false,
@@ -666,11 +663,9 @@ describe("useCreateChatDialog", () => {
   it("does not let a late old-runtime completion clear a new creation or navigate", async () => {
     seedWorkspaceSession();
     let completeOld:
-      | ((value: Awaited<ReturnType<typeof runWorkspaceChannelCreate>>) => void)
-      | undefined;
+      ((value: Awaited<ReturnType<typeof runWorkspaceChannelCreate>>) => void) | undefined;
     let completeNew:
-      | ((value: Awaited<ReturnType<typeof runWorkspaceChannelCreate>>) => void)
-      | undefined;
+      ((value: Awaited<ReturnType<typeof runWorkspaceChannelCreate>>) => void) | undefined;
     vi.mocked(runWorkspaceChannelCreate)
       .mockReturnValueOnce(
         new Promise((resolve) => {

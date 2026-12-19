@@ -54,7 +54,6 @@ function seed() {
     name: "encrypted",
     description: "",
     unreadCount: 0,
-    sourceName: "native",
     audience: "channel",
     isPrivate: true,
     inviteOnly: false,

@@ -4541,7 +4541,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
           onSubmitEdit={controlledProps.onSubmitEdit ?? handleSubmitEdit}
           onCancelEdit={handleCancelEdit}
           secretFragments={
-            stream?.sourceName === "native" && !stream.encryption
+            stream != null && !stream.encryption
               ? { canRotate: encryptedChat.session?.getRights().canSend === true }
               : undefined
           }
@@ -4592,7 +4592,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       workspaceReplyOutgoingBody,
       workspaceReplySession,
       workspaceReplyTabFocusKeySuppressed,
-      stream?.sourceName,
       encryptedChat.session,
       encryptedChat.state,
     ],
@@ -4808,7 +4807,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
             onSubmitEdit={handleSubmitEdit}
             onCancelEdit={handleCancelEdit}
             secretFragments={
-              stream?.sourceName === "native" && !stream.encryption
+              stream != null && !stream.encryption
                 ? { canRotate: encryptedChat.session?.getRights().canSend === true }
                 : undefined
             }

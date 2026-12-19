@@ -1,16 +1,15 @@
 ---
-description: "Use when changing Workspace capabilities, action authorization, or legacy role helpers."
+description: "Use when changing Workspace capabilities or action authorization."
 alwaysApply: false
 globs:
   - "packages/web/src/entities/workspace-auth/*capabilities*"
-  - "packages/web/src/shared/lib/roles*"
 ---
 
 # Authorization and capabilities
 
 Read the backend contracts linked from `docs/PROJECT_FACTS.md` and inspect the current action's permission checks.
 
-- `packages/web/src/shared/lib/roles.ts` describes numeric Zulip roles. It is not a Workspace authorization model.
+- Do not use numeric chat roles to authorize Workspace actions.
 - Workspace IAM capability loading is in `packages/web/src/entities/workspace-auth/workspace-iam-capabilities.model.ts`. Use the relevant server-derived resource/action capability and current scope.
 - Keep loading, unsupported, denied, and allowed states distinct. Do not infer permission from a display role/name or fabricate capabilities.
 - UI visibility is not server authorization; handle backend denial for actions even when the control was enabled.

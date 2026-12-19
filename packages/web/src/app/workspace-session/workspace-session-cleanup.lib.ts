@@ -1,8 +1,8 @@
 import { cleanupMessengerSession } from "~/applications/messenger/model/messenger-runtime-mutation.lib";
-import { cleanupExternalAccountSession } from "~/entities/external-account/external-account-session-cleanup.lib";
 import { registerWorkspaceSessionCleanup } from "~/entities/workspace-auth/workspace-auth.lib";
 import { cleanupUsersSession } from "~/modules/users/users-runtime";
 import { createLogger } from "~/shared/lib/logger";
+import { deleteWorkspaceExternalAccountOwnerCache } from "~/shared/lib/workspace-external-account-cache-db";
 
 const logger = createLogger("app:workspace-session-cleanup");
 
@@ -12,7 +12,7 @@ export function installWorkspaceSessionCleanup(): () => void {
     const results = await Promise.allSettled([
       cleanupMessengerSession(ownerKey, isWriteCurrent),
       cleanupUsersSession(ownerKey, isWriteCurrent),
-      cleanupExternalAccountSession(ownerKey, isWriteCurrent),
+      deleteWorkspaceExternalAccountOwnerCache(ownerKey, isWriteCurrent),
       loginId == null
         ? undefined
         : import("~/applications/mail/model/cache/mail-cache-access.lib").then(

@@ -102,7 +102,6 @@ function createStreamDto(
     unread_count: 3,
     active_unread_count: 3,
     passive_unread_count: 0,
-    source_name: "native",
     invite_only: false,
     announce: false,
     private: false,

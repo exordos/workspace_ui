@@ -8,6 +8,5 @@ export {
   summarizeChatContextForLog,
   summarizeMessageIdsForFlowDebug,
   summarizeScrollElement,
-  summarizeZulipMessagesForFlowDebug,
   type ScrollElementMetrics,
 } from "~/shared/lib/pipeline-trace.lib";

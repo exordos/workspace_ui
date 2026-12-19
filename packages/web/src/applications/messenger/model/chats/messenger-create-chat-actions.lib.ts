@@ -209,7 +209,6 @@ function nativeStreamBody(input: {
   return {
     name: input.name,
     description: input.description,
-    source_name: "native",
     ...(input.inviteOnly !== undefined ? { invite_only: input.inviteOnly } : {}),
     ...(input.announce !== undefined ? { announce: input.announce } : {}),
     ...(input.directUserUuid != null ? { direct_user_uuid: input.directUserUuid } : {}),
@@ -271,7 +270,6 @@ async function recoverEncryptedChannel(
         item.project_id === runtime.projectId &&
         item.owner === runtime.userUuid &&
         item.user_uuid === runtime.userUuid &&
-        item.source_name === "native" &&
         item.direct_user_uuid == null &&
         item.encryption === true &&
         item.current_encryption_key_uuid === metadata.keyUuid,

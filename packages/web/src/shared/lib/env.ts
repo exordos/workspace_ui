@@ -16,7 +16,6 @@ import {
   WORKSPACE_API_PATH,
   WORKSPACE_GATEWAY_V1_PATH,
   WORKSPACE_REST_API_PATH,
-  ZULIP_API_PATH,
 } from "~/shared/config/workspace-api-layout";
 
 function optional(key: string, fallback = ""): string {
@@ -29,23 +28,8 @@ function cleanOrigin(url: string): string {
   return url.replace(/\/api\/v1\/?$/, "").replace(/\/+$/, "");
 }
 
-function parseBooleanEnvFlag(value: string, fallback: boolean): boolean {
-  // Consistent true/false and 1/0 parsing so feature flags behave the same everywhere.
-  const normalized = value.trim().toLowerCase();
-  if (normalized.length === 0) return fallback;
-  if (normalized === "true" || normalized === "1") return true;
-  if (normalized === "false" || normalized === "0") return false;
-  return fallback;
-}
-
 const WORKSPACE_API_ORIGIN_RAW = optional("VITE_WORKSPACE_API_ORIGIN", "");
 const DEFAULT_WORKSPACE_PROJECT_ID = "fe02e55d-4548-4b3e-a175-fcae928f41b2";
-
-/** Rare: Zulip webroot is bare origin but uploads are only under {@link WORKSPACE_GATEWAY_V1_PATH}. */
-const USER_UPLOADS_PREFIX_ON_ZULIP_REALM = parseBooleanEnvFlag(
-  optional("VITE_USER_UPLOADS_PREFIX_ON_ZULIP_REALM", ""),
-  false,
-);
 
 export const env = {
   /** `true` in development, `false` in production build. Vite built-in. */
@@ -58,15 +42,12 @@ export const env = {
   MODE: import.meta.env.MODE,
 
   /**
-   * Optional default Workspace/Zulip API origin (e.g. `https://zulip.example.com`).
+   * Optional default Workspace API origin (e.g. `https://workspace.example.com`).
    * Dev: optional static Vite `server.proxy` target; multi-org uses instance + `X-Workspace-Dev-Target-Origin`
    * for `/workspace` and `/user_uploads` fetches.
    * Prod: use with `VITE_WORKSPACE_API_BASE_URL` or instance-derived bases when empty.
    */
   WORKSPACE_API_ORIGIN: cleanOrigin(WORKSPACE_API_ORIGIN_RAW),
-
-  /** Zulip JSON API path (`/api/v1`). Fixed — `~/shared/config/workspace-api-layout`. */
-  ZULIP_API_PATH,
 
   /** Workspace gateway API path (`/workspace/v1`). Fixed — same module. */
   WORKSPACE_API_PATH,
@@ -80,16 +61,9 @@ export const env = {
   USER_UPLOADS_PATH_PREFIX: WORKSPACE_GATEWAY_V1_PATH,
 
   /**
-   * When true, append {@link WORKSPACE_GATEWAY_V1_PATH} even if the realm base equals the upload site
-   * origin (no gateway tail was stripped). Default false — canonical Zulip serves `/user_uploads/`
-   * at the realm root.
-   */
-  USER_UPLOADS_PREFIX_ON_ZULIP_REALM: USER_UPLOADS_PREFIX_ON_ZULIP_REALM,
-
-  /**
    * Workspace REST API base (Orval paths are `/v1/...`).
    * Default: dev `/workspace`, prod `origin` — no extra suffix so URLs are `{base}/v1/...` (→ `/workspace/v1/...`).
-   * Zulip uploads still use {@link WORKSPACE_API_PATH}. Override: `VITE_WORKSPACE_API_BASE_URL` only.
+   * Override: `VITE_WORKSPACE_API_BASE_URL` only.
    */
   WORKSPACE_API_BASE: (() => {
     const override = optional("VITE_WORKSPACE_API_BASE_URL");
@@ -104,7 +78,7 @@ export const env = {
 
   /**
    * Workspace uploads origin for absolute URLs in messages.
-   * e.g. `https://zulip.example.com/api/v1`
+   * e.g. `https://workspace.example.com/workspace/v1`
    */
   WORKSPACE_UPLOADS_ORIGIN: (() => {
     const origin = cleanOrigin(WORKSPACE_API_ORIGIN_RAW);

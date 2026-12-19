@@ -58,7 +58,6 @@ function createStream(overrides: Partial<MessengerStream> = {}): MessengerStream
     name: "Alice Adams",
     description: "",
     unreadCount: 1,
-    sourceName: "native",
     audience: "private",
     isPrivate: true,
     inviteOnly: true,

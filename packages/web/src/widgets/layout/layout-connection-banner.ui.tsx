@@ -10,10 +10,10 @@ import type { LayoutConnectionBannerProps } from "./layout-connection-banner.typ
 import type { LayoutTopBannerItem } from "./layout-top-banner.types";
 
 export const LayoutConnectionBanner = React.memo<LayoutConnectionBannerProps>(
-  function LayoutConnectionBanner({ online, health, rateLimitSeconds }) {
+  function LayoutConnectionBanner({ online, health }) {
     const message = useMemo(
-      () => resolveLayoutConnectionBannerMessage(online, health, rateLimitSeconds),
-      [online, health, rateLimitSeconds],
+      () => resolveLayoutConnectionBannerMessage(online, health),
+      [online, health],
     );
     const severity = useMemo(
       () => resolveLayoutConnectionBannerSeverity(online, health),

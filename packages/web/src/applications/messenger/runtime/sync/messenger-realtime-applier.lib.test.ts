@@ -142,7 +142,6 @@ function createStreamDto(
     unread_count: 3,
     active_unread_count: 3,
     passive_unread_count: 0,
-    source_name: "native",
     invite_only: false,
     announce: false,
     private: false,
@@ -2088,76 +2087,6 @@ describe("messenger realtime owner applier", () => {
     expect(onMessageCreated).not.toHaveBeenCalled();
   });
 
-  it("stores backfill messages without running message-created live side effects", () => {
-    const context = createContext();
-    const onMessageCreated = vi.fn();
-    const applier = createSelectedModelApplier({ onMessageCreated });
-    useMessengerStore.getState().startBootstrap(context.ownerKey);
-
-    applier.applyEvent(
-      {
-        epoch_version: 13,
-        type: "message",
-        message: createMessageDto({
-          provider: {
-            kind: "zulip",
-            account_uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-            external_id: "message-42",
-            capabilities: {},
-            delivery_class: "backfill",
-            notification_eligible: false,
-          },
-        }),
-      },
-      context,
-    );
-
-    expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]).toEqual(
-      expect.objectContaining({
-        uuid: MESSAGE_A,
-        provider: expect.objectContaining({ delivery_class: "backfill" }),
-      }),
-    );
-    expect(onMessageCreated).not.toHaveBeenCalled();
-  });
-
-  it("stores old live provider messages without running message-created live side effects", () => {
-    const context = createContext();
-    const onMessageCreated = vi.fn();
-    const applier = createSelectedModelApplier({ onMessageCreated });
-    const oldCreatedAt = new Date(Date.now() - 60 * 60 * 1000 - 1).toISOString();
-    useMessengerStore.getState().startBootstrap(context.ownerKey);
-
-    applier.applyEvent(
-      {
-        epoch_version: 13,
-        type: "message",
-        message: createMessageDto({
-          created_at: oldCreatedAt,
-          updated_at: oldCreatedAt,
-          provider: {
-            kind: "zulip",
-            account_uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-            external_id: "message-42",
-            capabilities: {},
-            delivery_class: "live",
-            notification_eligible: true,
-          },
-        }),
-      },
-      context,
-    );
-
-    expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]).toEqual(
-      expect.objectContaining({
-        uuid: MESSAGE_A,
-        createdAt: oldCreatedAt,
-        provider: expect.objectContaining({ delivery_class: "live" }),
-      }),
-    );
-    expect(onMessageCreated).not.toHaveBeenCalled();
-  });
-
   it("stores delayed live message bodies without extending an unloaded window", async () => {
     const context = createContext();
     const ownerKey = context.ownerKey;
@@ -2461,31 +2390,6 @@ describe("messenger realtime owner applier", () => {
       type: "user",
       kind: "user.updated",
       user: createUserDto(),
-    };
-    useMessengerStore.getState().startBootstrap(activeContext.ownerKey);
-
-    activeApplier.applyEvent(event, activeContext);
-    backgroundApplier.applyEvent(event, backgroundContext);
-
-    expect(useMessengerStore.getState().skippedRealtimeEvents).toEqual([]);
-    expect(useMessengerStore.getState().lastEpochVersion).toBeNull();
-    expect(
-      useMessengerBackgroundProjectionStore.getState().projectionsByOwnerKey[
-        backgroundContext.ownerKey
-      ],
-    ).toBeUndefined();
-  });
-
-  it("does not mark external operation realtime events as unsupported in messenger appliers", () => {
-    const activeContext = createContext();
-    const backgroundContext = createContext(createOwner(), { surface: "background" });
-    const activeApplier = createSelectedModelApplier();
-    const backgroundApplier = createMessengerRealtimeApplier();
-    const event: WorkspaceRealtimeEvent = {
-      epoch_version: 24,
-      type: "external_operation",
-      kind: "external_operation.updated",
-      external_operation: { uuid: MESSAGE_A, status: "succeeded" },
     };
     useMessengerStore.getState().startBootstrap(activeContext.ownerKey);
 

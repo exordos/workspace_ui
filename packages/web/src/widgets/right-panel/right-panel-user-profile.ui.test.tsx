@@ -51,15 +51,6 @@ vi.mock("~/platform/desktop/clipboard", () => ({
   writeText: (...args: unknown[]) => writeTextMock(...args),
 }));
 
-vi.mock("./right-panel-external-account.integration", () => ({
-  RightPanelConnectExternalAccountDialog: () => null,
-  RightPanelExternalAccountsList: () => null,
-}));
-
-vi.mock("~/features/manage-external-provider/manage-external-provider-entry.ui", () => ({
-  ManageExternalProviderEntry: () => null,
-}));
-
 vi.mock("~/modules/users/users-profile", async (importOriginal) => ({
   ...(await importOriginal<typeof UsersProfileModule>()),
   updateWorkspaceOwnStatus: vi.fn().mockResolvedValue({ ok: true, user: null }),
@@ -69,13 +60,8 @@ vi.mock("~/features/user-profile/user-profile.api", () => ({
   loadOwnProfile: (...args: unknown[]) => loadOwnProfileMock(...args),
   updateOwnProfile: (...args: unknown[]) => updateOwnProfileMock(...args),
   getOwnAvatarCapabilities: () => avatarCapabilitiesMock(),
-  fetchUserProfile: vi.fn(),
-  fetchOwnStatus: vi.fn(),
   removeOwnAvatar: (...args: unknown[]) => removeOwnAvatarMock(...args),
   uploadOwnAvatar: (...args: unknown[]) => uploadOwnAvatarMock(...args),
-  updateOwnStatus: vi.fn(),
-  clearRealmProfileFieldsCache: vi.fn(),
-  fetchRealmProfileFieldDefinitions: vi.fn(),
 }));
 
 describe("RightPanelShell personal-info subview", () => {

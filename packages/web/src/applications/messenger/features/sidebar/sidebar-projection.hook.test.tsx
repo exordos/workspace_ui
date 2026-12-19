@@ -41,7 +41,6 @@ function stream(uuid: string): MessengerStream {
     name: uuid,
     description: "",
     unreadCount: 0,
-    sourceName: "native",
     audience: "channel",
     isPrivate: false,
     inviteOnly: false,

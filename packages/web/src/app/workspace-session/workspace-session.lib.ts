@@ -6,10 +6,7 @@ import {
   createMessengerRealtimeApplier,
   type MessengerRealtimeApplierOptions,
 } from "~/applications/messenger/runtime/sync/messenger-realtime-applier.lib";
-import { removeMessengerStreamProjection } from "~/applications/messenger/runtime/sync/messenger-stream-projection-cleanup.lib";
 import { createActivityRealtimeApplier } from "~/entities/activity/activity-realtime-applier.lib";
-import { createExternalAccountRealtimeApplier } from "~/entities/external-account/external-account-realtime-applier.lib";
-import { createExternalChatRealtimeApplier } from "~/entities/external-chat/external-chat-realtime-applier.lib";
 import {
   buildWorkspaceRequestOptions,
   ensureFreshWorkspaceSession,
@@ -42,7 +39,6 @@ import {
   createWorkspaceRealtimeNoopApplier,
   createWorkspaceRealtimeTransportCore,
   type WorkspaceRealtimeEventApplier,
-  type WorkspaceRealtimeEventContext,
   type WorkspaceRealtimeRuntimeOwner,
 } from "~/platform/realtime/workspace-realtime-runtime.lib";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
@@ -169,18 +165,6 @@ function createMailApplier(
   };
 }
 
-// A projection deletion belongs to the owner even if the screen selection changes during cleanup.
-function bindExternalProjectionRemoval(
-  isOwnerCurrent: (owner: WorkspaceRealtimeRuntimeOwner) => boolean,
-) {
-  return (streamUuid: string, context: WorkspaceRealtimeEventContext) =>
-    removeMessengerStreamProjection({
-      ownerKey: context.ownerKey,
-      streamUuid,
-      isOwnerCurrent: () => context.signal?.aborted !== true && isOwnerCurrent(context.owner),
-    });
-}
-
 // Compose real application participants once per authorized workspace runtime.
 export function createWorkspaceSessionRuntimeManager(
   cursorStorage: WorkspaceRealtimeDurableCursorStorage,
@@ -243,12 +227,6 @@ export function createWorkspaceSessionRuntimeManager(
           getViewGeneration: () =>
             useWorkspaceAuthStore.getState().getCurrentRuntimeContext()?.runtimeGeneration,
         }),
-        createExternalAccountRealtimeApplier({ surface: "active", isOwnerCurrent: isActive }),
-        createExternalChatRealtimeApplier({
-          surface: "active",
-          isOwnerCurrent: isActive,
-          removeProjection: bindExternalProjectionRemoval(isOwnerCurrent),
-        }),
         createOwnerApplier(isOwnerCurrent),
         createMailApplier(isOwnerCurrent),
         createCalendarApplier(isOwnerCurrent),
@@ -256,18 +234,7 @@ export function createWorkspaceSessionRuntimeManager(
       ]);
     },
     backgroundApplierFactory: ({ isOwnerCurrent }) => {
-      const isBackground = (owner: WorkspaceRealtimeRuntimeOwner) =>
-        isOwnerCurrent(owner) && readWorkspaceSession(owner, "background") != null;
       return composeWorkspaceRealtimeAppliers([
-        createExternalAccountRealtimeApplier({
-          surface: "background",
-          isOwnerCurrent: isBackground,
-        }),
-        createExternalChatRealtimeApplier({
-          surface: "background",
-          isOwnerCurrent: isBackground,
-          removeProjection: bindExternalProjectionRemoval(isOwnerCurrent),
-        }),
         createOwnerApplier(isOwnerCurrent),
         createMailApplier(isOwnerCurrent),
         createCalendarApplier(isOwnerCurrent),

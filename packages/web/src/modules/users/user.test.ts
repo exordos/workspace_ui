@@ -512,15 +512,15 @@ describe("user sync", () => {
   });
 
   it("applies Zulip-source users to the Workspace user store", () => {
-    const zulipUserDto = createUserDto({
+    const importedUserDto = createUserDto({
       uuid: USER_B_UUID,
-      source: "zulip",
+      source: "native",
       username: "Slon",
       first_name: undefined,
       last_name: undefined,
     });
 
-    expect(applyBootstrapUsers([zulipUserDto])).toEqual({ status: "applied" });
+    expect(applyBootstrapUsers([importedUserDto])).toEqual({ status: "applied" });
 
     const user = useUsersStore.getState().usersById[USER_B_UUID];
     expect(user).toMatchObject({
