@@ -136,7 +136,7 @@ it("delegates Mail in both surfaces and awaits the current owner's application",
   }
 });
 
-it("advances Workspace catch-up through Calendar and CalDAV while REST refreshes remain pending", async () => {
+it("advances Workspace catch-up past a legacy account event while REST refreshes remain pending", async () => {
   const session = createSession("account-a");
   const context = toWorkspaceSessionContext(session);
   useWorkspaceAuthStore.setState({ sessions: [session], currentAccountId: session.accountId });
@@ -145,8 +145,6 @@ it("advances Workspace catch-up through Calendar and CalDAV while REST refreshes
   const pending = Promise.withResolvers<boolean>();
   const invalidate = vi.spyOn(runtime.events, "invalidate");
   const refresh = vi.spyOn(runtime.events, "refreshOpen").mockReturnValue(pending.promise);
-  const accountInvalidation = vi.spyOn(runtime.accounts, "invalidate");
-  const accountRefresh = vi.spyOn(runtime.accounts, "load").mockReturnValue(pending.promise);
   const actual = await vi.importActual<typeof WorkspaceRealtimeRuntime>(
     "~/platform/realtime/workspace-realtime-runtime.lib",
   );
@@ -217,11 +215,9 @@ it("advances Workspace catch-up through Calendar and CalDAV while REST refreshes
   try {
     await manager.update([context], context.ownerKey);
     expect(invalidate).toHaveBeenCalledExactlyOnceWith({ kind: "deleted", id: MESSAGE_UUID });
-    expect(accountInvalidation).toHaveBeenCalledOnce();
     expect(cursors.read(session)).toEqual({ ...before, epochVersion: 122 });
     await vi.waitFor(() => {
       expect(refresh).toHaveBeenCalledOnce();
-      expect(accountRefresh).toHaveBeenCalledOnce();
     });
     expect(cursors.read(session)).toEqual({ ...before, epochVersion: 122 });
   } finally {
@@ -231,8 +227,6 @@ it("advances Workspace catch-up through Calendar and CalDAV while REST refreshes
     if (previousFactory != null) mockedCore.mockImplementation(previousFactory);
     invalidate.mockRestore();
     refresh.mockRestore();
-    accountInvalidation.mockRestore();
-    accountRefresh.mockRestore();
   }
 });
 

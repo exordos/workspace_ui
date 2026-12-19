@@ -12,7 +12,6 @@ Workspace Messenger uses the Workspace/IAM contracts. Canonical backend contract
 | Mail accounts and folders                                                       | [Mail catalog](../packages/web/src/shared/api/mail-catalog.api.ts)                                                                                                                                     |
 | Mail drafts and sending                                                         | [Drafts and sendDraft](../packages/web/src/shared/api/mail-drafts.api.ts)                                                                                                                              |
 | Mail lists, search, outgoing status and message actions                         | [Messages](../packages/web/src/shared/api/mail-messages.api.ts)                                                                                                                                        |
-| Calendar account connections                                                    | [CalDAV accounts](../packages/web/src/shared/api/calendar-caldav.api.ts)                                                                                                                               |
 | Calendars, event ranges and event mutations                                     | [Calendar resources](../packages/web/src/shared/api/calendar-resources.api.ts)                                                                                                                         |
 | Messenger entry points                                                          | [messenger-client.ts](../packages/web/src/shared/api/messenger-client.ts)                                                                                                                              |
 | Transport, options, pagination parsing and API errors                           | [messenger-transport.internal.ts](../packages/web/src/shared/api/messenger-transport.internal.ts)                                                                                                      |
@@ -38,7 +37,7 @@ DTO definitions and runtime guards live in [messenger.types.ts](../packages/web/
 
 Poll message snapshots may include `poll_state.questions[].option_voter_previews`, keyed by answer UUID. The client saves these previews with the existing message snapshot and uses up to five UUIDs in the bubble. The voter dialog opens with the embedded list. When its length matches the answer count, the list is complete. Otherwise `getPollVoters` continues from the last embedded UUID using the exclusive `pageMarker`, then follows the server's pagination headers. Older snapshots without previews still use the UUID-ordered voter endpoint. Anonymous polls, hidden results, and read-only message previews do not request voter identities.
 
-Stream, topic and message snapshots use Workspace UUIDs. The same contract applies to HTTP and realtime events. Messenger has no provider selector or synchronization status. Account settings for mail and calendar belong to those applications.
+Stream, topic and message snapshots use Workspace UUIDs. The same contract applies to HTTP and realtime events. Messenger has no provider selector or synchronization status. Mail owns its external accounts. Calendar uses only internal calendars and does not request external accounts.
 
 ## Calling rules
 

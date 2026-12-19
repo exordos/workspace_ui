@@ -193,27 +193,21 @@ describe("Workspace Calendar realtime", () => {
   });
 
   it.each(["created", "updated", "deleted"] as const)(
-    "uses an external_account.%s CalDAV snapshot only as an owner-scoped refresh signal",
+    "ignores legacy external_account.%s events on both transports",
     async (action) => {
-      const raw = accountEnvelope(action, {
-        uuid: calendarId,
-        provider: "caldav",
-        project_id: projectId,
-        disabled: false,
-        status: "syncing",
-        error_description: "provider details",
-      });
+      const raw = accountEnvelope(action, { uuid: calendarId, provider: "caldav" });
       const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json([raw]));
-      const expected = {
-        type: "calendar",
-        ...owner,
-        kind: `external_account.${action}`,
-        snapshot: { uuid: calendarId, provider: "caldav" },
-      };
       const response = await getEventsPage({ accessToken: "fixture-token", fetchImpl });
-      expect(response.items.map(normalizeWorkspaceRestEvent)).toEqual([expected]);
-      expect(viaWebSocket(raw)).toEqual(expected);
-      expect(isWorkspaceRealtimeEvent(expected)).toBe(true);
+      expect(response.items.map(normalizeWorkspaceRestEvent)).toEqual([null]);
+      expect(viaWebSocket(raw)).toBeNull();
+      expect(
+        isWorkspaceRealtimeEvent({
+          type: "calendar",
+          ...owner,
+          kind: raw.payload.kind,
+          snapshot: raw.payload.snapshot,
+        }),
+      ).toBe(false);
     },
   );
 

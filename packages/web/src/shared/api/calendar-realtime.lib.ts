@@ -13,11 +13,7 @@ type CalendarRealtimeChange =
       snapshot: WorkspaceCalendarEventDto;
     }
   | { kind: "calendar.calendar.deleted"; snapshot: { uuid: string } }
-  | { kind: "calendar.event.deleted"; snapshot: { uuid: string; calendar_uuid?: string } }
-  | {
-      kind: "external_account.created" | "external_account.updated" | "external_account.deleted";
-      snapshot: { provider: "caldav"; uuid: string };
-    };
+  | { kind: "calendar.event.deleted"; snapshot: { uuid: string; calendar_uuid?: string } };
 
 export type WorkspaceCalendarRealtimeEvent = {
   type: "calendar";
@@ -57,12 +53,6 @@ function decodeCalendarChange(kind: unknown, snapshot: unknown): CalendarRealtim
       if (calendar_uuid === undefined) return { kind, snapshot: { uuid } };
       return isWorkspaceUuid(calendar_uuid) ? { kind, snapshot: { uuid, calendar_uuid } } : null;
     }
-    case "external_account.created":
-    case "external_account.updated":
-    case "external_account.deleted":
-      return isRecord(snapshot) && snapshot.provider === "caldav" && isWorkspaceUuid(snapshot.uuid)
-        ? { kind, snapshot: { uuid: snapshot.uuid, provider: "caldav" } }
-        : null;
     default:
       return null;
   }
@@ -79,21 +69,14 @@ export function normalizeWorkspaceCalendarEvent(
     return null;
   }
 
-  if (
-    object_type !== "calendar" &&
-    object_type !== "calendar_event" &&
-    object_type !== "external_account"
-  )
-    return null;
+  if (object_type !== "calendar" && object_type !== "calendar_event") return null;
   const resource = object_type === "calendar_event" ? "event" : object_type;
-  const namespace = resource === "external_account" ? resource : `calendar.${resource}`;
-  if (payload.kind !== `${namespace}.${action}`) return null;
+  if (payload.kind !== `calendar.${resource}.${action}`) return null;
   if (!matchesSnapshotOwner(payload.snapshot, project_id, user_uuid)) return null;
 
   const owner = { type: "calendar", project_id, user_uuid, epoch_version } as const;
   const change = decodeCalendarChange(payload.kind, payload.snapshot);
   if (change == null || change.snapshot.uuid !== payload.uuid) {
-    if (resource === "external_account") return null;
     // Keep the owner cursor moving and ask Calendar to recheck the affected collection.
     return {
       ...owner,
