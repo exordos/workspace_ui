@@ -16,7 +16,6 @@ interface CalendarFilter {
   color: CalendarColor;
   eventCount?: number;
   readOnly?: boolean;
-  createOnly?: boolean;
 }
 
 export interface CalendarFilterGroup {
@@ -32,7 +31,6 @@ export interface CalendarSidebarCatalogProps {
   createEventAvailable: boolean;
   onRetry: () => void;
   onManage: () => void;
-  onManageAccounts?: () => void;
   onResumeWrite?: () => void;
 }
 
@@ -88,16 +86,6 @@ function CalendarFilterGroupRows({
       <PanelMenuList as="ul" id={listId} hidden={!expanded} className="mt-2" inset="compact">
         {group.calendars.map((calendar) => {
           const checked = enabledCalendarIds.has(calendar.id);
-          const subtitle = (
-            <>
-              {calendar.readOnly ? (
-                <span className="block">{t("calendarUi.catalog.readOnly")}</span>
-              ) : null}
-              {calendar.createOnly ? (
-                <span className="block">{t("calendarUi.catalog.createOnly")}</span>
-              ) : null}
-            </>
-          );
           return (
             <PanelMenuListItem
               as="li"
@@ -108,7 +96,7 @@ function CalendarFilterGroupRows({
               <PanelMenuRow
                 label={calendar.name}
                 truncateLabel
-                subtitle={calendar.readOnly || calendar.createOnly ? subtitle : undefined}
+                subtitle={calendar.readOnly ? t("calendarUi.catalog.readOnly") : undefined}
                 leading={<CheckboxIndicator shape="square" checked={checked} />}
                 role="checkbox"
                 aria-checked={checked}
@@ -171,11 +159,6 @@ export function CalendarSidebar({
             <Button type="button" size="sm" variant="neutral" onClick={catalog.onManage}>
               {t("calendarUi.catalog.manage")}
             </Button>
-            {catalog.onManageAccounts ? (
-              <Button type="button" size="sm" variant="neutral" onClick={catalog.onManageAccounts}>
-                {t("calendarUi.caldav.title")}
-              </Button>
-            ) : null}
             {catalog.onResumeWrite ? (
               <Button type="button" size="sm" variant="neutral" onClick={catalog.onResumeWrite}>
                 {t("calendarUi.operation.resume")}

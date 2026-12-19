@@ -19,8 +19,7 @@ type CalendarSessionDialog =
       baseline?: CalendarEventRecord;
     }
   | { kind: "move"; id: string }
-  | { kind: "catalog" }
-  | { kind: "accounts" };
+  | { kind: "catalog" };
 
 type ExecuteWrite = () => Promise<CalendarWriteResult<unknown>>;
 
@@ -28,9 +27,6 @@ interface CalendarSessionWrite {
   execute: ExecuteWrite;
   reconcile: ExecuteWrite;
   onConfirmed?: () => void;
-  canRetryOriginal?: () => boolean;
-  hasCreateConflict?: () => boolean;
-  discardOriginal?: () => void;
 }
 
 function newEventDraft(date: Date, calendarId: string): CalendarEventDraft {
@@ -56,7 +52,6 @@ export function useCalendarSessionActions({
   const [dialog, setDialog] = useState<CalendarSessionDialog | null>(null);
   const [dialogVisible, setDialogVisible] = useState(false);
   const [issue, setIssue] = useState<CalendarOperationIssue>();
-  const [verifiedCreate, setVerifiedCreate] = useState<"missing" | "different">();
   const [pending, setPending] = useState(false);
   const active = useRef<CalendarSessionWrite | null>(null);
   const attempt = useRef<CalendarSessionWrite | null>(null);
@@ -86,12 +81,7 @@ export function useCalendarSessionActions({
   function close() {
     if (active.current != null) return;
     setDialogVisible(false);
-    if (attempt.current != null) {
-      if (verifiedCreate == null) return;
-      attempt.current.discardOriginal?.();
-      attempt.current = null;
-    }
-    setVerifiedCreate(undefined);
+    if (attempt.current != null) return;
     setIssue(undefined);
     setDialog(null);
   }
@@ -116,20 +106,14 @@ export function useCalendarSessionActions({
     if (active.current !== write) return;
     active.current = null;
     setPending(false);
-    let verification: typeof verifiedCreate = undefined;
-    if (status === "failed") {
-      if (write.canRetryOriginal?.()) verification = "missing";
-      else if (write.hasCreateConflict?.()) verification = "different";
-    }
-    attempt.current = status === "unknown" || verification != null ? write : null;
-    setVerifiedCreate(verification);
+    attempt.current = status === "unknown" ? write : null;
     if (status === "confirmed") {
       setIssue(undefined);
       setDialog(null);
       setDialogVisible(false);
       write.onConfirmed?.();
     } else {
-      setIssue(verification == null ? status : undefined);
+      setIssue(status);
     }
   }
 
@@ -139,17 +123,6 @@ export function useCalendarSessionActions({
 
   function reconcile() {
     if (attempt.current != null) void run(attempt.current, true);
-  }
-
-  function repeatOriginal() {
-    if (verifiedCreate === "missing" && attempt.current != null) void run(attempt.current, false);
-  }
-
-  function openFoundEvent() {
-    if (verifiedCreate !== "different" || attempt.current == null || active.current != null) return;
-    const { onConfirmed } = attempt.current;
-    close();
-    onConfirmed?.();
   }
 
   function save() {
@@ -164,9 +137,6 @@ export function useCalendarSessionActions({
           : () => events.create({ id, calendarId: draft.calendarId, ...fields }),
       reconcile: () => events.reconcileWrite(id),
       onConfirmed: () => selectEvent(id),
-      canRetryOriginal: baseline == null ? () => events.canRetryVerifiedCreate(id) : undefined,
-      hasCreateConflict: baseline == null ? () => events.hasVerifiedCreateConflict(id) : undefined,
-      discardOriginal: baseline == null ? () => events.discardVerifiedCreate(id) : undefined,
     });
   }
 
@@ -216,10 +186,6 @@ export function useCalendarSessionActions({
     resume,
     pending,
     issue,
-    retryOriginal: verifiedCreate === "missing",
-    createConflict: verifiedCreate === "different",
-    repeatOriginal,
-    openFoundEvent,
     clearIssue: () => setIssue(undefined),
     openCreate: (date: Date, preferredCalendarId: string | null) =>
       open({
@@ -238,7 +204,6 @@ export function useCalendarSessionActions({
       }),
     openMove: (id: string) => open({ kind: "move", id }),
     openCatalog: () => open({ kind: "catalog" }),
-    openAccounts: () => open({ kind: "accounts" }),
     setDraft: (draft: CalendarEventDraft) =>
       setDialog((current) => (current?.kind === "event" ? { ...current, draft } : current)),
     restoreOpener,

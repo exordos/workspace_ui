@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { CalendarEventMoveDialog } from "../features/meeting";
-import { CalendarCaldavDialog, CalendarCatalogDialog } from "../features/navigation";
+import { CalendarCatalogDialog } from "../features/navigation";
 import { calendarEventRangeKey } from "../model/events/calendar-events.model";
 import { useCalendarSessionActions } from "./calendar-session-actions.hook";
 import { useCalendarSessionCatalog } from "./calendar-session-catalog.hook";
@@ -19,12 +19,10 @@ import type { CalendarLinkedEvent } from "./calendar-session-details.hook";
 import type { CalendarRuntime } from "../runtime/calendar-runtime.lib";
 
 function CalendarSessionDialogs({
-  runtime,
   actions,
   catalog,
   editor,
 }: Readonly<{
-  runtime: CalendarRuntime;
   actions: ReturnType<typeof useCalendarSessionActions>;
   catalog: ReturnType<typeof useCalendarSessionCatalog>;
   editor: ReturnType<typeof useCalendarSessionEditor>;
@@ -57,19 +55,6 @@ function CalendarSessionDialogs({
           onClearIssue={actions.clearIssue}
         />
       );
-    case "accounts":
-      return (
-        <CalendarCaldavDialog
-          accounts={[...catalog.connections.accounts.values()]}
-          status={catalog.connections.status}
-          onLoad={catalog.refreshConnections}
-          onConnect={runtime.accounts.connect}
-          onDisconnect={runtime.accounts.disconnect}
-          onReconnect={runtime.accounts.reconnect}
-          onClose={actions.close}
-          onCloseAutoFocus={actions.restoreOpener}
-        />
-      );
     default:
       return null;
   }
@@ -92,6 +77,7 @@ export function CalendarSessionPage({
     events,
     snapshot.details,
     schedule.findEvent,
+    catalog,
     linkedEvent,
   );
   const actions = useCalendarSessionActions({
@@ -155,10 +141,9 @@ export function CalendarSessionPage({
         enabledCalendarIds={catalog.enabled}
         catalog={{
           status: catalog.status,
-          createEventAvailable: catalog.createOptions.length > 0,
+          createEventAvailable: catalog.options.length > 0,
           onRetry: catalog.retry,
           onManage: actions.openCatalog,
-          onManageAccounts: actions.openAccounts,
           onResumeWrite: actions.issue === "unknown" ? actions.resume : undefined,
         }}
         details={calendarDetailsView(selection, catalog, actions)}
@@ -175,12 +160,7 @@ export function CalendarSessionPage({
         onSelectEvent={(event) => selection.select(event.id)}
         onSelectGridDate={schedule.openDay}
       />
-      <CalendarSessionDialogs
-        runtime={runtime}
-        actions={actions}
-        catalog={catalog}
-        editor={editor}
-      />
+      <CalendarSessionDialogs actions={actions} catalog={catalog} editor={editor} />
     </>
   );
 }

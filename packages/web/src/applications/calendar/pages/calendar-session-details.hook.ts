@@ -33,6 +33,7 @@ export function useCalendarSessionSelection(
   events: CalendarRuntime["events"],
   details: Details,
   findEvent: (id: string) => CalendarEventRecord | undefined,
+  catalog: ReturnType<typeof useCalendarSessionCatalog>,
   linked?: CalendarLinkedEvent,
 ) {
   const [localId, selectLocal] = useState<string | null>(null);
@@ -51,10 +52,18 @@ export function useCalendarSessionSelection(
   }
 
   const visible =
-    state?.status === "error" || (linkedId != null && state?.status !== "ready") ? null : record;
+    record != null &&
+    catalog.hasCalendar(record.calendarId) &&
+    state?.status !== "error" &&
+    (linkedId == null || state?.status === "ready")
+      ? record
+      : null;
   const close = () => select(null);
-  const loadStatus =
-    state?.status === "error" || state?.status === "missing" ? state.status : "loading";
+  let loadStatus: "loading" | "error" | "missing" = "loading";
+  if (state?.status === "error" || catalog.unavailable) loadStatus = "error";
+  else if (state?.status === "missing" || (state?.status === "ready" && !catalog.loading)) {
+    loadStatus = "missing";
+  }
   const status: CalendarWorkspaceProps["detailsStatus"] =
     id == null || visible != null
       ? undefined
@@ -63,6 +72,7 @@ export function useCalendarSessionSelection(
           status: loadStatus,
           onClose: close,
           onRetry: () => {
+            if (catalog.unavailable) catalog.retry();
             void events.retryDetails(id);
           },
         };
@@ -128,7 +138,7 @@ export function useCalendarSessionEditor({
             open: actions.dialogVisible,
             mode: baseline == null ? "create" : "edit",
             draft: dialog.draft,
-            calendarOptions: catalog.createOptions,
+            calendarOptions: catalog.options,
             calendarName: record == null ? undefined : catalog.calendarName(record.calendarId),
             resumeRequest: dialog.resume,
             onDraftChange: actions.setDraft,
@@ -143,10 +153,6 @@ export function useCalendarSessionEditor({
             pending: actions.pending,
             issue: actions.issue,
             onReconcile: actions.reconcile,
-            retryOriginal: actions.retryOriginal,
-            onRetryOriginal: actions.repeatOriginal,
-            createConflict: actions.createConflict,
-            onOpenFoundEvent: actions.openFoundEvent,
           },
         }
       : undefined;

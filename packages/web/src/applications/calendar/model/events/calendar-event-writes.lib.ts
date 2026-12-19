@@ -28,8 +28,6 @@ type EventWrite =
 interface PendingWrite {
   write: EventWrite;
   request: CalendarRequestContext;
-  preserveCreate: boolean;
-  verification?: "missing" | "different";
 }
 
 interface ActiveWrite {
@@ -41,7 +39,6 @@ interface CalendarEventWritesOptions {
   captureRequest: CaptureCalendarRequest;
   signal?: AbortSignal;
   canWrite: (calendarId: string) => boolean;
-  canCreateEvent: (calendarId: string) => boolean;
   getRecord: (id: string) => CalendarEventRecord | null;
   getRevision: () => number;
   onChange: () => void;
@@ -112,7 +109,6 @@ export function createCalendarEventWrites({
   captureRequest,
   signal,
   canWrite,
-  canCreateEvent,
   getRecord,
   getRevision,
   onChange,
@@ -127,7 +123,6 @@ export function createCalendarEventWrites({
 
   async function reconcile(entry: PendingWrite): Promise<CalendarEventWriteResult> {
     const { write, request } = entry;
-    entry.verification = undefined;
     if (!request.isSelectionCurrent() || signal?.aborted) return { status: "stale" };
     const currentRequest = getCurrentRequest();
     if (currentRequest == null) return { status: "stale" };
@@ -146,21 +141,20 @@ export function createCalendarEventWrites({
 
     onObserved(write.id, current.value);
     if (matchesWrite(write, current.value)) return { status: "confirmed", value: current.value };
-    if (entry.preserveCreate) entry.verification = current.value == null ? "missing" : "different";
     return failed(new Error("Calendar event does not match the attempted change"));
   }
 
   async function reconcilePending(entry: PendingWrite): Promise<CalendarEventWriteResult> {
     pending.set(entry.write.id, entry);
     const result = await reconcile(entry);
-    if (result.status !== "unknown" && !(entry.preserveCreate && result.status === "failed")) {
+    if (result.status !== "unknown") {
       pending.delete(entry.write.id);
     }
     return result;
   }
 
   function mayWrite(write: EventWrite): boolean {
-    if (write.kind === "create") return canCreateEvent(write.calendarId);
+    if (write.kind === "create") return canWrite(write.calendarId);
     const source = getRecord(write.id);
     return (
       source != null &&
@@ -182,7 +176,7 @@ export function createCalendarEventWrites({
           if (!request.isSelectionCurrent() || signal?.aborted) {
             throw new DOMException("Calendar request is no longer current", "AbortError");
           }
-          if (!canCreateEvent(write.calendarId)) throw unavailableCreate;
+          if (!canWrite(write.calendarId)) throw unavailableCreate;
           const fetchImpl = request.options.fetchImpl ?? fetch;
           return fetchImpl(input, init);
         },
@@ -200,7 +194,6 @@ export function createCalendarEventWrites({
     const attempt: PendingWrite = {
       write,
       request,
-      preserveCreate: write.kind === "create" && !canWrite(write.calendarId),
     };
     let value: CalendarEventRecord | null;
     try {
@@ -216,22 +209,6 @@ export function createCalendarEventWrites({
     }
     onObserved(write.id, value);
     return { status: "confirmed", value };
-  }
-
-  function repeatVerifiedCreate(entry: PendingWrite): Promise<CalendarEventWriteResult> {
-    const request = getCurrentRequest();
-    if (request == null) return Promise.resolve({ status: "stale" });
-    return track(entry.write, async () => {
-      const observed = await reconcilePending(entry);
-      if (observed.status !== "failed" || entry.verification !== "missing") return observed;
-
-      // Only a new user submission can dispatch after a verified absence.
-      const result = await performWrite(entry.write, request);
-      if (result.status === "confirmed" && pending.get(entry.write.id) === entry) {
-        pending.delete(entry.write.id);
-      }
-      return result;
-    });
   }
 
   function track(
@@ -270,12 +247,7 @@ export function createCalendarEventWrites({
     if (previous != null) {
       if (!previous.request.isSelectionCurrent()) pending.delete(write.id);
       else if (sameWrite(previous.write, write)) {
-        if (previous.verification === "missing") return repeatVerifiedCreate(previous);
         return track(write, () => reconcilePending(previous));
-      } else if (previous.verification !== undefined) {
-        return Promise.resolve(
-          failed(new Error("A CalDAV retry must keep its original calendar and fields")),
-        );
       } else {
         return Promise.resolve({
           status: "unknown",
@@ -286,17 +258,6 @@ export function createCalendarEventWrites({
     const request = getCurrentRequest();
     if (request == null) return Promise.resolve({ status: "stale" });
     return track(write, () => performWrite(write, request));
-  }
-
-  function hasCreateVerification(id: string, verification: "missing" | "different"): boolean {
-    const key = id.toLowerCase();
-    const write = pending.get(key);
-    return (
-      write?.verification === verification &&
-      write.request.isSelectionCurrent() &&
-      !active.has(key) &&
-      !signal?.aborted
-    );
   }
 
   return {
@@ -315,12 +276,6 @@ export function createCalendarEventWrites({
       return write == null
         ? Promise.resolve(failed(new Error("No unverified Calendar change")))
         : track(write.write, () => reconcilePending(write));
-    },
-    canRetryVerifiedCreate: (id: string) => hasCreateVerification(id, "missing"),
-    hasVerifiedCreateConflict: (id: string) => hasCreateVerification(id, "different"),
-    discardVerifiedCreate: (id: string) => {
-      const key = id.toLowerCase();
-      if (!active.has(key) && pending.get(key)?.verification !== undefined) pending.delete(key);
     },
     getActiveIds: () => new Set(active.keys()),
     clear: () => {

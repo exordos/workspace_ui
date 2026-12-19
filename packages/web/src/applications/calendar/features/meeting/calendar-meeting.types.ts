@@ -41,10 +41,6 @@ export interface CalendarEventDialogProps
   readOnly?: boolean;
   accessDenied?: boolean;
   changedRemotely?: boolean;
-  retryOriginal?: boolean;
-  onRetryOriginal?: () => void;
-  createConflict?: boolean;
-  onOpenFoundEvent?: () => void;
 }
 
 export interface CalendarMeetingDetailsProps {

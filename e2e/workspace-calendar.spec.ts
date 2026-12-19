@@ -32,10 +32,7 @@ async function mockCalendar(page: Page) {
   }[] = [];
   let rejectNextEvent = false;
   let loseNextEventResponse = false;
-  let loseNextBeforeSave = false;
-  let nextProviderTitle: string | undefined;
   let rejectNextEventDetail = false;
-  const eventWrites: WorkspaceCalendarEventDto[] = [];
   let paginate = false;
   await page.route(calendarRoute, async (route) => {
     const request = route.request();
@@ -91,25 +88,11 @@ async function mockCalendar(page: Page) {
     }
     if (method === "POST" && resource === "events" && !id) {
       const record = request.postDataJSON() as WorkspaceCalendarEventDto;
-      eventWrites.push(record);
       if (rejectNextEvent) {
         rejectNextEvent = false;
         return route.fulfill({ status: 400 });
       }
-      if (loseNextBeforeSave) {
-        loseNextBeforeSave = false;
-        return route.abort("connectionreset");
-      }
-      events.set(
-        record.uuid,
-        nextProviderTitle == null
-          ? record
-          : {
-              ...record,
-              payload: { ...record.payload, title: nextProviderTitle },
-            },
-      );
-      nextProviderTitle = undefined;
+      events.set(record.uuid, record);
       if (loseNextEventResponse) {
         loseNextEventResponse = false;
         return route.abort("connectionreset");
@@ -156,7 +139,6 @@ async function mockCalendar(page: Page) {
   return {
     calendars,
     events,
-    eventWrites,
     calls,
     rejectNext: () => {
       rejectNextEvent = true;
@@ -164,13 +146,6 @@ async function mockCalendar(page: Page) {
     loseNextResponse: () => {
       loseNextEventResponse = true;
       rejectNextEventDetail = true;
-    },
-    loseNextBeforeSave: () => {
-      loseNextBeforeSave = true;
-    },
-    loseNextResponseAfterProviderEdit: (title: string) => {
-      loseNextEventResponse = true;
-      nextProviderTitle = title;
     },
     requirePaging: () => {
       paginate = true;
@@ -627,12 +602,11 @@ test("calendar places event tooltips inside the viewport without overlapping tal
   const calendarId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
   api.calendars.set(calendarId, {
     uuid: calendarId,
-    name: "Imported fixture",
+    name: "Read-only fixture",
     primary: false,
     read_only: true,
-    external_account_uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   });
-  const longTitle = `Imported full day ${"UnbrokenTitle".repeat(37)}`;
+  const longTitle = `Read-only full day ${"UnbrokenTitle".repeat(37)}`;
   for (const [uuid, title, starts_at, ends_at] of [
     [
       "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
@@ -642,7 +616,7 @@ test("calendar places event tooltips inside the viewport without overlapping tal
     ],
     [
       "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
-      "Imported edge event",
+      "Read-only edge event",
       "2026-12-05T21:00:00Z",
       "2026-12-06T21:00:00Z",
     ],
@@ -657,8 +631,8 @@ test("calendar places event tooltips inside the viewport without overlapping tal
   await page.goto(calendarPagePath);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   const week = page.locator(".calendar-week");
-  const tall = week.getByRole("button", { name: /^Imported full day/ });
-  const edge = week.getByRole("button", { name: /^Imported edge event/ });
+  const tall = week.getByRole("button", { name: /^Read-only full day/ });
+  const edge = week.getByRole("button", { name: /^Read-only edge event/ });
 
   async function hoverVisiblePart(event: typeof tall) {
     const box = await event.boundingBox();
@@ -699,10 +673,10 @@ test("calendar places event tooltips inside the viewport without overlapping tal
 
   await expect(tall).toBeVisible();
   await hoverVisiblePart(tall);
-  const beforeScroll = await expectPlacement(tall, /^Imported full day/);
+  const beforeScroll = await expectPlacement(tall, /^Read-only full day/);
   if (!beforeScroll.panel) throw new Error("Event tooltip is missing");
   const topBeforeScroll = beforeScroll.panel.y;
-  const tallTooltip = page.getByRole("tooltip").filter({ hasText: /^Imported full day/ });
+  const tallTooltip = page.getByRole("tooltip").filter({ hasText: /^Read-only full day/ });
   expect(await tallTooltip.evaluate((panel) => panel.scrollWidth)).toBeLessThanOrEqual(
     await tallTooltip.evaluate((panel) => panel.clientWidth),
   );
@@ -712,7 +686,7 @@ test("calendar places event tooltips inside the viewport without overlapping tal
   });
   await expect.poll(async () => (await tall.boundingBox())?.y).toBeLessThan(0);
   await expect.poll(async () => (await tallTooltip.boundingBox())?.y).toBeLessThan(topBeforeScroll);
-  const afterScroll = await expectPlacement(tall, /^Imported full day/);
+  const afterScroll = await expectPlacement(tall, /^Read-only full day/);
   await testInfo.attach("tooltip after scroll", {
     body: await page.screenshot(),
     contentType: "image/png",
@@ -725,7 +699,7 @@ test("calendar places event tooltips inside the viewport without overlapping tal
   await page.setViewportSize({ width: 1180, height: 540 });
   await hoverVisiblePart(edge);
   await expect(week).toHaveAttribute("data-active-week", "2026-10-30");
-  const nearEdge = await expectPlacement(edge, /^Imported edge event/);
+  const nearEdge = await expectPlacement(edge, /^Read-only edge event/);
   await testInfo.attach("tooltip at right edge", {
     body: await page.screenshot(),
     contentType: "image/png",
@@ -807,23 +781,22 @@ test("calendar reads both pages and preserves a foreign organization route witho
   const api = await mockCalendar(page);
   await page.clock.setFixedTime(fixedTime);
   const ownerId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-  const importedId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const readOnlyId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
   api.calendars.set(ownerId, {
     uuid: ownerId,
     name: "Primary fixture",
     primary: true,
     read_only: false,
   });
-  api.calendars.set(importedId, {
-    uuid: importedId,
-    name: "Imported fixture",
+  api.calendars.set(readOnlyId, {
+    uuid: readOnlyId,
+    name: "Read-only fixture",
     primary: false,
-    read_only: false,
-    external_account_uuid: ownerId,
+    read_only: true,
   });
   for (const [uuid, calendar_uuid, title] of [
     ["cccccccc-cccc-4ccc-8ccc-cccccccccccc", ownerId, "First fixture meeting"],
-    ["dddddddd-dddd-4ddd-8ddd-dddddddddddd", importedId, "Second fixture meeting"],
+    ["dddddddd-dddd-4ddd-8ddd-dddddddddddd", readOnlyId, "Second fixture meeting"],
   ] as const) {
     api.events.set(uuid, {
       uuid,
@@ -838,7 +811,7 @@ test("calendar reads both pages and preserves a foreign organization route witho
   }
   api.requirePaging();
   await page.goto(calendarPagePath);
-  await expect(page.getByRole("checkbox", { name: "Imported fixture" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Read-only fixture" })).toBeVisible();
   await expect(page.getByRole("button", { name: /second fixture meeting/i }).first()).toBeVisible();
   expect(
     api.calls.some(
@@ -854,11 +827,11 @@ test("calendar reads both pages and preserves a foreign organization route witho
     .getByRole("button", { name: /second fixture meeting/i })
     .first()
     .click();
-  const imported = page.getByRole("complementary", { name: "Second fixture meeting" });
+  const readOnlyDetails = page.getByRole("complementary", { name: "Second fixture meeting" });
   await expect(
-    imported.getByRole("button", { name: /edit meeting|редактировать встречу/i }),
+    readOnlyDetails.getByRole("button", { name: /edit meeting|редактировать встречу/i }),
   ).toHaveCount(0);
-  await imported.getByRole("button", { name: /^(Close|Закрыть)$/i }).click();
+  await readOnlyDetails.getByRole("button", { name: /^(Close|Закрыть)$/i }).click();
   await page.getByRole("button", { name: /load more events|загрузить ещё события/i }).click();
   const nextFrom = await localMidnight(page, agendaPageDays);
   const nextTo = await localMidnight(page, 2 * agendaPageDays);
@@ -877,240 +850,50 @@ test("calendar reads both pages and preserves a foreign organization route witho
   expect(api.calls).toHaveLength(requestCount);
 });
 
-test("CalDAV connections remain independent and imported calendars stay readable when their catalog is denied", async ({
+test("calendar ignores linked calendars and their deep links on older servers", async ({
   authenticatedPage: page,
 }) => {
   const api = await mockCalendar(page);
-  const connectionTitle = /calendar connections|подключения календаря/i;
-  const connectLabel = /connect caldav|подключить caldav/i;
-  const passwordInput = /app password|пароль приложения/i;
-  const unavailableAccount = "11111111-1111-4111-8111-111111111101";
-  const local = "11111111-1111-4111-8111-111111111103";
-  const imported = "11111111-1111-4111-8111-111111111104";
-  const orphan = "11111111-1111-4111-8111-111111111105";
-  const accounts = new Map<
-    string,
-    {
-      uuid: string;
-      provider: "caldav";
-      settings: { url: string; username: string; password?: string };
-      disabled: boolean;
-      status: "new" | "syncing" | "active" | "error";
-      capabilities: string[];
-    }
-  >();
-  let denied = false;
-  const verifiedIds: string[] = [];
-  const methods: string[] = [];
-  await page.route(/\/external_accounts(?:\/|\?)/, async (route) => {
-    const request = route.request();
+  const externalRequests: string[] = [];
+  page.on("request", (request) => {
     const url = new URL(request.url());
-    const method = request.method();
-    const id = url.pathname.split("/").at(-1);
-    if (method === "GET" && url.searchParams.get("provider") === "caldav") {
-      return denied
-        ? route.fulfill({ status: 403 })
-        : route.fulfill({ json: [...accounts.values()] });
-    }
-    if (method === "GET" && id && accounts.has(id)) {
-      verifiedIds.push(id);
-      return verifiedIds.length === 1
-        ? route.fulfill({ status: 503 })
-        : route.fulfill({ json: accounts.get(id) });
-    }
-    if (method === "POST") {
-      const body = request.postDataJSON() as {
-        uuid: string;
-        provider: string;
-        settings: { url: string; username: string; password: string };
-      };
-      if (body.provider !== "caldav") return route.fallback();
-      methods.push(method);
-      const { uuid, settings } = body;
-      const firstConnection = accounts.size === 0;
-      const record = {
-        uuid,
-        provider: "caldav" as const,
-        settings,
-        disabled: false,
-        status: firstConnection ? ("new" as const) : ("error" as const),
-        capabilities: ["calendar"],
-      };
-      const importedCalendarId = settings.username === "first-user" ? imported : orphan;
-      const calendar = api.calendars.get(importedCalendarId);
-      if (!calendar) throw new Error("Missing CalDAV calendar fixture");
-      api.calendars.set(importedCalendarId, { ...calendar, external_account_uuid: uuid });
-      accounts.set(uuid, record);
-      return firstConnection ? route.abort("failed") : route.fulfill({ status: 201, json: record });
-    }
-    if (method === "PUT") {
-      const record = id == null ? undefined : accounts.get(id);
-      if (record == null) return route.fallback();
-      methods.push(method);
-      const { disabled, settings } = request.postDataJSON() as {
-        disabled: boolean;
-        settings?: { password: string };
-      };
-      const next = {
-        ...record,
-        disabled,
-        status: disabled ? ("active" as const) : ("syncing" as const),
-      };
-      if (settings) next.settings = { ...next.settings, ...settings };
-      accounts.set(record.uuid, next);
-      return route.fulfill({ json: next });
-    }
-    return route.fallback();
+    if (
+      url.pathname.includes("/external_accounts") &&
+      url.searchParams.get("provider") === "caldav"
+    )
+      externalRequests.push(url.pathname);
   });
-  api.calendars.set(local, { uuid: local, name: "Local fixture", primary: true, read_only: false });
-  api.calendars.set(imported, {
-    uuid: imported,
-    name: "Team import",
-    primary: false,
+  const calendarId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const eventId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  api.calendars.set(calendarId, {
+    uuid: calendarId,
+    name: "Linked calendar",
+    primary: true,
     read_only: false,
-    external_account_uuid: unavailableAccount,
+    external_account_uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   });
-  api.calendars.set(orphan, {
-    uuid: orphan,
-    name: "Unlisted import",
-    primary: false,
-    read_only: true,
-    external_account_uuid: unavailableAccount,
+  api.events.set(eventId, {
+    uuid: eventId,
+    calendar_uuid: calendarId,
+    payload: {
+      kind: "event",
+      title: "Linked meeting",
+      starts_at: "2026-12-04T09:00:00Z",
+      ends_at: "2026-12-04T10:00:00Z",
+    },
   });
-
-  await page.goto(calendarPagePath);
-  await expect(page.getByRole("checkbox", { name: /unlisted import/i })).toBeVisible();
-  await page.getByRole("button", { name: connectionTitle }).click();
-  const manager = page.getByRole("dialog", { name: connectionTitle });
-  async function submitConnection(server: string, login: string) {
-    await manager.getByRole("button", { name: connectLabel }).click();
-    await manager
-      .getByRole("textbox", { name: /caldav server url|адрес сервера caldav/i })
-      .fill(`https://${server}/dav/?fixture=query-secret`);
-    await manager.getByRole("textbox", { name: /^(Username|Логин)$/i }).fill(login);
-    await manager.getByLabel(passwordInput).fill("fixture-app-password");
-    await manager.getByRole("button", { name: connectLabel }).click();
-  }
-  await submitConnection("one.example.test", "first-user");
-  await expect(manager.getByRole("alert")).toContainText(
-    /could not confirm|не удалось подтвердить/i,
-  );
-  await submitConnection("one.example.test", "first-user");
-  await expect(manager.getByLabel(passwordInput)).toHaveCount(0);
-  await submitConnection("two.example.test", "second-user");
-  for (const [server, login] of [
-    ["one.example.test", "first-user"],
-    ["two.example.test", "second-user"],
-  ] as const) {
-    await expect(manager.getByText(`${server} · ${login}`, { exact: true })).toBeVisible();
-    await expect(manager.getByLabel(passwordInput)).toHaveCount(0);
-    await expect(manager.getByText(/query-secret|fixture-app-password/i)).toHaveCount(0);
-  }
-  const firstRow = manager.getByRole("listitem").filter({ hasText: "first-user" });
-  const secondRow = manager.getByRole("listitem").filter({ hasText: "second-user" });
-  await expect(firstRow.getByRole("status")).toHaveText(/waiting to sync|ожидает синхронизации/i);
-  await expect(secondRow.getByRole("status")).toHaveText(/connection error|ошибка подключения/i);
-  await firstRow.getByRole("button", { name: /^(Disconnect|Отключить)$/i }).click();
-  await manager.getByRole("button", { name: /disconnect account|отключить аккаунт/i }).click();
-  await expect(firstRow.getByRole("status")).toHaveText(/^(Disconnected|Отключён)$/i);
-  await firstRow.getByRole("button", { name: /^(Reconnect|Подключить заново)$/i }).click();
-  await manager.getByLabel(passwordInput).fill("replacement-fixture-secret");
-  await manager
-    .getByRole("button", { name: /^(Reconnect|Подключить заново)$/i })
-    .filter({ visible: true })
-    .last()
-    .click();
-  await expect(firstRow.getByRole("status")).toHaveText(/^(Syncing|Синхронизация)$/i);
-  await expect(secondRow.getByRole("status")).toHaveText(/connection error|ошибка подключения/i);
-  expect(methods).toEqual(["POST", "POST", "PUT", "PUT"]);
-  const first = [...accounts.values()].find(
-    ({ settings }) => settings.username === "first-user",
-  )?.uuid;
-  if (!first) throw new Error("Missing connected CalDAV account");
-  expect(verifiedIds).toEqual([first, first]);
-  await manager.getByRole("button", { name: /^(Close|Закрыть)$/i }).click();
-  // Reload the catalog after the fixture provider links its calendars to the new account IDs.
-  await page.reload();
-  await expect(page.getByRole("button", { name: /one\.example\.test.*first-user/i })).toBeVisible();
+  await page.clock.setFixedTime(fixedTime);
+  await page.goto(`${calendarPagePath}?project=${E2E_PROJECT_ID}&event=${eventId}`);
   await expect(
-    page.getByRole("button", { name: /two\.example\.test.*second-user/i }),
+    page.getByText(/this event is no longer available|это событие больше недоступно/i),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: createMeeting })).toBeDisabled();
+  await expect(page.getByText("Linked calendar")).toHaveCount(0);
+  await expect(page.getByText("Linked meeting")).toHaveCount(0);
   await expect(
-    page.getByRole("checkbox", { name: /team import.*(?:read-only|только чтение)/i }),
-  ).toBeVisible();
-
-  const connected = accounts.get(first);
-  if (!connected) throw new Error("Missing connected CalDAV account");
-  accounts.set(first, { ...connected, status: "active" });
-  await page.getByRole("button", { name: connectionTitle }).click();
-  await manager.getByRole("button", { name: /refresh connections|обновить подключения/i }).click();
-  await expect(firstRow.getByRole("status")).toHaveText(/^(Connected|Подключён)$/i);
-  await manager.getByRole("button", { name: /^(Close|Закрыть)$/i }).click();
-  await expect(
-    page.getByRole("checkbox", { name: /team import.*(?:new events only|только новые события)/i }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: createMeeting }).click();
-  const editor = page.getByRole("dialog", { name: newMeeting });
-  await editor.getByRole("combobox", { name: /^(Calendar|Календарь)$/i }).click();
-  await expect(editor.getByRole("option", { name: "Unlisted import" })).toHaveCount(0);
-  await editor.getByRole("option", { name: "Team import" }).click();
-  await editor.getByRole("textbox", { name: /^(Title|Название)$/i }).fill("Imported event draft");
-  api.loseNextBeforeSave();
-  await editor.getByRole("button", { name: createMeeting }).click();
-  const retryOriginal = editor.getByRole("button", {
-    name: /retry original save|повторить исходное сохранение/i,
-  });
-  await expect(retryOriginal).toBeEnabled();
-  await expect(editor.getByRole("textbox", { name: /^(Title|Название)$/i })).toBeDisabled();
-  await retryOriginal.click();
-  const readOnlyEvent = page.getByRole("complementary", { name: "Imported event draft" });
-  await expect(readOnlyEvent).toBeVisible();
-  expect(api.eventWrites).toHaveLength(2);
-  expect(api.eventWrites[1]).toEqual(api.eventWrites[0]);
-  expect(api.eventWrites[1]?.calendar_uuid).toBe(imported);
-  await expect(
-    readOnlyEvent.getByRole("button", { name: /edit meeting|редактировать встречу/i }),
+    page.getByRole("button", { name: /calendar connections|подключения календаря/i }),
   ).toHaveCount(0);
-  await expect(
-    readOnlyEvent.getByRole("button", { name: /move event|перенести событие/i }),
-  ).toHaveCount(0);
-  await readOnlyEvent.getByRole("button", { name: /^(Close|Закрыть)$/i }).click();
-
-  await page.getByRole("button", { name: createMeeting }).click();
-  await editor.getByRole("combobox", { name: /^(Calendar|Календарь)$/i }).click();
-  await editor.getByRole("option", { name: "Team import" }).click();
-  const draftTitle = editor.getByRole("textbox", { name: /^(Title|Название)$/i });
-  const draftDescription = editor.getByRole("textbox", { name: /description|описание/i });
-  await draftTitle.fill("Calendar draft title");
-  await draftDescription.fill("Keep this text until I decide.");
-  api.loseNextResponseAfterProviderEdit("Provider event title");
-  await editor.getByRole("button", { name: createMeeting }).click();
-  await expect(editor.getByRole("alert")).toContainText(
-    /event with this ID already exists|событие с этим идентификатором уже существует/i,
-  );
-  await expect(draftTitle).toHaveValue("Calendar draft title");
-  await expect(draftDescription).toHaveValue("Keep this text until I decide.");
-  await expect(editor.getByRole("button", { name: createMeeting })).toBeDisabled();
-  await expect(retryOriginal).toHaveCount(0);
-  expect(api.eventWrites).toHaveLength(3);
-  await editor
-    .getByRole("button", { name: /open existing event|открыть найденное событие/i })
-    .click();
-  const found = page.getByRole("complementary", { name: "Provider event title" });
-  await expect(found).toBeVisible();
-  await expect(editor).toHaveCount(0);
-  expect(api.eventWrites).toHaveLength(3);
-  await found.getByRole("button", { name: /^(Close|Закрыть)$/i }).click();
-
-  denied = true;
-  await page.getByRole("button", { name: connectionTitle }).click();
-  await manager.getByRole("button", { name: /refresh connections|обновить подключения/i }).click();
-  await expect(manager.getByRole("alert")).toContainText(/could not load|не удалось загрузить/i);
-  await manager.getByRole("button", { name: /^(Close|Закрыть)$/i }).click();
-  await expect(page.getByRole("checkbox", { name: /team import/i })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: /unlisted import/i })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "Local fixture" })).toBeVisible();
-  await expect(page.getByRole("button", { name: createMeeting })).toBeEnabled();
+  expect(externalRequests).toEqual([]);
 });
 
 test("calendar links verify the active IAM project and preserve unrelated URL parameters on close", async ({
