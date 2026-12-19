@@ -6,6 +6,14 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-12-20
+
+### Changed
+
+- Calendar shows only internal Workspace calendars. CalDAV connections and
+  imported calendars are no longer available in the UI. Upgrade to Workspace
+  Backend 5.0.0 to stop server-side synchronization.
+
 ## [0.13.0] — 2026-12-19
 
 ### Changed
