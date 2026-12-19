@@ -6,6 +6,8 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.0] — 2026-12-19
+
 ### Changed
 
 - Remove Zulip account settings, sync controls and delivery badges. Messages already
