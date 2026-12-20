@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyWorkspaceCallInvite } from "~/applications/messenger/model/calls/workspace-call-invites.model";
 import {
   cancelPendingWorkspaceCall,
   closeWorkspaceCall,
@@ -11,6 +12,7 @@ import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.
 import { useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
 import { t } from "~/i18n/i18n";
 import { createSession, resetWorkspaceSessionScope } from "~/test/workspace-session.fixture";
+import { WorkspaceCallInvitesHost } from "./workspace-call-incoming.ui";
 import { WorkspaceCallHost, WorkspaceCallSidebar } from "./workspace-call.ui";
 
 const meet = {
@@ -180,6 +182,173 @@ afterEach(async () => {
 });
 
 describe("native topic calls", () => {
+  const incoming = {
+    uuid: "07000000-0000-4000-8000-000000000007",
+    meetUuid: second.uuid,
+    projectId: session.projectId,
+    inviterUuid: "08000000-0000-4000-8000-000000000008",
+    inviteeUuid: session.userUuid,
+    status: "ringing",
+    canJoin: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  } as const;
+
+  it.each(["missed", "accepted"] as const)(
+    "rejoins a %s invitation from the sidebar without opening a topic",
+    async (status) => {
+      const item = { ...incoming, status, ringUntil: new Date(Date.now() - 1000).toISOString() };
+      http.mockImplementation((url, init) => {
+        if (typeof url === "string" && url.startsWith("/api/workspace/v1/calls/invites/"))
+          return Promise.resolve(Response.json([]));
+        if (url === collection + second.uuid)
+          return Promise.resolve(new Response(null, { status: 404 }));
+        return Promise.resolve(successfulJoin(url, init));
+      });
+      applyWorkspaceCallInvite(session, item);
+      render(
+        <>
+          <WorkspaceCallSidebar />
+          <WorkspaceCallHost />
+        </>,
+      );
+      click("workspaceCall.history");
+      click(status === "missed" ? "workspaceCall.join" : "workspaceCall.rejoin");
+      await waitFor(() => expect(rtc.connect).toHaveBeenCalledOnce());
+      const init = http.mock.calls.find(([url]) => url === secondJoin)?.[1];
+      expect(jsonBody(init).invite_uuid).toBe(item.uuid);
+      expect(useWorkspaceCall.getState().call?.topicUuid).toBeNull();
+      expect(screen.queryByRole("button", { name: t("workspaceCall.invitePeople") })).toBeNull();
+    },
+  );
+
+  it("admits a guest by invitation without a topic, even if another device accepts while joining", async () => {
+    const invitation = { ...incoming, ringUntil: new Date(Date.now() + 30000).toISOString() };
+    const grant = Promise.withResolvers<Response>();
+    const permission = collection + second.uuid;
+    http.mockImplementation(async (url, init) => {
+      if (typeof url === "string" && url.startsWith("/api/workspace/v1/calls/invites/"))
+        return Response.json([]);
+      if (url === permission) return new Response(null, { status: 404 });
+      if (url === secondJoin) return grant.promise;
+      return successfulJoin(url, init);
+    });
+    render(
+      <>
+        <WorkspaceCallInvitesHost />
+        <WorkspaceCallHost />
+      </>,
+    );
+    act(() => applyWorkspaceCallInvite(session, invitation));
+    click("call.accept");
+    await waitFor(() => expect(http.mock.calls.some(([url]) => url === secondJoin)).toBe(true));
+    expect(http.mock.calls.some(([url]) => url === permission || url === collection)).toBe(false);
+    const init = http.mock.calls.find(([url]) => url === secondJoin)?.[1];
+    expect(jsonBody(init)).toEqual({
+      device_uuid: expect.any(String),
+      invite_uuid: invitation.uuid,
+    });
+    act(() => applyWorkspaceCallInvite(session, { ...invitation, status: "accepted" }));
+    // Chat navigation may unmount an unrelated conversation while joining a guest call.
+    act(cancelPendingWorkspaceCall);
+    expect(useWorkspaceCall.getState().call?.inviteUuid).toBe(invitation.uuid);
+    grant.resolve(successfulJoin(secondJoin, init));
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+    await waitFor(() => expect(http.mock.calls.some(([url]) => url === permission)).toBe(true));
+    expect(useWorkspaceCall.getState().call).toMatchObject({
+      meetUuid: second.uuid,
+      topicUuid: null,
+      canInvite: false,
+    });
+    expect(screen.queryByRole("button", { name: t("workspaceCall.invitePeople") })).toBeNull();
+    expect(screen.queryByText(t("call.incomingCall"))).toBeNull();
+    expect(rtc.dispose).not.toHaveBeenCalled();
+  });
+
+  it("accepts a new invitation to the same meeting after the previous join failed", async () => {
+    const first = { ...incoming, ringUntil: new Date(Date.now() + 30000).toISOString() };
+    const next = {
+      ...first,
+      uuid: crypto.randomUUID(),
+      createdAt: new Date(Date.now() + 1).toISOString(),
+    };
+    const attempts: (string | undefined)[] = [];
+    http.mockImplementation((url, init) => {
+      if (url === secondJoin) {
+        attempts.push(jsonBody(init).invite_uuid);
+        if (attempts.length === 1) return Promise.resolve(new Response(null, { status: 503 }));
+      }
+      if (url === collection + second.uuid)
+        return Promise.resolve(new Response(null, { status: 404 }));
+      return Promise.resolve(successfulJoin(url, init));
+    });
+    renderCall();
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+    act(() => applyWorkspaceCallInvite(session, first));
+    click("call.accept");
+    await screen.findByText(t("workspaceCall.unavailable"));
+    act(() => {
+      applyWorkspaceCallInvite(session, { ...first, status: "cancelled", canJoin: false });
+      applyWorkspaceCallInvite(session, next);
+    });
+    click("call.accept");
+    await waitFor(() => expect(attempts).toEqual([first.uuid, next.uuid]));
+    await waitFor(() => expect(rtc.connect).toHaveBeenCalledTimes(2));
+    expect(useWorkspaceCall.getState().call?.inviteUuid).toBe(next.uuid);
+    expect(useWorkspaceCall.getState().background[0]?.meetUuid).toBe(meet.uuid);
+    expect(rtc.audio).toHaveBeenCalledOnce();
+    expect(rtc.dispose).not.toHaveBeenCalled();
+    expect(screen.queryByText(t("workspaceCall.unavailable"))).toBeNull();
+  });
+
+  it("recovers invite controls after a transient visibility failure without joining twice", async () => {
+    let checks = 0;
+    http.mockImplementation((url, init) => {
+      if (url === collection + second.uuid && ++checks === 1)
+        return Promise.resolve(new Response(null, { status: 503 }));
+      return Promise.resolve(successfulJoin(url, init));
+    });
+    render(<WorkspaceCallHost />);
+    act(() => {
+      openWorkspaceCall(session, {
+        topicUuid: null,
+        meetUuid: second.uuid,
+        inviteUuid: incoming.uuid,
+      });
+    });
+    await waitFor(() => expect(checks).toBe(1));
+    expect(screen.queryByRole("button", { name: t("workspaceCall.invitePeople") })).toBeNull();
+    expect(
+      await screen.findByRole(
+        "button",
+        { name: t("workspaceCall.invitePeople") },
+        { timeout: 3000 },
+      ),
+    ).toBeVisible();
+    expect(http.mock.calls.filter(([url]) => url === secondJoin)).toHaveLength(1);
+    expect(rtc.dispose).not.toHaveBeenCalled();
+  });
+
+  it("keeps the first call live and its microphone private when answering a second call", async () => {
+    renderCall();
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+    act(() =>
+      applyWorkspaceCallInvite(session, {
+        ...incoming,
+        ringUntil: new Date(Date.now() + 30000).toISOString(),
+      }),
+    );
+    expect(screen.getByText(t("call.incomingCall"))).toBeVisible();
+    click("call.accept");
+    await waitFor(() => expect(useWorkspaceCall.getState().call?.canInvite).toBe(true));
+    expect(useWorkspaceCall.getState().call?.meetUuid).toBe(second.uuid);
+    expect(useWorkspaceCall.getState().background[0]?.meetUuid).toBe(meet.uuid);
+    expect(screen.getByRole("button", { name: t("workspaceCall.invitePeople") })).toBeVisible();
+    expect(rtc.audio).toHaveBeenCalledOnce();
+    expect(rtc.publish).toHaveBeenCalledOnce();
+    expect(rtc.dispose).not.toHaveBeenCalled();
+  });
+
   it("keeps the existing local tracks and remote audio through minimize, room updates and restore", async () => {
     const audio = { attach: vi.fn(), detach: vi.fn() };
     const camera = { stop: vi.fn() };

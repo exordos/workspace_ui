@@ -21,8 +21,9 @@ import { ensureChatDeviceIdentity } from "../crypto/chat-crypto-resources.lib";
 import type { CallMedia, CallRoomState, WorkspaceCallRoom } from "./workspace-call-room.lib";
 
 interface CallRequest {
-  readonly topicUuid: string;
+  readonly topicUuid: string | null;
   readonly meetUuid?: string;
+  readonly inviteUuid?: string;
   readonly title?: string;
 }
 
@@ -30,6 +31,7 @@ export type CallError = "ended" | "access" | "unavailable" | "disconnected" | "b
 
 export interface WorkspaceCallView extends CallRequest {
   ownerKey: string;
+  canInvite?: boolean;
   error?: CallError;
   room?: CallRoomState;
   connectedAt?: number;
@@ -57,7 +59,7 @@ function checkCurrent(runtime: WorkspaceRuntimeContext, signal?: AbortSignal) {
   }
 }
 
-function callOptions(runtime: WorkspaceRuntimeContext, signal?: AbortSignal) {
+export function callOptions(runtime: WorkspaceRuntimeContext, signal?: AbortSignal) {
   checkCurrent(runtime, signal);
   return buildWorkspaceRequestOptions(
     runtime,
@@ -103,9 +105,15 @@ function callError(error: unknown): CallError {
 
 async function resolveMeet(
   options: WorkspaceClientOptions,
-  { topicUuid, meetUuid }: CallRequest,
+  { topicUuid, meetUuid, inviteUuid }: CallRequest,
   createUuid: string,
 ) {
+  // An invitation grants access to the exact meeting, never to its topic or metadata.
+  if (inviteUuid || topicUuid === null) {
+    return inviteUuid && meetUuid && topicUuid === null
+      ? { uuid: meetUuid, createdAt: undefined }
+      : null;
+  }
   if (meetUuid != null) {
     const meet = await getMeet(options, meetUuid);
     return meet?.topicUuid === topicUuid ? meet : null;
@@ -133,11 +141,13 @@ function createSession(
   const controller = new AbortController();
   const { signal } = controller;
   const ownerKey = workspaceRuntimeOwnerKey(runtime);
+  let canInvite = request.topicUuid !== null;
   let createdAt: string | undefined;
   let selected = request;
   let joinedDevice: { id: string; etag: string } | undefined;
   let room: WorkspaceCallRoom | undefined;
   let connectedAt: number | undefined;
+  let visibilityRetry: number | undefined;
 
   function current() {
     return !isWorkspaceRuntimeRequestInvalidated(runtime, getRuntime, signal);
@@ -145,7 +155,7 @@ function createSession(
 
   function show(view: Partial<WorkspaceCallView>) {
     if (!current()) return;
-    const next = { ...selected, meetUuid: id, createdAt, ownerKey, ...view };
+    const next = { ...selected, meetUuid: id, createdAt, ownerKey, canInvite, ...view };
     useWorkspaceCall.setState(({ call, background, minimized }) => {
       if (call?.meetUuid === id) {
         return { call: next, minimized: view.room != null && minimized };
@@ -155,6 +165,7 @@ function createSession(
   }
 
   function fail(error: CallError) {
+    window.clearTimeout(visibilityRetry);
     room?.close();
     room = undefined;
     // A disconnected room may already have been replaced by another client.
@@ -172,6 +183,7 @@ function createSession(
   function close() {
     if (signal.aborted) return;
     controller.abort();
+    window.clearTimeout(visibilityRetry);
     unsubscribe();
     window.removeEventListener("pagehide", close);
     room?.close();
@@ -211,6 +223,40 @@ function createSession(
   });
   window.addEventListener("pagehide", close);
 
+  async function checkInviteAccess(joinedRoom: WorkspaceCallRoom, delay = 1000) {
+    if (!current() || joinedRoom !== room) return;
+    try {
+      // A guest gets a definitive 404 (null). Only retry a failed lookup.
+      const visible = await readWorkspaceMeet(
+        runtime,
+        id,
+        AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+      );
+      if (!visible || !current() || joinedRoom !== room) return;
+      canInvite = true;
+      useWorkspaceCall.setState(({ call, background }) => ({
+        call: call?.meetUuid === id ? { ...call, canInvite } : call,
+        background: background.map((item) =>
+          item.meetUuid === id ? { ...item, canInvite } : item,
+        ),
+      }));
+    } catch (error) {
+      if (!current() || joinedRoom !== room) return;
+      if (
+        error instanceof MessengerApiError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408 &&
+        error.status !== 429
+      )
+        return;
+      visibilityRetry = window.setTimeout(
+        () => void checkInviteAccess(joinedRoom, Math.min(delay * 2, 30000)),
+        delay,
+      );
+    }
+  }
+
   async function start() {
     if (!current()) return;
     if (useJitsiCallStore.getState().activeCall) {
@@ -244,6 +290,7 @@ function createSession(
         { ...options, signal: AbortSignal.timeout(15000) },
         meet.uuid,
         deviceId,
+        selected.inviteUuid,
       );
       pendingGrants.set(key, admission);
       let access;
@@ -268,6 +315,7 @@ function createSession(
         runtime.userUuid + ":" + deviceId,
         startMicrophone,
       );
+      if (selected.inviteUuid && room) void checkInviteAccess(room);
     } catch (error) {
       if (current()) fail(callError(error));
     }
@@ -302,12 +350,15 @@ export function openWorkspaceCall(
   request: CallRequest,
 ): "busy" | undefined {
   if (isWorkspaceRuntimeRequestInvalidated(runtime, getRuntime)) return;
-  const { call } = useWorkspaceCall.getState();
   const id = request.meetUuid ?? crypto.randomUUID();
+  const previous = useWorkspaceCall.getState().call;
+  // A failed attempt retains its original invite. Rejoin with the selected one.
+  if (request.inviteUuid && previous?.error && previous.meetUuid === id) closeWorkspaceCall();
   if (sessions.has(id)) {
     restoreWorkspaceCall(id);
     return;
   }
+  const { call } = useWorkspaceCall.getState();
   if (call && !call.room) return "busy";
   const session = createSession(runtime, request, id, !call);
   sessions.set(id, session);
@@ -331,7 +382,8 @@ export function restoreWorkspaceCall(id: string) {
 
 export function cancelPendingWorkspaceCall() {
   const { call } = useWorkspaceCall.getState();
-  if (call && !call.room && !call.error) closeWorkspaceCall();
+  // Only a topic-initiated join belongs to the conversation being unmounted.
+  if (call && !call.inviteUuid && !call.room && !call.error) closeWorkspaceCall();
 }
 
 export function retryWorkspaceCall() {

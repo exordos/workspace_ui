@@ -1,9 +1,18 @@
 import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
+import {
+  adaptWorkspaceCallInvite,
+  isWorkspaceCallInviteDto,
+  type WorkspaceCallInvite,
+} from "./call-invite.lib";
 import { MessengerApiError } from "./messenger-client";
+import { paginationParams, parsePaginationHeaders } from "./messenger-transport.internal";
 import { workspaceGetJsonResult, workspaceWriteJsonResult } from "./workspace-client";
 import type { WorkspaceClientOptions } from "./workspace-client";
 
+export type { WorkspaceCallInvite } from "./call-invite.lib";
+
 const MEETS = "/calls/meets/";
+const INVITES = "/calls/invites/";
 
 export interface WorkspaceMeet {
   readonly uuid: string;
@@ -68,13 +77,111 @@ export async function createMeet(options: WorkspaceClientOptions, topicUuid: str
   return parseMeet(data, options, { uuid, topicUuid });
 }
 
-export async function joinMeet(options: WorkspaceClientOptions, uuid: string, deviceUuid: string) {
+interface InviteFilter {
+  meetUuid?: string;
+  inviteeUuid?: string;
+  status?: WorkspaceCallInvite["status"];
+}
+
+function parseInvite(
+  value: unknown,
+  options: WorkspaceClientOptions,
+  expected: InviteFilter & { uuid?: string },
+): WorkspaceCallInvite {
+  if (
+    !isWorkspaceCallInviteDto(value) ||
+    value.project_id !== options.projectId ||
+    (expected.uuid != null && expected.uuid !== value.uuid) ||
+    (expected.meetUuid != null && expected.meetUuid !== value.meet_uuid) ||
+    (expected.inviteeUuid != null && expected.inviteeUuid !== value.invitee_uuid) ||
+    (expected.status != null && expected.status !== value.status)
+  ) {
+    throw new TypeError("Invalid call invitation");
+  }
+  return adaptWorkspaceCallInvite(value);
+}
+
+export async function listCallInvites(options: WorkspaceClientOptions, query: InviteFilter = {}) {
+  const invites: WorkspaceCallInvite[] = [];
+  const markers = new Set<string>();
+  let pageMarker: string | undefined;
+  do {
+    const { data, headers } = await workspaceGetJsonResult(INVITES, options, {
+      meet_uuid: query.meetUuid,
+      invitee_uuid: query.inviteeUuid,
+      status: query.status,
+      ...paginationParams({ pageMarker, pageLimit: 100 }),
+    });
+    if (!Array.isArray(data)) throw new TypeError("Invalid call invitation list");
+    for (const item of data) invites.push(parseInvite(item, options, query));
+    pageMarker = parsePaginationHeaders(headers).nextPageMarker ?? undefined;
+    if (pageMarker && markers.has(pageMarker)) throw new TypeError("Repeated invitation cursor");
+    if (pageMarker) markers.add(pageMarker);
+  } while (pageMarker);
+  return invites;
+}
+
+export async function getCallInvite(options: WorkspaceClientOptions, uuid: string) {
+  if (!isWorkspaceUuid(uuid)) throw new TypeError("Invalid call invitation reference");
+  try {
+    const { data } = await workspaceGetJsonResult(INVITES + uuid, options);
+    return parseInvite(data, options, { uuid });
+  } catch (error) {
+    if (error instanceof MessengerApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function createCallInvite(
+  options: WorkspaceClientOptions,
+  request: Pick<WorkspaceCallInvite, "uuid" | "meetUuid" | "inviteeUuid">,
+) {
+  const { data } = await workspaceWriteJsonResult("POST", INVITES, options, {
+    uuid: request.uuid,
+    meet_uuid: request.meetUuid,
+    invitee_uuid: request.inviteeUuid,
+  });
+  return parseInvite(data, options, request);
+}
+
+async function updateInvite(
+  options: WorkspaceClientOptions,
+  uuid: string,
+  action: "decline" | "cancel",
+) {
+  if (!isWorkspaceUuid(uuid)) throw new TypeError("Invalid call invitation reference");
+  await workspaceWriteJsonResult(
+    "POST",
+    INVITES + uuid + "/actions/" + action + "/invoke",
+    options,
+    {},
+  );
+}
+
+export function declineCallInvite(options: WorkspaceClientOptions, uuid: string) {
+  return updateInvite(options, uuid, "decline");
+}
+
+export function cancelCallInvite(options: WorkspaceClientOptions, uuid: string) {
+  return updateInvite(options, uuid, "cancel");
+}
+
+export async function joinMeet(
+  options: WorkspaceClientOptions,
+  uuid: string,
+  deviceUuid: string,
+  inviteUuid?: string,
+) {
+  if (!isWorkspaceUuid(uuid) || (inviteUuid !== undefined && !isWorkspaceUuid(inviteUuid))) {
+    throw new TypeError("Invalid call reference");
+  }
   const { data, headers } = await workspaceWriteJsonResult(
     "POST",
     MEETS + uuid + "/actions/join/invoke",
     options,
     {
       device_uuid: deviceUuid,
+      invite_uuid: inviteUuid,
     },
   );
   const result = data as Record<string, unknown> | null;

@@ -152,10 +152,31 @@ it in `If-Match` on leave. A delayed request from another tab cannot disconnect
 a newer admission. Incoming Jitsi invitations are suppressed while a native
 call is open, including when minimized.
 
-Leaving the conversation cancels a pending connection. Closing the dialog, leaving
+Leaving the conversation cancels a pending topic connection. Closing the dialog, leaving
 the call or changing sessions releases local media and requests leave for this device
 only. Logout and page exit close every room on this device. The server closes a room
 after 60 consecutive seconds without any connected devices.
+
+### Invitations
+
+Connected topic members can invite project users from the call controls. The
+[picker](../packages/web/src/applications/messenger/features/calls/workspace-call-invite.ui.tsx)
+excludes people already connected or ringing. Each invitation has a separate
+UUID. The sender can cancel it from the ringing tile.
+
+The [invitation model](../packages/web/src/applications/messenger/model/calls/workspace-call-invites.model.ts)
+merges personal history and realtime events under the selected account and project.
+The [incoming alert](../packages/web/src/applications/messenger/features/calls/workspace-call-incoming.ui.tsx)
+uses the existing notification sound preference and stops at the server's
+`ring_until`. Missed and answered calls appear in the left sidebar. The server
+decides whether each invitation still allows joining.
+
+An invitation joins its exact meeting with `invite_uuid` and the current device UUID.
+It does not grant chat access. A guest needs no topic, and navigating between
+conversations cannot cancel the join. After connection the client checks meeting
+visibility to decide whether it can offer invitations. A 404 there leaves the
+guest connected. Answering on another device stops alerts without cancelling
+connections already in progress.
 
 The [room stories](../packages/web/src/applications/messenger/features/calls/workspace-call.stories.tsx)
 use synthetic video. Check real microphone, camera, reconnection and timeout

@@ -1,4 +1,5 @@
 import { isWorkspaceCalendarRealtimeEvent } from "./calendar-realtime.lib";
+import { isCallInviteChange, type WorkspaceCallInviteRealtimeEvent } from "./call-invite.lib";
 import { decodeMailRealtimeChange, type WorkspaceMailRealtimeEvent } from "./mail-realtime.lib";
 import type { WorkspaceCalendarRealtimeEvent } from "./calendar-realtime.lib";
 
@@ -582,6 +583,7 @@ export interface WorkspaceMessengerServerSettingsDto {
 export type WorkspaceRealtimeEvent =
   | WorkspaceMailRealtimeEvent
   | WorkspaceCalendarRealtimeEvent
+  | WorkspaceCallInviteRealtimeEvent
   | {
       epoch_version: WorkspaceMessengerEpochVersion;
       type: "message";
@@ -1561,6 +1563,8 @@ export function isWorkspaceRealtimeEvent(value: unknown): value is WorkspaceReal
   }
 
   switch (value.type) {
+    case "call_invite":
+      return isCallInviteChange(value);
     case "calendar":
       return isWorkspaceCalendarRealtimeEvent(value);
     case "mail":
