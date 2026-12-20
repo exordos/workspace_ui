@@ -32,6 +32,7 @@
   }
 
   &[data-bookmark-position="block"] {
+    & [data-workspace-call-card] > :first-child,
     & > [data-workspace-jitsi-card] > :first-child,
     & > [data-encrypted-message-placeholder],
     & .workspace-poll-container > :first-child > .workspace-poll-question-title,
@@ -150,4 +151,15 @@
   @media (prefers-reduced-motion: reduce) {
     --bookmark-duration: 0ms;
   }
+}
+
+/* The muted chat labels lose contrast on the tinted call surface. */
+[data-payload-kind="call"]
+  :is([data-peer-author-label], [data-topic-label], [data-message-time], [data-call-status]) {
+  color: color-mix(in srgb, var(--color-text-primary) 75%, var(--color-msg-call-bg));
+}
+
+[data-payload-kind="call"] [data-topic-label] {
+  border-inline-start: 2px solid var(--color-accent);
+  padding-inline-start: 6px;
 }

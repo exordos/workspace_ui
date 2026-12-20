@@ -13,7 +13,7 @@ import type {
 } from "./messenger.types";
 
 const DEFAULT_MESSENGER_WEBSOCKET_PATH = "/api/workspace/v1/events/ws";
-const MESSENGER_WEBSOCKET_PROTOCOL = "workspace.events.v1";
+const EVENT_PROTOCOLS = ["workspace.events.v1.calls", "workspace.events.v1"];
 
 export interface BuildMessengerWebSocketUrlOptions {
   baseUrl?: string;
@@ -49,11 +49,9 @@ export function buildMessengerWebSocketUrl({
 }
 
 export function buildMessengerWebSocketProtocols(accessToken: string): string[] {
-  // Первый protocol выбирает версию realtime-событий, второй несёт Bearer-токен для сервера.
+  // Older servers can still select the original protocol.
   const bearerProtocol = getMessengerWebSocketBearerProtocol(accessToken);
-  return bearerProtocol == null
-    ? [MESSENGER_WEBSOCKET_PROTOCOL]
-    : [MESSENGER_WEBSOCKET_PROTOCOL, bearerProtocol];
+  return bearerProtocol == null ? [...EVENT_PROTOCOLS] : [...EVENT_PROTOCOLS, bearerProtocol];
 }
 
 // В runtime приходят строки из WebSocket, а в тестах удобнее передавать готовые объекты.

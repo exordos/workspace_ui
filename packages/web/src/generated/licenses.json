@@ -707,6 +707,13 @@
     "publisher": "Bramus Van Damme"
   },
   {
+    "name": "@bufbuild/protobuf",
+    "version": "1.10.1",
+    "license": "(Apache-2.0 AND BSD-3-Clause)",
+    "repository": "https://github.com/bufbuild/protobuf-es",
+    "publisher": ""
+  },
+  {
     "name": "@cacheable/memory",
     "version": "2.2.0",
     "license": "MIT",
@@ -1489,6 +1496,20 @@
     "license": "MIT",
     "repository": "https://github.com/jaredwray/keyv",
     "publisher": "Jared Wray"
+  },
+  {
+    "name": "@livekit/mutex",
+    "version": "1.1.1",
+    "license": "Apache-2.0",
+    "repository": "https://github.com/livekit/ts-mutex",
+    "publisher": ""
+  },
+  {
+    "name": "@livekit/protocol",
+    "version": "1.56.0",
+    "license": "Apache-2.0",
+    "repository": "https://github.com/livekit/protocol",
+    "publisher": "LiveKit"
   },
   {
     "name": "@malept/cross-spawn-promise",
@@ -2674,6 +2695,13 @@
     "publisher": ""
   },
   {
+    "name": "@types/dom-mediacapture-record",
+    "version": "1.0.22",
+    "license": "MIT",
+    "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped",
+    "publisher": ""
+  },
+  {
     "name": "@types/esrecurse",
     "version": "4.3.1",
     "license": "MIT",
@@ -2795,6 +2823,13 @@
   {
     "name": "@types/responselike",
     "version": "1.0.3",
+    "license": "MIT",
+    "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped",
+    "publisher": ""
+  },
+  {
+    "name": "@types/sdp-transform",
+    "version": "2.15.0",
     "license": "MIT",
     "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped",
     "publisher": ""
@@ -4942,6 +4977,13 @@
     "publisher": "Arnout Kazemier"
   },
   {
+    "name": "events",
+    "version": "3.3.0",
+    "license": "MIT",
+    "repository": "https://github.com/Gozala/events",
+    "publisher": "Irakli Gozalishvili"
+  },
+  {
     "name": "execa",
     "version": "5.0.0",
     "license": "MIT",
@@ -6244,6 +6286,13 @@
     "publisher": ""
   },
   {
+    "name": "jose",
+    "version": "6.3.1",
+    "license": "MIT",
+    "repository": "https://github.com/panva/jose",
+    "publisher": "Filip Skokan"
+  },
+  {
     "name": "js-tokens",
     "version": "10.0.2",
     "license": "MIT",
@@ -6587,6 +6636,13 @@
     "publisher": "Andrey Okonetchnikov"
   },
   {
+    "name": "livekit-client",
+    "version": "2.26.3",
+    "license": "Apache-2.0",
+    "repository": "https://github.com/livekit/client-sdk-js",
+    "publisher": "LiveKit"
+  },
+  {
     "name": "load-json-file",
     "version": "4.0.0",
     "license": "MIT",
@@ -6671,6 +6727,13 @@
     "publisher": "Sindre Sorhus"
   },
   {
+    "name": "loglevel",
+    "version": "1.9.2",
+    "license": "MIT",
+    "repository": "https://github.com/pimterry/loglevel",
+    "publisher": "Tim Perry"
+  },
+  {
     "name": "loose-envify",
     "version": "1.4.0",
     "license": "MIT",
@@ -6725,6 +6788,13 @@
     "license": "MIT",
     "repository": "https://github.com/pieroxy/lz-string",
     "publisher": "pieroxy"
+  },
+  {
+    "name": "machina",
+    "version": "7.0.1",
+    "license": "MIT",
+    "repository": "https://github.com/ifandelse/machina.js",
+    "publisher": "Jim Cowart"
   },
   {
     "name": "magic-string",
@@ -8680,6 +8750,20 @@
     "publisher": "Michael Schmidt"
   },
   {
+    "name": "sdp",
+    "version": "3.2.3",
+    "license": "MIT",
+    "repository": "https://github.com/fippo/sdp",
+    "publisher": "Philipp Hancke"
+  },
+  {
+    "name": "sdp-transform",
+    "version": "2.15.0",
+    "license": "MIT",
+    "repository": "https://github.com/clux/sdp-transform",
+    "publisher": "Eirik Albrigtsen"
+  },
+  {
     "name": "semver",
     "version": "5.7.3",
     "license": "ISC",
@@ -9618,6 +9702,13 @@
     "publisher": "Jordan Harband"
   },
   {
+    "name": "typed-emitter",
+    "version": "2.1.0",
+    "license": "MIT",
+    "repository": "https://github.com/andywer/typed-emitter",
+    "publisher": "Andy Wermke"
+  },
+  {
     "name": "typedarray",
     "version": "0.0.6",
     "license": "MIT",
@@ -9945,6 +10036,13 @@
     "license": "MIT",
     "repository": "https://github.com/sysgears/webpack-virtual-modules",
     "publisher": "SysGears INC"
+  },
+  {
+    "name": "webrtc-adapter",
+    "version": "9.0.6",
+    "license": "BSD-3-Clause",
+    "repository": "https://github.com/webrtchacks/adapter",
+    "publisher": ""
   },
   {
     "name": "whatwg-mimetype",

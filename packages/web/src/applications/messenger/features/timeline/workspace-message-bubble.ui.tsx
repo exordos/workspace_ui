@@ -5,6 +5,7 @@ import {
 } from "~/applications/messenger/features/decrypted-message/message-presentation.hook";
 import type { MessengerMessage } from "~/applications/messenger/model/messenger.types";
 import { WorkspacePollMessageBubble } from "../polls/workspace-poll-message-bubble.ui";
+import { WorkspaceCallMessageBubble } from "./workspace-call-message-bubble.ui";
 import { WorkspaceEncryptedMessageBubble } from "./workspace-encrypted-message-bubble.ui";
 import { WorkspaceMessageContentBubble } from "./workspace-message-content-bubble.ui";
 import type { WorkspaceMessageBubbleProps } from "./workspace-message-bubble.types";
@@ -33,6 +34,10 @@ export const WorkspaceMessageBubble = React.memo(function WorkspaceMessageBubble
   const source = props.message.kind === "server" ? props.message.message : null;
   if (source == null || source.payload.kind === "markdown")
     return <WorkspaceMessageContentBubble {...props} />;
+  if (source.payload.kind === "call")
+    return (
+      <WorkspaceCallMessageBubble {...props} source={source} meetUuid={source.payload.meetUuid} />
+    );
   if (source.payload.kind === "poll")
     return <WorkspacePollMessageBubble {...props} source={source} />;
   if (source.payload.kind === "e2ee")

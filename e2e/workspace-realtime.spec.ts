@@ -269,7 +269,11 @@ test.describe("Workspace realtime @mock", () => {
     expect(firstSocketUrl.searchParams.get("epoch_generation")).toBe(
       BOOTSTRAP_CURSOR.epochGeneration,
     );
-    expect(socketProtocols[0]).toEqual(["workspace.events.v1", "bearer.e2e-realtime-access-token"]);
+    expect(socketProtocols[0]).toEqual([
+      "workspace.events.v1.calls",
+      "workspace.events.v1",
+      "bearer.e2e-realtime-access-token",
+    ]);
 
     await expect
       .poll(() =>

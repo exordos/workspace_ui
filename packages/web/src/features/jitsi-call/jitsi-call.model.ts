@@ -42,6 +42,7 @@ export type RequestOpenJitsiCallResult =
   | { status: "blocked-active"; activeCall: ActiveJitsiCall };
 
 interface JitsiCallStoreState {
+  nativeCallActive: boolean;
   activeCall: ActiveJitsiCall | null;
   focusRequestCount: number;
   incomingInvite: IncomingDmCallInvite | null;
@@ -90,6 +91,7 @@ const buildActiveCall = (payload: RequestOpenJitsiCallPayload): ActiveJitsiCall 
 };
 
 export const useJitsiCallStore = create<JitsiCallStoreState>((set, get) => ({
+  nativeCallActive: false,
   activeCall: null,
   focusRequestCount: 0,
   incomingInvite: null,
@@ -144,7 +146,7 @@ export const useJitsiCallStore = create<JitsiCallStoreState>((set, get) => ({
     if (current.lastIncomingMessageId === invite.messageId) {
       return;
     }
-    if (current.activeCall != null) {
+    if (current.activeCall != null || current.nativeCallActive) {
       logStoreAction("jitsiCall", "ingestIncomingInviteIgnored", {
         messageId: invite.messageId,
         reason: "activeCall",
@@ -172,7 +174,7 @@ export const useJitsiCallStore = create<JitsiCallStoreState>((set, get) => ({
     if (invite == null) return;
     const startWithVideoMuted = options?.startWithVideoMuted ?? true;
 
-    if (activeCall != null) {
+    if (activeCall != null || get().nativeCallActive) {
       logStoreAction("jitsiCall", "acceptIncomingInviteBlockedActive", {
         messageId: invite.messageId,
         startWithVideoMuted,

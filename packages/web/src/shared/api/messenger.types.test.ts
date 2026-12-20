@@ -247,6 +247,25 @@ function eventDto(payload: unknown) {
 }
 
 describe("Workspace messenger DTO guards", () => {
+  it("accepts only a call reference in REST and message.created cards", () => {
+    const payload = { kind: "call", meet_uuid: "01000000-0000-4000-8000-000000000001" };
+    const call = { ...messageDto, payload, poll_state: null };
+    expect(isWorkspaceMessengerMessageDto(call)).toBe(true);
+    expect(isWorkspaceMessengerEventDto(eventDto({ kind: "message.created", ...call }))).toBe(true);
+    for (const invalid of [
+      { kind: "call" },
+      { ...payload, meet_uuid: "bad" },
+      { ...payload, access_token: "unused" },
+      { ...payload, rtc_url: "wss://example.invalid" },
+    ]) {
+      const bad = { ...call, payload: invalid };
+      expect(isWorkspaceMessengerMessageDto(bad)).toBe(false);
+      expect(isWorkspaceMessengerEventDto(eventDto({ kind: "message.created", ...bad }))).toBe(
+        false,
+      );
+    }
+  });
+
   it("accepts resource DTOs from the backend contract", () => {
     expect(isWorkspaceMessengerStreamDto(streamDto)).toBe(true);
     expect(isWorkspaceMessengerStreamBindingDto(streamBindingDto)).toBe(true);

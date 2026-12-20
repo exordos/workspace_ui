@@ -513,7 +513,9 @@ const WorkspaceMessageListRow = React.memo(function WorkspaceMessageListRow({
       </article>
     );
   }
-  const rendersSelectionControl = selectionMode && serverMessage != null;
+  // Only the server can publish a call card. Bulk reply and forward need text snapshots.
+  const rendersSelectionControl =
+    selectionMode && serverMessage != null && serverMessage.payload.kind !== "call";
   const handleRowSelectionClick = (event: React.MouseEvent<HTMLElement>): void => {
     if (
       !rendersSelectionControl ||

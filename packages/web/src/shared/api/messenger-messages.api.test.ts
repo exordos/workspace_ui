@@ -153,6 +153,7 @@ describe("messenger messages API", () => {
     expect(init?.headers).toEqual({
       Accept: "application/json",
       Authorization: "Bearer access-token",
+      "x-workspace-call-cards": "1",
     });
   });
 

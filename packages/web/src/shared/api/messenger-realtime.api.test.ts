@@ -470,6 +470,7 @@ describe("messenger-realtime.api", () => {
       `wss://chat.example.com/api/workspace/v1/events/ws?last_epoch_version=125&epoch_generation=generation-a`,
     );
     expect(buildMessengerWebSocketProtocols("  access-token  ")).toEqual([
+      "workspace.events.v1.calls",
       "workspace.events.v1",
       "bearer.access-token",
     ]);

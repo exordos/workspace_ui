@@ -572,7 +572,7 @@ export async function sendMessengerE2eePayload({
   });
   if (!current()) return { status: "skipped", ownerKey: action.ownerKey, reason: "stale-owner" };
   const decodedResponse =
-    dto.payload.kind === "markdown" || dto.payload.kind === "poll"
+    dto.payload.kind === "markdown" || dto.payload.kind === "poll" || dto.payload.kind === "call"
       ? null
       : decodeChatE2eePayload(dto.payload);
   if (

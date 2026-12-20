@@ -1,0 +1,381 @@
+import { create } from "zustand";
+import { buildWorkspaceRequestOptions } from "~/entities/workspace-auth/workspace-auth.lib";
+import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
+import { useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
+import {
+  isWorkspaceRuntimeRequestInvalidated,
+  workspaceRuntimeOwnerKey,
+} from "~/platform/sessions/workspace-runtime.lib";
+import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
+import { MessengerApiError } from "~/shared/api/messenger-client";
+import {
+  createMeet,
+  listTopicMeets,
+  getMeet,
+  joinMeet,
+  leaveMeet,
+} from "~/shared/api/workspace-calls.api";
+import type { WorkspaceClientOptions } from "~/shared/api/workspace-client";
+import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
+import { ensureChatDeviceIdentity } from "../crypto/chat-crypto-resources.lib";
+import type { CallMedia, CallRoomState, WorkspaceCallRoom } from "./workspace-call-room.lib";
+
+interface CallRequest {
+  readonly topicUuid: string;
+  readonly meetUuid?: string;
+  readonly title?: string;
+}
+
+export type CallError = "ended" | "access" | "unavailable" | "disconnected" | "busy" | "failed";
+
+export interface WorkspaceCallView extends CallRequest {
+  ownerKey: string;
+  error?: CallError;
+  room?: CallRoomState;
+  connectedAt?: number;
+  createdAt?: string;
+}
+
+export const useWorkspaceCall = create<{
+  call: WorkspaceCallView | null;
+  background: readonly WorkspaceCallView[];
+  minimized: boolean;
+}>(() => ({ call: null, background: [], minimized: false }));
+
+// Incoming legacy calls bypass the chat header. Cover pending and minimized
+// native rooms, including invites already visible when the first one opens.
+useWorkspaceCall.subscribe(({ call }, previous) => {
+  if (Boolean(call) === Boolean(previous.call)) return;
+  useJitsiCallStore.setState({ nativeCallActive: Boolean(call), incomingInvite: null });
+});
+
+const getRuntime = () => useWorkspaceAuthStore.getState().getCurrentRuntimeContext();
+
+function checkCurrent(runtime: WorkspaceRuntimeContext, signal?: AbortSignal) {
+  if (isWorkspaceRuntimeRequestInvalidated(runtime, getRuntime, signal)) {
+    throw new DOMException("Call canceled", "AbortError");
+  }
+}
+
+function callOptions(runtime: WorkspaceRuntimeContext, signal?: AbortSignal) {
+  checkCurrent(runtime, signal);
+  return buildWorkspaceRequestOptions(
+    runtime,
+    {
+      fetchImpl: (url, init) => {
+        // Session refresh can yield to logout, account switch or explicit cancellation.
+        checkCurrent(runtime, signal);
+        return fetch(url, { ...init, cache: "no-store" });
+      },
+    },
+    signal,
+  );
+}
+
+export async function readWorkspaceMeet(
+  runtime: WorkspaceRuntimeContext,
+  meetUuid: string,
+  signal?: AbortSignal,
+) {
+  const meet = await getMeet(callOptions(runtime, signal), meetUuid);
+  checkCurrent(runtime, signal);
+  return meet;
+}
+
+export async function readTopicMeets(
+  runtime: WorkspaceRuntimeContext,
+  topicUuid: string,
+  signal?: AbortSignal,
+) {
+  const meet = await listTopicMeets(callOptions(runtime, signal), topicUuid);
+  checkCurrent(runtime, signal);
+  return meet;
+}
+
+function callError(error: unknown): CallError {
+  if (error instanceof MessengerApiError) {
+    if (error.status === 404) return "ended";
+    if (error.status === 403 || error.status === 401) return "access";
+    if (error.status === 503) return "unavailable";
+  }
+  return "failed";
+}
+
+async function resolveMeet(
+  options: WorkspaceClientOptions,
+  { topicUuid, meetUuid }: CallRequest,
+  createUuid: string,
+) {
+  if (meetUuid != null) {
+    const meet = await getMeet(options, meetUuid);
+    return meet?.topicUuid === topicUuid ? meet : null;
+  }
+  try {
+    return await createMeet(options, topicUuid, createUuid);
+  } catch (error) {
+    if (!(error instanceof MessengerApiError && error.status === 409)) throw error;
+    // A previous POST may have succeeded even if its response was lost.
+    const existing = await getMeet(options, createUuid);
+    return existing?.topicUuid === topicUuid ? existing : null;
+  }
+}
+
+// Controllers own credentials and media. The store exposes only room views.
+const sessions = new Map<string, ReturnType<typeof createSession>>();
+const pendingGrants = new Map<string, Promise<unknown>>();
+
+function createSession(
+  runtime: WorkspaceRuntimeContext,
+  request: CallRequest,
+  id: string,
+  startMicrophone: boolean,
+) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const ownerKey = workspaceRuntimeOwnerKey(runtime);
+  let createdAt: string | undefined;
+  let selected = request;
+  let joinedDevice: { id: string; etag: string } | undefined;
+  let room: WorkspaceCallRoom | undefined;
+  let connectedAt: number | undefined;
+
+  function current() {
+    return !isWorkspaceRuntimeRequestInvalidated(runtime, getRuntime, signal);
+  }
+
+  function show(view: Partial<WorkspaceCallView>) {
+    if (!current()) return;
+    const next = { ...selected, meetUuid: id, createdAt, ownerKey, ...view };
+    useWorkspaceCall.setState(({ call, background, minimized }) => {
+      if (call?.meetUuid === id) {
+        return { call: next, minimized: view.room != null && minimized };
+      }
+      return { background: background.map((item) => (item.meetUuid === id ? next : item)) };
+    });
+  }
+
+  function fail(error: CallError) {
+    room?.close();
+    room = undefined;
+    // A disconnected room may already have been replaced by another client.
+    if (error === "disconnected") joinedDevice = undefined;
+    else releaseGrant();
+    connectedAt = undefined;
+    if (useWorkspaceCall.getState().call?.meetUuid !== id) {
+      // Losing a background room must never replace the foreground conversation.
+      close();
+      return;
+    }
+    show({ error });
+  }
+
+  function close() {
+    if (signal.aborted) return;
+    controller.abort();
+    unsubscribe();
+    window.removeEventListener("pagehide", close);
+    room?.close();
+    room = undefined;
+    sessions.delete(id);
+    useWorkspaceCall.setState(({ call, background }) => {
+      if (call?.meetUuid !== id) {
+        return { background: background.filter((item) => item.meetUuid !== id) };
+      }
+      return {
+        call: background.at(-1) ?? null,
+        background: background.slice(0, -1),
+        minimized: background.length > 0,
+      };
+    });
+    releaseGrant();
+  }
+
+  function releaseGrant() {
+    const { meetUuid } = selected;
+    if (!meetUuid || !joinedDevice) return;
+    const { id: deviceId, etag } = joinedDevice;
+    joinedDevice = undefined;
+    // Use this login's captured credentials, never a new account's refresh.
+    const options = buildWorkspaceRequestOptions(runtime, undefined, AbortSignal.timeout(6000));
+    const key = meetUuid + ":" + deviceId;
+    const done = leaveMeet(options, meetUuid, deviceId, etag)
+      .catch(() => undefined)
+      .finally(() => {
+        if (pendingGrants.get(key) === done) pendingGrants.delete(key);
+      });
+    pendingGrants.set(key, done);
+  }
+
+  const unsubscribe = useWorkspaceAuthStore.subscribe(() => {
+    if (!current()) close();
+  });
+  window.addEventListener("pagehide", close);
+
+  async function start() {
+    if (!current()) return;
+    if (useJitsiCallStore.getState().activeCall) {
+      fail("busy");
+      return;
+    }
+    show({});
+    try {
+      const options = callOptions(runtime, AbortSignal.any([signal, AbortSignal.timeout(30000)]));
+      const meet = await resolveMeet(options, selected, id);
+      if (!current()) return;
+      if (!meet) {
+        fail("ended");
+        return;
+      }
+      // A retry after an RTC or join failure may only open this existing meet.
+      selected = { ...selected, meetUuid: meet.uuid };
+      createdAt = meet.createdAt;
+      const { deviceId } = await ensureChatDeviceIdentity(runtime, current);
+      if (!isWorkspaceUuid(deviceId) || deviceId[14] !== "4")
+        throw new TypeError("Invalid call device");
+      const { createWorkspaceCallRoom } = await import("./workspace-call-room.lib");
+      const key = meet.uuid + ":" + deviceId;
+      while (pendingGrants.has(key)) {
+        await pendingGrants.get(key)?.catch(() => undefined);
+      }
+      if (!current()) return;
+      // The fetch wrapper still checks cancellation before dispatch and retry.
+      // After dispatch, keep the reply alive to release its exact grant on close.
+      const admission = joinMeet(
+        { ...options, signal: AbortSignal.timeout(15000) },
+        meet.uuid,
+        deviceId,
+      );
+      pendingGrants.set(key, admission);
+      let access;
+      try {
+        access = await admission;
+        joinedDevice = { id: deviceId, etag: access.etag };
+        if (!current()) return releaseGrant();
+      } finally {
+        if (pendingGrants.get(key) === admission) pendingGrants.delete(key);
+      }
+      room = createWorkspaceCallRoom(
+        (state) => {
+          connectedAt ??= Date.now();
+          show({ room: state, connectedAt });
+        },
+        // A replacement connection on the same device must not receive our leave.
+        () => fail("disconnected"),
+      );
+      await room.connect(
+        access.url,
+        access.token,
+        runtime.userUuid + ":" + deviceId,
+        startMicrophone,
+      );
+    } catch (error) {
+      if (current()) fail(callError(error));
+    }
+  }
+
+  return {
+    close,
+    start,
+    getRoom: () => room,
+    resumeAudio: () => room?.resumeAudio(),
+  };
+}
+
+function selectedSession() {
+  const { call } = useWorkspaceCall.getState();
+  return call?.meetUuid ? sessions.get(call.meetUuid) : undefined;
+}
+
+function selectCall(next: WorkspaceCallView, minimized: boolean) {
+  useWorkspaceCall.setState(({ call, background }) => ({
+    call: next,
+    minimized,
+    background: [
+      ...background.filter((item) => item.meetUuid !== next.meetUuid),
+      ...(call ? [call] : []),
+    ],
+  }));
+}
+
+export function openWorkspaceCall(
+  runtime: WorkspaceRuntimeContext,
+  request: CallRequest,
+): "busy" | undefined {
+  if (isWorkspaceRuntimeRequestInvalidated(runtime, getRuntime)) return;
+  const { call } = useWorkspaceCall.getState();
+  const id = request.meetUuid ?? crypto.randomUUID();
+  if (sessions.has(id)) {
+    restoreWorkspaceCall(id);
+    return;
+  }
+  if (call && !call.room) return "busy";
+  const session = createSession(runtime, request, id, !call);
+  sessions.set(id, session);
+  selectCall({ ...request, meetUuid: id, ownerKey: workspaceRuntimeOwnerKey(runtime) }, false);
+  void session.start();
+}
+
+export function minimizeWorkspaceCall() {
+  if (useWorkspaceCall.getState().call?.room) useWorkspaceCall.setState({ minimized: true });
+}
+
+export function restoreWorkspaceCall(id: string) {
+  const { call, background, minimized } = useWorkspaceCall.getState();
+  if (call?.meetUuid === id) {
+    if (minimized) useWorkspaceCall.setState({ minimized: false });
+    return;
+  }
+  const next = background.find((item) => item.meetUuid === id);
+  if (next && call?.room) selectCall(next, false);
+}
+
+export function cancelPendingWorkspaceCall() {
+  const { call } = useWorkspaceCall.getState();
+  if (call && !call.room && !call.error) closeWorkspaceCall();
+}
+
+export function retryWorkspaceCall() {
+  if (useWorkspaceCall.getState().call?.error) void selectedSession()?.start();
+}
+
+export function closeWorkspaceCall() {
+  selectedSession()?.close();
+}
+
+export function closeAllWorkspaceCalls() {
+  for (const session of sessions.values()) session.close();
+}
+
+export function toggleWorkspaceCallHold(id = useWorkspaceCall.getState().call?.meetUuid) {
+  if (!id) return;
+  sessions.get(id)?.getRoom()?.toggleHold();
+}
+
+export function toggleWorkspaceCallMedia(
+  media: CallMedia,
+  id = useWorkspaceCall.getState().call?.meetUuid,
+  ctrlKey = false,
+) {
+  if (!id) return;
+  const room = sessions.get(id)?.getRoom();
+  if (!room || room.held || room.pending(media)) return;
+  const independent = media === "microphone" && ctrlKey;
+  const others: WorkspaceCallRoom[] = [];
+  let source: MediaStreamTrack | undefined;
+  for (const session of sessions.values()) {
+    const other = session.getRoom();
+    if (!other || other === room) continue;
+    const track = other.track(media);
+    if (track && track.readyState !== "ended") source ??= track;
+    others.push(other);
+  }
+
+  // Clone the current track before stopping the other senders and pending captures.
+  // When several mics are live, a plain click keeps only the selected mic.
+  if (independent || !source || !room.track(media)) void room.toggle(media, source);
+  if (!independent) for (const other of others) other.stop(media);
+}
+
+export function resumeWorkspaceCallAudio() {
+  void selectedSession()?.resumeAudio();
+}

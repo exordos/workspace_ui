@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { encryptedMessageLabel } from "~/applications/messenger/features/decrypted-message/encrypted-chat-message/encrypted-message-label.lib";
 import { useMessagePresentation } from "~/applications/messenger/features/decrypted-message/message-presentation.hook";
+import { isMessengerKeyPayload } from "~/applications/messenger/model/crypto/chat-e2ee-payload-adapters.lib";
 import { useKnownMessage } from "~/applications/messenger/model/messages/messages-consumers";
 import type { MessengerSidebarMessagePreview } from "~/applications/messenger/model/messenger.types";
 import { isStickerMessage } from "~/applications/messenger/model/stickers/sticker.api";
@@ -24,12 +25,7 @@ function EncryptedSidebarMessagePreview({
       ? t("sticker.previewLabel")
       : summarizeWorkspaceMessageMarkdown(plaintext).text;
   }, [plaintext, t]);
-  if (
-    message !== null &&
-    message.payload.kind !== "e2ee" &&
-    message.payload.kind !== "markdown" &&
-    message.payload.kind !== "poll"
-  ) {
+  if (message !== null && isMessengerKeyPayload(message.payload)) {
     text = encryptedMessageLabel(message.payload);
   } else if (presentation?.status === "preparing") {
     text = t("e2ee.messageDecrypting");

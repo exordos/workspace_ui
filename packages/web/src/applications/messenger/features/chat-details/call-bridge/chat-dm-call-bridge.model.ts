@@ -1,5 +1,5 @@
 /**
- * Bridge from profile / mention and sidebar UI to ChatPage for starting a Jitsi call.
+ * Bridge from profile / mention and sidebar UI to ChatPage for starting a topic call.
  * ChatPage watches owner-bound requests and starts a call once the DM route is active.
  */
 import { create } from "zustand";

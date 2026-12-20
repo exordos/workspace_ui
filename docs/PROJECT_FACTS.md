@@ -112,9 +112,58 @@ See the [badge threshold story](../packages/web/src/shared/ui/badge/badge.storie
 
 `shared/lib/hotkeys` owns shortcut policy, recording and app registration through TanStack Hotkeys. Main-keyboard letter, digit and punctuation bindings are stored and displayed using US QWERTY labels. Recording derives these labels from `KeyboardEvent.code`; `useAppHotkey` converts them to TanStack physical bindings (for example `Mod+B` becomes `Mod+[KeyB]`). Keypad and international positions retain explicit physical codes so recording preserves their identity. Matching therefore follows key positions across keyboard layouts. Conflict checks compare the same physical bindings on Windows and macOS, including aliases written as shifted symbols. Existing input, modal, composition, repeat and AltGraph guards still apply. Modified primary clicks share the same settings, persistence and help. Their modifier can be Shift, Alt (Option on macOS) or platform Mod. A fixed middle click remains available when configurable shortcuts are disabled.
 
+## Topic calls
+
+The [Messenger call model](../packages/web/src/applications/messenger/model/calls/workspace-call.model.ts)
+creates a new meet with a fresh UUID for each start from an ordinary topic header.
+The stream header targets the default topic. On retry the client reuses its UUID.
+After a conflict it checks only that UUID and topic. The server posts one card per
+meet in ordinary topics. Selecting the card joins or restores that exact call.
+In encrypted topics the picker explains who can join and that chat encryption
+does not cover call media. It offers existing calls and a separate new-call
+action only after discovery succeeds. A failed request offers a retry.
+
+The [in-app dialog](../packages/web/src/applications/messenger/features/calls/workspace-call.ui.tsx)
+starts the microphone when the first call connects. Additional calls start
+with both devices off. The camera always requires an explicit action.
+The [media client](../packages/web/src/applications/messenger/model/calls/workspace-call-room.lib.ts)
+maps LiveKit participants to Workspace users. Meeting access stays in memory.
+The signed-in shell hosts the room and remote audio independently of chat navigation.
+Minimize keeps the microphone and camera in their current states. The [call indicator](../packages/web/src/applications/messenger/features/calls/workspace-call-indicator.ui.tsx)
+controls that room's microphone and camera. Selecting its title, timer or message restores it.
+
+Minimize the current call to start or join another, including one in the same topic.
+Minimized calls stay together below the chat list, even when each call has only
+its initiator. Desktop calls always stay on the left. When the chat sidebar is
+hidden, compact controls sit at the bottom left, including with a drawer open.
+Small touch browsers retain their compact controls above the conversation.
+Calls from one topic also show the start time. All active calls play remote
+audio. Opening another call preserves existing senders. A normal microphone click
+enables only that room, or mutes it if it is the only one transmitting. Ctrl+click
+toggles one microphone independently. Clicking a camera moves video to that room
+and stops it in the previous one. Clicking the active camera turns it off. Ctrl
+has no effect on camera controls. These rules apply in the sidebar and the full
+call window. Hold pauses playback and stops both devices for that call,
+including delayed permission grants. Resume restores only playback. Leaving one
+room preserves the others. Legacy Jitsi calls remain exclusive.
+
+The client keeps the join response's `ETag` in the call closure and sends
+it in `If-Match` on leave. A delayed request from another tab cannot disconnect
+a newer admission. Incoming Jitsi invitations are suppressed while a native
+call is open, including when minimized.
+
+Leaving the conversation cancels a pending connection. Closing the dialog, leaving
+the call or changing sessions releases local media and requests leave for this device
+only. Logout and page exit close every room on this device. The server closes a room
+after 60 consecutive seconds without any connected devices.
+
+The [room stories](../packages/web/src/applications/messenger/features/calls/workspace-call.stories.tsx)
+use synthetic video. Check real microphone, camera, reconnection and timeout
+behavior against an isolated server with a configured LiveKit endpoint.
+
 ## Jitsi call presentation
 
-In Electron, calls open in a separate window by default. The desktop-only setting
+In Electron, legacy Jitsi links open in a separate window by default. The desktop-only setting
 **Open calls in a separate window** is stored locally for the current Workspace
 profile and takes effect on the next call. Turning it off opens the in-app call
 dialog. Browser and PWA calls use that same dialog. Incoming invites appear in the

@@ -213,6 +213,21 @@ describe("FeedPage", () => {
     resetStores();
   });
 
+  it("opens a call card in its topic without forwarding or exposing the meet UUID", async () => {
+    const meetUuid = "01000000-0000-4000-8000-000000000001";
+    setRuntime();
+    fetchFeedMessages.mockResolvedValue(
+      createPage([createFeedMessage({ payload: { kind: "call", meetUuid } })]),
+    );
+    const { unmount } = renderFeedPage();
+    const card = await screen.findByText("Video call");
+    expect(screen.queryByText(meetUuid)).toBeNull();
+    expect(screen.getByRole("button", { name: "Forward" })).toBeDisabled();
+    fireEvent.click(card);
+    expect(navigateSpy).toHaveBeenCalledWith(expect.stringContaining(TOPIC_UUID));
+    unmount();
+  });
+
   it("uses full-width layout container for feed content", () => {
     const { container } = renderFeedPage();
     const pageRoot = container.querySelector("header")?.parentElement;

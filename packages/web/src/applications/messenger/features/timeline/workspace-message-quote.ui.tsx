@@ -7,6 +7,7 @@ import {
   usePreparedMessagePresentation,
   type MessagePresentation,
 } from "~/applications/messenger/features/decrypted-message/message-presentation.hook";
+import { isMessengerKeyPayload } from "~/applications/messenger/model/crypto/chat-e2ee-payload-adapters.lib";
 import { summarizeMessengerPoll } from "~/applications/messenger/model/messages/polls/messenger-poll-text.lib";
 import type { MessengerMessage } from "~/applications/messenger/model/messenger.types";
 import { t } from "~/i18n/i18n";
@@ -424,7 +425,10 @@ function WorkspaceMessageQuotePresentation({
     isForwardSnapshot,
     resolvedStatus: resolved.status,
     authorLabel,
-    selectedText: reference.selectedText,
+    selectedText:
+      sourceMessage?.payload.kind === "call"
+        ? t("workspaceMessenger.callCard.title")
+        : reference.selectedText,
     renderedSource,
     renderedHtml,
     visibleSegments,
@@ -470,10 +474,7 @@ function WorkspaceMessageQuotePresentation({
         <div className="whitespace-pre-wrap break-words text-sm">
           {summarizeMessengerPoll(sourceMessage.payload, sourceMessage.pollState)}
         </div>
-      ) : sourceMessage != null &&
-        sourceMessage.payload.kind !== "markdown" &&
-        sourceMessage.payload.kind !== "e2ee" &&
-        sourceMessage.payload.kind !== "poll" ? (
+      ) : sourceMessage != null && isMessengerKeyPayload(sourceMessage.payload) ? (
         encryptedMessageLabel(sourceMessage.payload)
       ) : (
         messageContent

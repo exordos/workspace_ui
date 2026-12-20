@@ -1,3 +1,4 @@
+import { isMessengerKeyPayload } from "~/applications/messenger/model/crypto/chat-e2ee-payload-adapters.lib";
 import type { OutgoingMessageView } from "~/applications/messenger/model/messages/messages-consumers";
 import type {
   MessengerMessage,
@@ -122,12 +123,7 @@ export function getWorkspaceMessageDateKey(message: WorkspaceMessageListItem): s
 }
 
 export function isWorkspaceServiceMessage(message: WorkspaceMessageListItem): boolean {
-  return (
-    message.kind === "server" &&
-    message.message.payload.kind !== "markdown" &&
-    message.message.payload.kind !== "e2ee" &&
-    message.message.payload.kind !== "poll"
-  );
+  return message.kind === "server" && isMessengerKeyPayload(message.message.payload);
 }
 
 export function groupWorkspaceMessagesByDayAndAuthor(

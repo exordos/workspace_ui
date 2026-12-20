@@ -434,6 +434,19 @@ describe("workspace-messenger-cache-db", () => {
     expect(otherSnapshot.realtimeCursor).toBeNull();
   });
 
+  it("restores a call reference from history after realtime replay without duplicating it", async () => {
+    const card = {
+      ...message("call", "2026-07-01T08:00:00.000Z"),
+      payload: { kind: "call" as const, meetUuid: "01000000-0000-4000-8000-000000000001" },
+    };
+    await writeConversationMessagePage(OWNER, TOPIC_CONVERSATION, { messages: [card] });
+    await writeRealtimeMessages(OWNER, [card]);
+    const window = await readConversationMessageWindow(OWNER, TOPIC_CONVERSATION);
+    expect(window.messages).toEqual([card]);
+    expect(await readCachedMessagesByUuids(OWNER, [card.uuid])).toEqual([card]);
+    expect(await readCachedMessagesByUuids(OTHER_OWNER, [card.uuid])).toEqual([]);
+  });
+
   it("writes and reads cached messages by uuid without creating conversation windows", async () => {
     await upsertCachedMessages(OWNER, [
       message("msg-a", "2026-07-01T08:00:00.000Z"),

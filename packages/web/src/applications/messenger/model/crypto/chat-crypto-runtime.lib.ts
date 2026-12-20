@@ -20,7 +20,11 @@ import {
   subscribeRealChatKeyChanges,
 } from "./chat-crypto-resources.lib";
 import { ChatE2eeController } from "./chat-e2ee-controller.lib";
-import { decodeMessengerE2eePayload } from "./chat-e2ee-payload-adapters.lib";
+import {
+  decodeMessengerE2eePayload,
+  isMessengerE2eePayload,
+  isMessengerKeyPayload,
+} from "./chat-e2ee-payload-adapters.lib";
 import { correlateChatKeyResponse } from "./chat-e2ee.lib";
 import {
   clearPreparedPlaintextWindows,
@@ -49,7 +53,7 @@ import type { MessengerMessage } from "../messenger.types";
 
 function domainMessage(message: MessengerMessage): ChatE2eeMessage | null {
   const payload = message.payload;
-  if (payload.kind === "markdown" || payload.kind === "poll") return null;
+  if (!isMessengerE2eePayload(payload)) return null;
   const decoded = decodeMessengerE2eePayload(payload);
   return decoded.ok
     ? {
@@ -859,9 +863,7 @@ export async function openRealChatSession({
           if (
             message.projectId !== runtimeContext.projectId ||
             message.streamUuid !== streamUuid ||
-            message.payload.kind === "markdown" ||
-            message.payload.kind === "poll" ||
-            message.payload.kind === "e2ee"
+            !isMessengerKeyPayload(message.payload)
           )
             continue;
           const mapped = domainMessage(message);

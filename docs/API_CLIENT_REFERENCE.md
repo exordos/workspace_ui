@@ -20,18 +20,21 @@ Workspace Messenger uses the Workspace/IAM contracts. Canonical backend contract
 
 The transport defaults are `/api/workspace/v1` for Workspace and `/api/workspace/v1/messenger` for Messenger. Existing runtime helpers supply the appropriate base URL, project and access-token provider. REST authenticates with `Authorization: Bearer …`; public calls omit bearer authentication. Browser WebSocket authentication uses the `bearer.…` subprotocol, not a token in the URL. Do not duplicate token refresh in a component or copy Basic Auth from legacy code.
 
+Message and event requests opt into call cards with `X-Workspace-Call-Cards: 1`. WebSocket clients offer `workspace.events.v1.calls` and `workspace.events.v1` in that order. Clients without the opt-in receive a Markdown placeholder for the same message UUID. The server still owns the original call card.
+
 ## Domain endpoints
 
-| Domain                                   | Concrete module                                                                                                                                                              |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Streams and memberships                  | [messenger-streams.api.ts](../packages/web/src/shared/api/messenger-streams.api.ts)                                                                                          |
-| Topics                                   | [messenger-topics.api.ts](../packages/web/src/shared/api/messenger-topics.api.ts)                                                                                            |
-| Messages and message operations          | [messenger-messages.api.ts](../packages/web/src/shared/api/messenger-messages.api.ts)                                                                                        |
-| Folders                                  | [messenger-folders.api.ts](../packages/web/src/shared/api/messenger-folders.api.ts)                                                                                          |
-| Drafts                                   | [messenger-drafts.api.ts](../packages/web/src/shared/api/messenger-drafts.api.ts)                                                                                            |
-| Files and multipart upload               | [messenger-files.api.ts](../packages/web/src/shared/api/messenger-files.api.ts), [messenger-upload.internal.ts](../packages/web/src/shared/api/messenger-upload.internal.ts) |
-| Realtime epoch, events and subscriptions | [messenger-realtime.api.ts](../packages/web/src/shared/api/messenger-realtime.api.ts)                                                                                        |
-| Topic summary management                 | [messenger-topic-summary-management.api.ts](../packages/web/src/shared/api/messenger-topic-summary-management.api.ts)                                                        |
+| Domain                                       | Concrete module                                                                                                                                                              |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Streams and memberships                      | [messenger-streams.api.ts](../packages/web/src/shared/api/messenger-streams.api.ts)                                                                                          |
+| Topics                                       | [messenger-topics.api.ts](../packages/web/src/shared/api/messenger-topics.api.ts)                                                                                            |
+| Topic call discovery, create, join and leave | [workspace-calls.api.ts](../packages/web/src/shared/api/workspace-calls.api.ts)                                                                                              |
+| Messages and message operations              | [messenger-messages.api.ts](../packages/web/src/shared/api/messenger-messages.api.ts)                                                                                        |
+| Folders                                      | [messenger-folders.api.ts](../packages/web/src/shared/api/messenger-folders.api.ts)                                                                                          |
+| Drafts                                       | [messenger-drafts.api.ts](../packages/web/src/shared/api/messenger-drafts.api.ts)                                                                                            |
+| Files and multipart upload                   | [messenger-files.api.ts](../packages/web/src/shared/api/messenger-files.api.ts), [messenger-upload.internal.ts](../packages/web/src/shared/api/messenger-upload.internal.ts) |
+| Realtime epoch, events and subscriptions     | [messenger-realtime.api.ts](../packages/web/src/shared/api/messenger-realtime.api.ts)                                                                                        |
+| Topic summary management                     | [messenger-topic-summary-management.api.ts](../packages/web/src/shared/api/messenger-topic-summary-management.api.ts)                                                        |
 
 DTO definitions and runtime guards live in [messenger.types.ts](../packages/web/src/shared/api/messenger.types.ts) and specialized adjacent `*.types.ts` modules. Do not duplicate those interfaces here. Convert DTOs through the existing [catalog adapters](../packages/web/src/applications/messenger/model/chats/messenger-catalog-adapters.lib.ts) and [message adapter](../packages/web/src/applications/messenger/model/messages/messenger-message-adapter.lib.ts) before writing stores.
 

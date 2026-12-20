@@ -1,0 +1,939 @@
+import "fake-indexeddb/auto";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cancelPendingWorkspaceCall,
+  closeWorkspaceCall,
+  openWorkspaceCall,
+  useWorkspaceCall,
+} from "~/applications/messenger/model/calls/workspace-call.model";
+import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
+import { useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
+import { t } from "~/i18n/i18n";
+import { createSession, resetWorkspaceSessionScope } from "~/test/workspace-session.fixture";
+import { WorkspaceCallHost, WorkspaceCallSidebar } from "./workspace-call.ui";
+
+const meet = {
+  uuid: "01000000-0000-4000-8000-000000000001",
+  topic_uuid: "03000000-0000-4000-8000-000000000003",
+  project_id: "04000000-0000-4000-8000-000000000004",
+  created_at: "2026-01-01T10:00:00Z",
+  updated_at: "2026-01-01T10:00:00Z",
+};
+const access = { rtc_url: "wss://rtc.example.invalid", access_token: "synthetic-access" };
+const session = createSession("a", {
+  projectId: meet.project_id,
+  userUuid: "05000000-0000-4000-8000-000000000005",
+});
+const collection = "/api/workspace/v1/calls/meets/";
+const byUuid = collection + meet.uuid;
+const join = byUuid + "/actions/join/invoke";
+const leave = byUuid + "/actions/leave/invoke";
+const second = {
+  ...meet,
+  uuid: "02000000-0000-4000-8000-000000000002",
+  topic_uuid: "06000000-0000-4000-8000-000000000006",
+};
+const secondJoin = collection + second.uuid + "/actions/join/invoke";
+const secondLeave = collection + second.uuid + "/actions/leave/invoke";
+const http = vi.fn<typeof fetch>();
+const rtc = vi.hoisted(() => ({
+  identity: "",
+  callbacks: new Map<string, () => void>(),
+  connect: vi.fn(),
+  dispose: vi.fn(),
+  audio: vi.fn(),
+  video: vi.fn(),
+  resume: vi.fn(),
+  publish: vi.fn(),
+  unpublish: vi.fn(),
+  remote: new Map<string, unknown>(),
+  participantsForRoom: vi.fn<() => Map<string, unknown>>(),
+  playback: true,
+}));
+
+vi.mock("livekit-client", () => ({
+  LogLevel: { silent: 5 },
+  setLogLevel: vi.fn(),
+  RoomEvent: new Proxy({}, { get: (_, property) => String(property) }),
+  Track: { Source: { Microphone: "microphone", Camera: "camera" } },
+  createLocalAudioTrack: rtc.audio,
+  createLocalVideoTrack: rtc.video,
+  LocalAudioTrack: class {
+    mediaStreamTrack: MediaStreamTrack;
+    constructor(track: MediaStreamTrack) {
+      this.mediaStreamTrack = track;
+    }
+    stop() {
+      this.mediaStreamTrack.stop();
+    }
+  },
+  LocalVideoTrack: class {
+    attach = vi.fn();
+    detach = vi.fn();
+    mediaStreamTrack: MediaStreamTrack;
+    constructor(track: MediaStreamTrack) {
+      this.mediaStreamTrack = track;
+    }
+    stop() {
+      this.mediaStreamTrack.stop();
+    }
+  },
+  Room: class {
+    camera?: { source?: string };
+    localParticipant = {
+      identity: rtc.identity,
+      isCameraEnabled: false,
+      isMicrophoneEnabled: false,
+      getTrackPublication: (source: string) =>
+        source === "camera" && this.camera ? { track: this.camera } : undefined,
+      publishTrack: (track: { source?: string }) => {
+        if (track.source === "camera") {
+          this.localParticipant.isCameraEnabled = true;
+          this.camera = track;
+        } else this.localParticipant.isMicrophoneEnabled = true;
+        return rtc.publish(track);
+      },
+      unpublishTrack: (track: { source?: string }) => {
+        if (track.source === "camera") {
+          this.localParticipant.isCameraEnabled = false;
+          this.camera = undefined;
+        } else this.localParticipant.isMicrophoneEnabled = false;
+        return rtc.unpublish(track);
+      },
+    };
+    remoteParticipants = rtc.participantsForRoom();
+    get canPlaybackAudio() {
+      return rtc.playback;
+    }
+    connect = rtc.connect;
+    dispose = rtc.dispose;
+    startAudio = rtc.resume;
+    on(event: string, handler: () => void) {
+      rtc.callbacks.set(event, handler);
+      return this;
+    }
+  },
+}));
+
+function renderCall(fromCard = true) {
+  const view = render(<WorkspaceCallHost />);
+  act(() => {
+    openWorkspaceCall(session, {
+      topicUuid: meet.topic_uuid,
+      title: "Team",
+      meetUuid: fromCard ? meet.uuid : undefined,
+    });
+  });
+  return view;
+}
+
+function click(label: string) {
+  fireEvent.click(screen.getByRole("button", { name: t(label) }));
+}
+
+function jsonBody(init: RequestInit | undefined) {
+  if (typeof init?.body !== "string") throw new Error("Missing JSON body");
+  return JSON.parse(init.body) as Record<string, string>;
+}
+
+function successfulJoin(url: RequestInfo | URL, init?: RequestInit) {
+  if (url === join || url === secondJoin) {
+    rtc.identity = [session.userUuid, jsonBody(init).device_uuid, crypto.randomUUID()].join(":");
+    return Response.json(access, { headers: { ETag: `"${rtc.identity.split(":")[2]}"` } });
+  }
+  if (url === leave || url === secondLeave) return new Response(null, { status: 204 });
+  if (url === byUuid) return Response.json(meet);
+  if (url === collection + second.uuid) return Response.json(second);
+  throw new Error("Unexpected request");
+}
+
+beforeEach(() => {
+  useWorkspaceAuthStore.setState({
+    sessions: [session],
+    currentAccountId: session.accountId,
+    runtimeGeneration: 1,
+  });
+  rtc.playback = true;
+  rtc.callbacks.clear();
+  rtc.remote.clear();
+  rtc.participantsForRoom.mockReturnValue(rtc.remote);
+  rtc.dispose.mockResolvedValue(undefined);
+  rtc.resume.mockResolvedValue(undefined);
+  rtc.audio.mockResolvedValue({
+    stop: vi.fn(),
+    mediaStreamTrack: { clone: () => ({ stop: vi.fn() }) },
+  });
+  rtc.video.mockResolvedValue({ stop: vi.fn() });
+  http.mockImplementation((url, init) => Promise.resolve(successfulJoin(url, init)));
+  vi.stubGlobal("fetch", http);
+});
+
+afterEach(async () => {
+  cleanup();
+  closeWorkspaceCall();
+  await Promise.resolve();
+  resetWorkspaceSessionScope();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.resetAllMocks();
+});
+
+describe("native topic calls", () => {
+  it("keeps the existing local tracks and remote audio through minimize, room updates and restore", async () => {
+    const audio = { attach: vi.fn(), detach: vi.fn() };
+    const camera = { stop: vi.fn() };
+    const mic = { stop: vi.fn() };
+    rtc.video.mockResolvedValue(camera);
+    rtc.audio.mockResolvedValue(mic);
+    rtc.remote.set("remote", {
+      identity: meet.uuid + ":" + meet.topic_uuid,
+      isMicrophoneEnabled: true,
+      getTrackPublication: (media: string) =>
+        media === "microphone" ? { track: audio } : undefined,
+    });
+    renderCall(true);
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledWith(mic));
+    click("workspaceCall.enableCamera");
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledWith(camera));
+    const start = useWorkspaceCall.getState().call?.connectedAt;
+    const player = document.querySelector("audio");
+    expect(player).toBeInTheDocument();
+    click("call.minimize");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => {
+      rtc.callbacks.get("Reconnecting")?.();
+      rtc.callbacks.get("Reconnected")?.();
+    });
+    expect(document.querySelector("audio")).toBe(player);
+    expect(audio.detach).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: t("workspaceCall.restore", { title: "Team" }) }),
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(useWorkspaceCall.getState().call?.connectedAt).toBe(start);
+    expect(audio.attach).toHaveBeenCalledOnce();
+    expect(camera.stop).not.toHaveBeenCalled();
+    expect(mic.stop).not.toHaveBeenCalled();
+    expect(rtc.connect).toHaveBeenCalledOnce();
+    expect(http.mock.calls.map(([url]) => url)).toEqual([byUuid, join]);
+    click("workspaceCall.leave");
+    expect(audio.detach).toHaveBeenCalledOnce();
+    expect(mic.stop).toHaveBeenCalledOnce();
+    expect(camera.stop).toHaveBeenCalledOnce();
+  });
+
+  it("restores a minimized call from the same topic and clears it on a replacement disconnect", async () => {
+    renderCall();
+    await waitFor(() => expect(rtc.audio).toHaveBeenCalledOnce());
+    click("call.minimize");
+    act(() => {
+      openWorkspaceCall(session, { topicUuid: meet.topic_uuid, meetUuid: meet.uuid });
+    });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    click("call.minimize");
+    act(() => {
+      rtc.callbacks.get("Disconnected")?.();
+    });
+    expect(await screen.findByText(t("workspaceCall.disconnected"))).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t("call.minimize") })).toBeNull();
+    expect(rtc.connect).toHaveBeenCalledOnce();
+    expect(http.mock.calls.map(([url]) => url)).toEqual([byUuid, join]);
+  });
+
+  it("keeps a minimized call when the conversation changes and returns via the sidebar", async () => {
+    const view = renderCall();
+    await waitFor(() => expect(rtc.audio).toHaveBeenCalledOnce());
+    click("call.minimize");
+    act(cancelPendingWorkspaceCall);
+    view.rerender(
+      <>
+        <WorkspaceCallHost hasSidebar />
+        <WorkspaceCallSidebar />
+      </>,
+    );
+    fireEvent.click(
+      screen
+        .getAllByRole("button", { name: t("workspaceCall.restore", { title: "Team" }) })
+        .at(-1)!,
+    );
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Team");
+    expect(http.mock.calls.map(([url]) => url)).toEqual([byUuid, join]);
+    expect(rtc.dispose).not.toHaveBeenCalled();
+    click("call.minimize");
+    act(resetWorkspaceSessionScope);
+    expect(useWorkspaceCall.getState()).toMatchObject({ call: null, minimized: false });
+    expect(rtc.dispose).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Team")).toBeNull();
+  });
+
+  it.each(["same", "different"])(
+    "keeps both solo calls started in %s topics in the chat sidebar",
+    async (topics) => {
+      render(
+        <>
+          <WorkspaceCallHost hasSidebar />
+          <aside>
+            <WorkspaceCallSidebar />
+          </aside>
+        </>,
+      );
+      const sidebar = within(screen.getByRole("complementary"));
+      const other = topics === "same" ? { ...second, topic_uuid: meet.topic_uuid } : second;
+      for (const [index, call] of [meet, other].entries()) {
+        vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(
+          call.uuid as ReturnType<typeof crypto.randomUUID>,
+        );
+        http.mockResolvedValueOnce(
+          Response.json({ ...call, created_at: `2026-01-01T10:0${index}:00Z` }, { status: 201 }),
+        );
+        act(() => {
+          openWorkspaceCall(session, {
+            topicUuid: call.topic_uuid,
+            title: call.topic_uuid === meet.topic_uuid ? "Team" : "Design",
+          });
+        });
+        await waitFor(() => expect(rtc.connect).toHaveBeenCalledTimes(index + 1));
+        expect(useWorkspaceCall.getState().call?.room?.participants).toHaveLength(1);
+        click("call.minimize");
+        expect(sidebar.getAllByRole("group")).toHaveLength(index + 1);
+      }
+      const [first, last] = sidebar.getAllByRole("group");
+      expect(first!.getAttribute("aria-label")).not.toBe(last!.getAttribute("aria-label"));
+      fireEvent.click(within(last!).getByRole("button", { name: t("workspaceCall.hold") }));
+      expect(within(first!).getByRole("button", { name: t("workspaceCall.hold") })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+      fireEvent.click(
+        within(first!).getByRole("button", {
+          name: t("workspaceCall.restore", { title: first!.getAttribute("aria-label")! }),
+        }),
+      );
+      expect(useWorkspaceCall.getState().call?.meetUuid).toBe(meet.uuid);
+      click("workspaceCall.leave");
+      expect(sidebar.getAllByRole("group")).toHaveLength(1);
+      expect(sidebar.getByRole("button", { name: t("workspaceCall.resume") })).toBeEnabled();
+      expect(rtc.connect).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  async function addSecondCall() {
+    click("call.minimize");
+    act(() => {
+      expect(
+        openWorkspaceCall(session, {
+          topicUuid: second.topic_uuid,
+          meetUuid: second.uuid,
+          title: "Design",
+        }),
+      ).toBeUndefined();
+    });
+    await waitFor(() => expect(rtc.connect).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Design");
+  }
+
+  function microphoneState() {
+    const { background, call } = useWorkspaceCall.getState();
+    return [...background, call].map(
+      (item) => item?.room?.participants.find((person) => person.local)?.microphone,
+    );
+  }
+
+  it.each([false, true])(
+    "moves the mic on click and toggles only one sender on Ctrl+click (minimized=%s)",
+    async (minimized) => {
+      const mic = { stop: vi.fn(), mediaStreamTrack: { clone: () => ({ stop: vi.fn() }) } };
+      const camera = { stop: vi.fn() };
+      rtc.audio.mockResolvedValueOnce(mic);
+      rtc.video.mockResolvedValueOnce(camera);
+      renderCall();
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledWith(mic));
+      click("workspaceCall.enableCamera");
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledWith(camera));
+      await addSecondCall();
+      if (minimized) click("call.minimize");
+      async function toggle(label: string, ctrlKey: boolean, expected: boolean[]) {
+        const area = minimized ? within(screen.getByRole("group", { name: "Design" })) : screen;
+        const button = area.getByRole("button", { name: t("workspaceCall." + label) });
+        expect(button).toBeEnabled();
+        fireEvent.click(button, { ctrlKey });
+        expect(screen.queryAllByRole("dialog")).toHaveLength(minimized ? 0 : 1);
+        await waitFor(() => expect(microphoneState()).toEqual(expected));
+        expect(camera.stop).not.toHaveBeenCalled();
+        expect(useWorkspaceCall.getState().minimized).toBe(minimized);
+      }
+      await toggle("unmute", true, [true, true]);
+      await toggle("onlyMic", true, [true, false]);
+      await toggle("unmute", true, [true, true]);
+      await toggle("onlyMic", false, [false, true]);
+      expect(mic.stop).toHaveBeenCalledOnce();
+      await toggle("mute", false, [false, false]);
+    },
+  );
+
+  it("moves an active microphone to another call without a prompt or recapture", async () => {
+    const mic = { stop: vi.fn(), mediaStreamTrack: { clone: vi.fn(() => ({ stop: vi.fn() })) } };
+    rtc.audio.mockResolvedValueOnce(mic);
+    renderCall();
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledWith(mic));
+    await addSecondCall();
+    click("workspaceCall.unmute");
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Design");
+    await waitFor(() => expect(microphoneState()).toEqual([false, true]));
+    expect(mic.stop).toHaveBeenCalledOnce();
+    expect(mic.mediaStreamTrack.clone).toHaveBeenCalledOnce();
+    expect(rtc.audio).toHaveBeenCalledOnce();
+    expect(rtc.dispose).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    "moves the camera exclusively on click, even with Ctrl (minimized=%s)",
+    async (minimized) => {
+      const clone = { stop: vi.fn() };
+      const camera = {
+        source: "camera",
+        attach: vi.fn(),
+        detach: vi.fn(),
+        stop: vi.fn(),
+        mediaStreamTrack: { clone: vi.fn(() => clone) },
+      };
+      rtc.video.mockResolvedValueOnce(camera);
+      renderCall();
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+      click("workspaceCall.enableCamera");
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledWith(camera));
+      await addSecondCall();
+      if (minimized) click("call.minimize");
+      const target = minimized ? within(screen.getByRole("group", { name: "Design" })) : screen;
+      fireEvent.click(target.getByRole("button", { name: t("workspaceCall.enableCamera") }), {
+        ctrlKey: minimized,
+      });
+      expect(screen.queryAllByRole("dialog")).toHaveLength(minimized ? 0 : 1);
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledTimes(3));
+      expect(rtc.publish).toHaveBeenLastCalledWith(
+        expect.objectContaining({ mediaStreamTrack: clone }),
+      );
+      expect(camera.stop).toHaveBeenCalledOnce();
+      expect(rtc.unpublish).toHaveBeenCalledWith(camera);
+      expect(rtc.video).toHaveBeenCalledOnce();
+      expect(microphoneState()).toEqual([true, false]);
+      fireEvent.click(target.getByRole("button", { name: t("workspaceCall.disableCamera") }));
+      await waitFor(() => expect(clone.stop).toHaveBeenCalledOnce());
+      expect(microphoneState()).toEqual([true, false]);
+      expect(rtc.dispose).not.toHaveBeenCalled();
+    },
+  );
+
+  it("discards a late camera permission after moving to another room", async () => {
+    const permission = Promise.withResolvers<{ stop: ReturnType<typeof vi.fn> }>();
+    const stale = { stop: vi.fn() };
+    const selected = { source: "camera", attach: vi.fn(), detach: vi.fn(), stop: vi.fn() };
+    rtc.video.mockReturnValueOnce(permission.promise).mockResolvedValueOnce(selected);
+    renderCall();
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+    click("workspaceCall.enableCamera");
+    await addSecondCall();
+    click("workspaceCall.enableCamera");
+    await act(async () => {
+      permission.resolve(stale);
+      await permission.promise;
+    });
+    expect(stale.stop).toHaveBeenCalledOnce();
+    expect(rtc.publish).not.toHaveBeenCalledWith(stale);
+    expect(rtc.publish).toHaveBeenCalledWith(selected);
+    expect(selected.stop).not.toHaveBeenCalled();
+    expect(microphoneState()).toEqual([true, false]);
+  });
+
+  it("creates a fresh room in the same topic and restores the exact card without rejoining", async () => {
+    renderCall();
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+    click("call.minimize");
+    vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(
+      second.uuid as ReturnType<typeof crypto.randomUUID>,
+    );
+    http.mockResolvedValueOnce(Response.json({ ...meet, uuid: second.uuid }, { status: 201 }));
+    act(() => {
+      openWorkspaceCall(session, { topicUuid: meet.topic_uuid });
+    });
+    await waitFor(() => expect(rtc.connect).toHaveBeenCalledTimes(2));
+    expect(useWorkspaceCall.getState().call?.meetUuid).toBe(second.uuid);
+    expect(rtc.audio).toHaveBeenCalledOnce();
+    click("call.minimize");
+    act(() => {
+      openWorkspaceCall(session, { topicUuid: meet.topic_uuid, meetUuid: meet.uuid });
+    });
+    expect(useWorkspaceCall.getState().call?.meetUuid).toBe(meet.uuid);
+    expect(http.mock.calls.map(([url]) => url)).toEqual([byUuid, join, collection, secondJoin]);
+    click("workspaceCall.leave");
+    await waitFor(() => expect(http.mock.calls.at(-1)?.[0]).toBe(leave));
+    expect(useWorkspaceCall.getState().call?.meetUuid).toBe(second.uuid);
+  });
+
+  it("keeps the compact controls at the bottom left without a desktop chat sidebar", async () => {
+    renderCall();
+    await waitFor(() => expect(rtc.connect).toHaveBeenCalledOnce());
+    click("call.minimize");
+    const calls = () => screen.getByRole("region", { name: t("workspaceCall.stack") });
+    expect(calls()).toHaveClass("order-last", "self-start");
+    expect(within(calls()).getAllByRole("group")).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: t("workspaceCall.restore", { title: "Team" }) }),
+    );
+    await addSecondCall();
+    click("call.minimize");
+    expect(calls()).toHaveClass("order-last", "self-start");
+    expect(within(calls()).getAllByRole("group")).toHaveLength(2);
+  });
+
+  it("keeps both remote players and the stack order and pauses only the selected room", async () => {
+    const firstAudio = { attach: vi.fn(), detach: vi.fn() };
+    const nextAudio = { attach: vi.fn(), detach: vi.fn() };
+    const remote = (track: typeof firstAudio) => ({
+      identity: meet.uuid + ":" + meet.topic_uuid,
+      isMicrophoneEnabled: true,
+      getTrackPublication: (media: string) => (media === "microphone" ? { track } : undefined),
+    });
+    rtc.remote.set("remote", remote(firstAudio));
+    const view = renderCall();
+    await waitFor(() => expect(firstAudio.attach).toHaveBeenCalledOnce());
+    rtc.participantsForRoom.mockReturnValueOnce(new Map([["remote", remote(nextAudio)]]));
+    await addSecondCall();
+    expect(firstAudio.detach).not.toHaveBeenCalled();
+    expect(nextAudio.attach).toHaveBeenCalledOnce();
+    click("call.minimize");
+    const stack = within(screen.getByRole("region", { name: t("workspaceCall.stack") }));
+    const cards = stack.getAllByRole("group");
+    expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual(["Team", "Design"]);
+    const first = within(cards[0]!);
+    expect(document.querySelectorAll("audio")).toHaveLength(2);
+    fireEvent.click(first.getByRole("button", { name: t("workspaceCall.hold") }));
+    expect(firstAudio.detach).toHaveBeenCalledOnce();
+    expect(nextAudio.detach).not.toHaveBeenCalled();
+    expect(document.querySelectorAll("audio")).toHaveLength(1);
+    expect(first.getByRole("button", { name: t("workspaceCall.unmute") })).toBeDisabled();
+    fireEvent.click(first.getByRole("button", { name: t("workspaceCall.resume") }));
+    await waitFor(() => expect(firstAudio.attach).toHaveBeenCalledTimes(2));
+    expect(stack.getAllByRole("group")).toEqual(cards);
+    expect(document.querySelectorAll("audio")).toHaveLength(2);
+    expect(rtc.audio).toHaveBeenCalledOnce();
+    view.unmount();
+    expect(rtc.dispose).toHaveBeenCalledTimes(2);
+  });
+
+  it("discards a late permission grant in a held room and releases all rooms on logout", async () => {
+    const permission = Promise.withResolvers<{ stop: ReturnType<typeof vi.fn> }>();
+    rtc.audio.mockReturnValueOnce(permission.promise);
+    renderCall();
+    await waitFor(() => expect(rtc.audio).toHaveBeenCalledOnce());
+    click("workspaceCall.hold");
+    await addSecondCall();
+    click("workspaceCall.unmute");
+    await waitFor(() => expect(rtc.audio).toHaveBeenCalledTimes(2));
+    const stop = vi.fn();
+    await act(async () => {
+      permission.resolve({ stop });
+      await permission.promise;
+    });
+    expect(stop).toHaveBeenCalledOnce();
+    expect(rtc.publish).toHaveBeenCalledOnce();
+    expect(microphoneState()).toEqual([false, true]);
+    act(resetWorkspaceSessionScope);
+    expect(rtc.dispose).toHaveBeenCalledTimes(2);
+    expect(useWorkspaceCall.getState()).toMatchObject({
+      call: null,
+      minimized: false,
+      background: [],
+    });
+    await waitFor(() => expect(http).toHaveBeenCalledTimes(6));
+    expect(http.mock.calls.map(([url]) => url).slice(-2)).toEqual(
+      expect.arrayContaining([leave, secondLeave]),
+    );
+  });
+
+  it("does not revive an earlier mic permission after the user selects a different call", async () => {
+    const permission = Promise.withResolvers<{ stop: ReturnType<typeof vi.fn> }>();
+    rtc.audio.mockReturnValueOnce(permission.promise);
+    renderCall();
+    await waitFor(() => expect(rtc.audio).toHaveBeenCalledOnce());
+    await addSecondCall();
+    click("workspaceCall.unmute");
+    const stop = vi.fn();
+    await act(async () => {
+      permission.resolve({ stop });
+      await permission.promise;
+    });
+    expect(stop).toHaveBeenCalledOnce();
+    expect(rtc.publish).toHaveBeenCalledOnce();
+    expect(microphoneState()).toEqual([false, true]);
+  });
+
+  it("switches away from an in-flight publish without canceling a pending camera", async () => {
+    const pending = Promise.withResolvers<void>();
+    const video = Promise.withResolvers<{ stop: ReturnType<typeof vi.fn> }>();
+    const mic = { stop: vi.fn(), mediaStreamTrack: { clone: () => ({ stop: vi.fn() }) } };
+    const camera = { stop: vi.fn() };
+    rtc.audio.mockResolvedValueOnce(mic);
+    rtc.video.mockReturnValueOnce(video.promise);
+    rtc.publish.mockReturnValueOnce(pending.promise);
+    renderCall();
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledWith(mic));
+    click("workspaceCall.enableCamera");
+    await addSecondCall();
+    click("workspaceCall.unmute");
+    expect(mic.stop).toHaveBeenCalledOnce();
+    await act(async () => {
+      pending.resolve();
+      video.resolve(camera);
+      await Promise.all([pending.promise, video.promise]);
+    });
+    expect(rtc.unpublish).toHaveBeenCalledWith(mic);
+    expect(rtc.publish).toHaveBeenCalledWith(camera);
+    expect(camera.stop).not.toHaveBeenCalled();
+    expect(microphoneState()).toEqual([false, true]);
+  });
+
+  it("stops a publishing track immediately and keeps background disconnects out of the selected room", async () => {
+    const pending = Promise.withResolvers<void>();
+    const mic = { stop: vi.fn() };
+    rtc.audio.mockResolvedValueOnce(mic);
+    rtc.publish.mockReturnValueOnce(pending.promise);
+    renderCall();
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledWith(mic));
+    const disconnectFirst = rtc.callbacks.get("Disconnected");
+    const reconnectFirst = rtc.callbacks.get("Reconnecting");
+    click("workspaceCall.hold");
+    await addSecondCall();
+    expect(mic.stop).toHaveBeenCalledOnce();
+    await act(async () => {
+      pending.resolve();
+      await pending.promise;
+    });
+    expect(rtc.unpublish).toHaveBeenCalledWith(mic);
+    act(() => reconnectFirst?.());
+    expect(useWorkspaceCall.getState().background[0]?.room?.reconnecting).toBe(true);
+    expect(useWorkspaceCall.getState().call?.room?.reconnecting).toBe(false);
+    act(() => disconnectFirst?.());
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Design");
+    expect(useWorkspaceCall.getState().background).toEqual([]);
+    expect(rtc.dispose).toHaveBeenCalledOnce();
+    click("workspaceCall.leave");
+    await waitFor(() => expect(http.mock.calls.at(-1)?.[0]).toBe(secondLeave));
+    expect(http.mock.calls.map(([url]) => url)).not.toContain(leave);
+  });
+
+  it("returns to the first live room after canceling a pending second join", async () => {
+    const pending = Promise.withResolvers<Response>();
+    renderCall();
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+    click("call.minimize");
+    http.mockResolvedValueOnce(Response.json(second)).mockReturnValueOnce(pending.promise);
+    act(() => {
+      openWorkspaceCall(session, { topicUuid: second.topic_uuid, meetUuid: second.uuid });
+    });
+    await waitFor(() => expect(http.mock.calls.at(-1)?.[0]).toBe(secondJoin));
+    act(cancelPendingWorkspaceCall);
+    await act(async () => {
+      pending.resolve(Response.json(access));
+      await pending.promise;
+    });
+    expect(useWorkspaceCall.getState()).toMatchObject({
+      call: { topicUuid: meet.topic_uuid },
+      minimized: true,
+      background: [],
+    });
+    expect(rtc.connect).toHaveBeenCalledOnce();
+    expect(rtc.audio).toHaveBeenCalledOnce();
+    expect(rtc.dispose).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: t("workspaceCall.mute") })).toBeEnabled();
+  });
+
+  it("blocks incoming Jitsi invites until the last native call closes", async () => {
+    const invite = {
+      messageId: 1,
+      meetingUrl: "https://meet.example.org/incoming",
+      callerName: "Peer",
+      locationName: "Team",
+      timestamp: 1,
+    };
+    const legacy = useJitsiCallStore.getState();
+    legacy.ingestIncomingInvite(invite);
+    renderCall();
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+    act(() => {
+      legacy.acceptIncomingInvite();
+      legacy.ingestIncomingInvite({ ...invite, messageId: 2 });
+      legacy.acceptIncomingInvite();
+    });
+    expect(useJitsiCallStore.getState().activeCall).toBeNull();
+    expect(useJitsiCallStore.getState().incomingInvite).toBeNull();
+    click("workspaceCall.leave");
+    legacy.ingestIncomingInvite({ ...invite, messageId: 3 });
+    expect(useJitsiCallStore.getState().incomingInvite?.messageId).toBe(3);
+    legacy.clear();
+  });
+
+  it.each(["leave", "close", "pagehide", "logout"])(
+    "checks a card, uses one stable device and releases all local tracks on %s",
+    async (action) => {
+      const mic = { stop: vi.fn() };
+      const camera = { stop: vi.fn() };
+      rtc.audio.mockResolvedValue(mic);
+      rtc.video.mockResolvedValue(camera);
+      renderCall(true);
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledWith(mic));
+      expect(rtc.video).not.toHaveBeenCalled();
+      expect(rtc.connect).toHaveBeenCalledWith(access.rtc_url, access.access_token);
+      expect(JSON.stringify(useWorkspaceCall.getState())).not.toContain(access.access_token);
+      click("workspaceCall.enableCamera");
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledWith(camera));
+      if (action === "leave") click("workspaceCall.leave");
+      if (action === "close") click("call.closeCall");
+      if (action === "pagehide")
+        act(() => {
+          window.dispatchEvent(new Event("pagehide"));
+        });
+      if (action === "logout") act(resetWorkspaceSessionScope);
+      await waitFor(() => expect(http).toHaveBeenCalledTimes(3));
+      expect(http.mock.calls.map(([url]) => url)).toEqual([byUuid, join, leave]);
+      const device = jsonBody(http.mock.calls[1]?.[1]);
+      expect(device).toEqual({ device_uuid: expect.stringMatching(/^[\da-f-]{14}4[\da-f-]{21}$/) });
+      expect(jsonBody(http.mock.calls[2]?.[1])).toEqual(device);
+      expect(new Headers(http.mock.calls[2]?.[1]?.headers).get("If-Match")).toBe(
+        `"${rtc.identity.split(":")[2]}"`,
+      );
+      expect(http.mock.calls[2]?.[1]).toMatchObject({ keepalive: true, method: "POST" });
+      expect(mic.stop).toHaveBeenCalledOnce();
+      expect(camera.stop).toHaveBeenCalledOnce();
+      expect(rtc.dispose).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
+
+  it("recovers a lost POST using only the same UUID after a 409", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(
+      meet.uuid as ReturnType<typeof crypto.randomUUID>,
+    );
+    http
+      .mockRejectedValueOnce(new Error("lost reply"))
+      .mockResolvedValueOnce(Response.json({}, { status: 409 }));
+    renderCall(false);
+    await screen.findByText(t("workspaceCall.failed"));
+    click("app.retry");
+    await waitFor(() => expect(rtc.connect).toHaveBeenCalledOnce());
+    expect(http.mock.calls.map(([url]) => url)).toEqual([collection, collection, byUuid, join]);
+    const created = http.mock.calls[0]?.[1];
+    expect(created?.method).toBe("POST");
+    expect(jsonBody(created)).toEqual({ uuid: meet.uuid, topic_uuid: meet.topic_uuid });
+    expect(created?.body).toBe(http.mock.calls[1]?.[1]?.body);
+  });
+
+  it("never substitutes another call for a disappeared UUID on conflict", async () => {
+    http
+      .mockResolvedValueOnce(Response.json({}, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({}, { status: 404 }));
+    renderCall(false);
+    await screen.findByText(t("workspaceCall.ended"));
+    expect(http).toHaveBeenCalledTimes(2);
+    expect(rtc.connect).not.toHaveBeenCalled();
+  });
+
+  it("never creates from a stale or misdirected card", async () => {
+    http.mockResolvedValueOnce(Response.json({ ...meet, topic_uuid: session.userUuid }));
+    renderCall(true);
+    await screen.findByText(t("workspaceCall.ended"));
+    expect(http).toHaveBeenCalledOnce();
+    expect(rtc.connect).not.toHaveBeenCalled();
+  });
+
+  it("retries a 503 against the existing room without posting a second invite", async () => {
+    http
+      .mockResolvedValueOnce(Response.json(meet))
+      .mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    renderCall();
+    await screen.findByText(t("workspaceCall.unavailable"));
+    expect(rtc.connect).not.toHaveBeenCalled();
+    click("app.retry");
+    await waitFor(() => expect(rtc.connect).toHaveBeenCalledOnce());
+    expect(http.mock.calls.map(([url]) => url)).toEqual([byUuid, join, byUuid, join]);
+    expect(jsonBody(http.mock.calls[1]?.[1])).toEqual(jsonBody(http.mock.calls[3]?.[1]));
+  });
+
+  it("finishes a dispatched join after closing and releases its ETag without connecting", async () => {
+    const response = Promise.withResolvers<Response>();
+    http.mockResolvedValueOnce(Response.json(meet)).mockImplementationOnce((_, init) => {
+      init?.signal?.addEventListener("abort", () =>
+        response.reject(new DOMException("Aborted", "AbortError")),
+      );
+      return response.promise;
+    });
+    renderCall();
+    await waitFor(() => expect(http).toHaveBeenCalledTimes(2));
+    click("workspaceCall.leave");
+    expect(http.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
+    await act(async () => {
+      response.resolve(successfulJoin(join, http.mock.calls[1]?.[1]));
+      await response.promise;
+    });
+    await waitFor(() => expect(http.mock.calls.map(([url]) => url)).toEqual([byUuid, join, leave]));
+    expect(rtc.connect).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("waits for the canceled join and its cleanup before the next admission", async () => {
+    const response = Promise.withResolvers<Response>();
+    const cleanupResponse = Promise.withResolvers<Response>();
+    http.mockResolvedValueOnce(Response.json(meet)).mockReturnValueOnce(response.promise);
+    renderCall();
+    await waitFor(() => expect(http).toHaveBeenCalledTimes(2));
+    const original = successfulJoin(join, http.mock.calls[1]?.[1]);
+    click("workspaceCall.leave");
+    act(() => {
+      openWorkspaceCall(session, { topicUuid: meet.topic_uuid, meetUuid: meet.uuid });
+    });
+    await waitFor(() => expect(http).toHaveBeenCalledTimes(3));
+    http.mockReturnValueOnce(cleanupResponse.promise);
+    response.resolve(original);
+    await waitFor(() => expect(http).toHaveBeenCalledTimes(4));
+    expect(http.mock.calls.map(([url]) => url)).toEqual([byUuid, join, byUuid, leave]);
+    expect(new Headers(http.mock.calls[3]?.[1]?.headers).get("If-Match")).toBe(
+      original.headers.get("ETag"),
+    );
+    expect(rtc.connect).not.toHaveBeenCalled();
+    cleanupResponse.resolve(new Response(null, { status: 204 }));
+    await waitFor(() => expect(rtc.connect).toHaveBeenCalledOnce());
+    expect(http.mock.calls.map(([url]) => url)).toEqual([byUuid, join, byUuid, leave, join]);
+  });
+
+  it("waits for the preceding leave before rejoining the same device", async () => {
+    const pending = Promise.withResolvers<Response>();
+    renderCall(true);
+    await waitFor(() => expect(rtc.audio).toHaveBeenCalledOnce());
+    http.mockReturnValueOnce(pending.promise);
+    click("workspaceCall.leave");
+    await waitFor(() => expect(http).toHaveBeenCalledTimes(3));
+    act(() => {
+      openWorkspaceCall(session, { topicUuid: meet.topic_uuid, meetUuid: meet.uuid });
+    });
+    await waitFor(() => expect(http).toHaveBeenCalledTimes(4));
+    expect(http.mock.calls.map(([url]) => url)).toEqual([byUuid, join, leave, byUuid]);
+    pending.resolve(new Response(null, { status: 204 }));
+    await waitFor(() => expect(rtc.audio).toHaveBeenCalledTimes(2));
+    expect(http.mock.calls.map(([url]) => url)).toEqual([byUuid, join, leave, byUuid, join]);
+    expect(jsonBody(http.mock.calls[2]?.[1])).toEqual(jsonBody(http.mock.calls[4]?.[1]));
+  });
+
+  it("reports 503 from creation without attempting media or exposing the response body", async () => {
+    http.mockResolvedValueOnce(Response.json({ message: "opaque server detail" }, { status: 503 }));
+    renderCall(false);
+    await screen.findByText(t("workspaceCall.unavailable"));
+    expect(screen.queryByText("opaque server detail")).toBeNull();
+    expect(rtc.connect).not.toHaveBeenCalled();
+    expect(http.mock.calls.map(([url]) => url)).toEqual([collection]);
+  });
+
+  it("keeps local media alive while the SDK reconnects without a new token request", async () => {
+    renderCall();
+    await waitFor(() => expect(rtc.audio).toHaveBeenCalledOnce());
+    act(() => {
+      rtc.callbacks.get("Reconnecting")?.();
+    });
+    expect(screen.getByText(t("workspaceCall.reconnecting"))).toBeInTheDocument();
+    act(() => {
+      rtc.callbacks.get("Reconnected")?.();
+    });
+    expect(screen.queryByText(t("workspaceCall.reconnecting"))).toBeNull();
+    expect(rtc.dispose).not.toHaveBeenCalled();
+    expect(http).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops a late permission grant without publishing after leaving", async () => {
+    const permission = Promise.withResolvers<{ stop: ReturnType<typeof vi.fn> }>();
+    rtc.audio.mockReturnValueOnce(permission.promise);
+    renderCall();
+    await waitFor(() => expect(rtc.audio).toHaveBeenCalledOnce());
+    click("workspaceCall.leave");
+    const stop = vi.fn();
+    permission.resolve({ stop });
+    await waitFor(() => expect(stop).toHaveBeenCalledOnce());
+    expect(rtc.publish).not.toHaveBeenCalled();
+  });
+
+  it("allows listening if the microphone is denied, and can retry or release it", async () => {
+    const mic = { stop: vi.fn() };
+    rtc.audio.mockRejectedValueOnce(new Error("denied")).mockResolvedValueOnce(mic);
+    renderCall();
+    await screen.findByText(t("workspaceCall.microphoneUnavailable"));
+    click("workspaceCall.unmute");
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledWith(mic));
+    click("workspaceCall.mute");
+    await waitFor(() => expect(rtc.unpublish).toHaveBeenCalledWith(mic));
+    expect(mic.stop).toHaveBeenCalledOnce();
+    expect(rtc.dispose).not.toHaveBeenCalled();
+  });
+
+  it("releases a failed media admission once using the original device and ETag", async () => {
+    rtc.connect.mockRejectedValueOnce(new Error("RTC unreachable"));
+    renderCall();
+    await screen.findByText(t("workspaceCall.failed"));
+    await waitFor(() => expect(http).toHaveBeenCalledTimes(3));
+    const cleanupRequest = http.mock.calls[2]?.[1];
+    expect(jsonBody(cleanupRequest)).toEqual(jsonBody(http.mock.calls[1]?.[1]));
+    expect(new Headers(cleanupRequest?.headers).get("If-Match")).toBe(
+      `"${rtc.identity.split(":")[2]}"`,
+    );
+    click("call.closeCall");
+    expect(http.mock.calls.map(([url]) => url)).toEqual([byUuid, join, leave]);
+    expect(rtc.dispose).toHaveBeenCalledOnce();
+    expect(rtc.audio).not.toHaveBeenCalled();
+  });
+
+  it("rejects a different device before starting the microphone", async () => {
+    http.mockImplementation((url, init) => {
+      const response = successfulJoin(url, init);
+      if (url === join)
+        rtc.identity = [session.userUuid, crypto.randomUUID(), crypto.randomUUID()].join(":");
+      return Promise.resolve(response);
+    });
+    renderCall();
+    expect(await screen.findByText(t("workspaceCall.failed"))).toBeInTheDocument();
+    expect(rtc.audio).not.toHaveBeenCalled();
+  });
+
+  it("does not send a stale leave when another client replaces this identity", async () => {
+    renderCall();
+    await waitFor(() => expect(rtc.audio).toHaveBeenCalledOnce());
+    act(() => {
+      rtc.callbacks.get("Disconnected")?.();
+    });
+    await screen.findByText(t("workspaceCall.disconnected"));
+    click("call.closeCall");
+    expect(rtc.dispose).toHaveBeenCalledOnce();
+    expect(http.mock.calls.map(([url]) => url)).toEqual([byUuid, join]);
+  });
+
+  it("attaches remote audio and video, handles autoplay and detaches on removal", async () => {
+    const audio = { attach: vi.fn(), detach: vi.fn() };
+    const video = { attach: vi.fn(), detach: vi.fn() };
+    rtc.playback = false;
+    rtc.remote.set("remote", {
+      identity: meet.uuid + ":" + meet.topic_uuid,
+      isMicrophoneEnabled: true,
+      isCameraEnabled: true,
+      getTrackPublication: (media: string) => ({ track: media === "camera" ? video : audio }),
+    });
+    renderCall();
+    await waitFor(() => expect(audio.attach).toHaveBeenCalledWith(expect.any(HTMLAudioElement)));
+    expect(video.attach).toHaveBeenCalledWith(expect.any(HTMLVideoElement));
+    click("workspaceCall.playAudio");
+    expect(rtc.resume).toHaveBeenCalledOnce();
+    rtc.remote.clear();
+    act(() => {
+      rtc.callbacks.get("ParticipantDisconnected")?.();
+    });
+    expect(audio.detach).toHaveBeenCalledOnce();
+    expect(video.detach).toHaveBeenCalledOnce();
+  });
+});

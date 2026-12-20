@@ -8,6 +8,7 @@ import {
   resolveWorkspaceActiveUnreadCount,
   resolveWorkspacePassiveUnreadCount,
 } from "../../model/chats/messenger-notification-mode.lib";
+import { isMessengerE2eePayload } from "../../model/crypto/chat-e2ee-payload-adapters.lib";
 import { subscribeMessageOwnerChange } from "../../model/messages/messages-consumers";
 import { isStickerMessage } from "../../model/stickers/sticker.api";
 import type { ChatsCatalogSnapshot } from "../../model/chats/chats";
@@ -59,6 +60,7 @@ const unsubscribeMessages = subscribeMessageOwnerChange(() => {
 if (import.meta.hot) import.meta.hot.dispose(unsubscribeMessages);
 
 function messagePreviewText(message: MessengerMessage, organizationId: string): string {
+  if (message.payload.kind === "call") return t("workspaceMessenger.callCard.title");
   if (message.payload.kind === "poll")
     return message.payload.questions.map((q) => q.text).join(" · ");
   if (message.payload.kind !== "markdown") return "";
@@ -187,9 +189,7 @@ export function createMessengerTopicMessagePreview(input: {
     // List previews never render raw markdown or HTML. The summary also hides private file URLs.
     text,
     ...(senderName != null ? { senderName } : {}),
-    ...(message.payload.kind !== "markdown" && message.payload.kind !== "poll"
-      ? { encrypted: true as const }
-      : {}),
+    ...(isMessengerE2eePayload(message.payload) ? { encrypted: true as const } : {}),
   };
 }
 

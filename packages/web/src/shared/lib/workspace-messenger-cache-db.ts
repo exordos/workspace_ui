@@ -1,10 +1,10 @@
+import { isUuid, type WorkspaceMessengerTopicSummaryReasoningEffort } from "../api/messenger.types";
 import { createLogger } from "./logger";
 import {
   runWorkspaceMessengerCacheDbUpgrade,
   WORKSPACE_MESSENGER_CACHE_STORES,
 } from "./workspace-messenger-cache-db-upgrade.lib";
 import { reconcileWorkspacePollSnapshot } from "./workspace-messenger-poll-snapshot";
-import type { WorkspaceMessengerTopicSummaryReasoningEffort } from "../api/messenger.types";
 
 const DB_NAME = "workspace-messenger-cache-v1";
 // Version 7 stores a monotonic read boundary for each owner topic.
@@ -247,6 +247,7 @@ export interface WorkspaceMessengerCachedMarkdownPayload {
 }
 export type WorkspaceMessengerCachedMessagePayload =
   | WorkspaceMessengerCachedMarkdownPayload
+  | { kind: "call"; meetUuid: string }
   | {
       kind: "poll";
       questions: readonly {
@@ -472,6 +473,7 @@ function isCachedMessageWithPayload(value: unknown): value is WorkspaceMessenger
   if (payload == null || typeof payload !== "object") return false;
   const fields = payload as Record<string, unknown>;
   if (fields.kind === "markdown") return typeof fields.content === "string";
+  if (fields.kind === "call") return isUuid(fields.meetUuid) && Object.keys(fields).length === 2;
   if (fields.kind === "poll") return Array.isArray(fields.questions) && messageHasPollState(value);
   if (typeof fields.keyUuid !== "string") return false;
   switch (fields.kind) {

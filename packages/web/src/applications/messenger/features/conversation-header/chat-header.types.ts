@@ -18,6 +18,7 @@ export interface ChatHeaderDmPartner {
 export interface ChatHeaderActionsProps {
   /** The call action is hidden when no handler is provided. */
   onCallClick?: () => void;
+  callActive?: boolean;
   onOpenSearch?: () => void;
   onToggleRightPanel?: () => void;
   rightPanelOpen?: boolean;
@@ -28,6 +29,7 @@ export interface ChatHeaderActionsProps {
 /** Props shared by channel and direct chat headers. */
 export interface ChatHeaderCommonProps {
   onCallClick?: () => void;
+  callActive?: boolean;
   onOpenSearch?: () => void;
   onToggleRightPanel?: () => void;
   rightPanelOpen?: boolean;

@@ -447,6 +447,23 @@ describe("messenger transport helper", () => {
     });
   });
 
+  it.each(["/messages/", "/messages/id", "/events/"])(
+    "opts into native call cards on %s including an authentication retry",
+    async (path) => {
+      const fetchImpl = createFetchMock([]);
+      fetchImpl.mockResolvedValueOnce(jsonResponse({}, 401));
+      await getJsonResult(path, {
+        accessToken: "first",
+        getAccessToken: ({ force } = {}) => (force ? "second" : "first"),
+        fetchImpl,
+      });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      for (const [, init] of fetchImpl.mock.calls) {
+        expect(new Headers(init?.headers).get("X-Workspace-Call-Cards")).toBe("1");
+      }
+    },
+  );
+
   it("parses pagination headers", () => {
     const headers = new Headers({
       "X-Pagination-Marker": "next",

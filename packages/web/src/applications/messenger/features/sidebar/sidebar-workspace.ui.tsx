@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { WorkspaceCallSidebar } from "~/applications/messenger/features/calls/workspace-call.ui";
 import {
   WorkspaceStreamNotificationModeIndicator,
   WorkspaceTopicNotificationModeIndicator,
@@ -1014,6 +1015,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
               renderStreams,
             })}
           </ScrollArea>
+          <WorkspaceCallSidebar />
           <CreateChatDialog
             open={createChatOpen}
             onOpenChange={setCreateChatOpen}
