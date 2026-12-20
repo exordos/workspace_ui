@@ -1,5 +1,9 @@
 import { Title } from "@radix-ui/react-dialog";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  ringingInvites,
+  useWorkspaceCallInvites,
+} from "~/applications/messenger/model/calls/workspace-call-invites.model";
 import type {
   CallMedia,
   CallParticipant,
@@ -31,7 +35,9 @@ import { Icon } from "~/shared/ui/icon";
 import { Spinner } from "~/shared/ui/loading";
 import { CallDuration } from "./call-duration.ui";
 import { HoldIcon, MediaIcon, mediaAction, mediaHint } from "./call-media.ui";
+import { WorkspaceCallHistory, WorkspaceIncomingAlert } from "./workspace-call-incoming.ui";
 import { WorkspaceCallIndicator } from "./workspace-call-indicator.ui";
+import { CallInvitePicker, CallingTile } from "./workspace-call-invite.ui";
 import "./workspace-call.css";
 
 // Audio lives outside the dialog so minimizing never interrupts remote playback.
@@ -137,7 +143,7 @@ interface DialogProps {
 }
 
 const CONTROL_CLASS =
-  "flex h-[52px] w-14 cursor-pointer items-center justify-center rounded-lg text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:w-[72px]";
+  "flex h-[52px] w-12 cursor-pointer items-center justify-center rounded-lg text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:w-[72px]";
 
 export function WorkspaceCallDialog({
   call,
@@ -153,14 +159,27 @@ export function WorkspaceCallDialog({
   const { room, error } = call;
   const holdLabel = t(room?.held ? "workspaceCall.resume" : "workspaceCall.hold");
   const local = room?.participants.find((person) => person.local);
-  const count = room?.participants.length ?? 0;
+  const [picking, setPicking] = useState(false);
+  const invites = useWorkspaceCallInvites();
+  const ringing =
+    invites.ownerKey === call.ownerKey
+      ? ringingInvites(invites).filter(
+          (invite) =>
+            invite.meetUuid === call.meetUuid &&
+            !room?.participants.some((person) => person.userUuid === invite.inviteeUuid),
+        )
+      : [];
+  const count = (room?.participants.length ?? 0) + ringing.length;
   const opener = useRef<HTMLElement | null>(null);
   const canRetry = error !== "ended" && error !== "access" && error !== "busy";
   return (
     <AppDialogShell
       open
       onOpenChange={(open) => {
-        if (!open) onLeave();
+        if (open) return;
+        // Escape can reach the call while the nested picker is taking focus.
+        if (picking) setPicking(false);
+        else onLeave();
       }}
       onOpenAutoFocus={() => {
         opener.current =
@@ -173,6 +192,7 @@ export function WorkspaceCallDialog({
       onEscapeKeyDown={(event) => event.stopPropagation()}
       contentClassName="workspace-call fixed inset-0 z-modal flex flex-col gap-3 bg-[#1b1b1d] p-3 text-white sm:gap-5 sm:p-5"
     >
+      <WorkspaceIncomingAlert />
       <div className="relative flex shrink-0 flex-col items-center gap-1 px-20 text-center sm:gap-2">
         <Title className="max-w-full truncate text-lg font-medium sm:text-xl">{title}</Title>
         <div className="min-h-5 text-sm text-white/80 sm:text-base">
@@ -213,6 +233,9 @@ export function WorkspaceCallDialog({
                 person={person}
                 solo={count === 1}
               />
+            ))}
+            {ringing.map((invite) => (
+              <CallingTile key={invite.uuid} invite={invite} ownerKey={call.ownerKey} />
             ))}
           </div>
         ) : (
@@ -287,6 +310,19 @@ export function WorkspaceCallDialog({
             </button>
           </AppTooltip>
         )}
+        {room && call.canInvite && (
+          <AppTooltip content={t("workspaceCall.invitePeople")} side="top">
+            <button
+              type="button"
+              className={`${CONTROL_CLASS} bg-[#383838] hover:bg-[#505050]`}
+              data-icon-hover="custom"
+              aria-label={t("workspaceCall.invitePeople")}
+              onClick={() => setPicking(true)}
+            >
+              <Icon name="person_add" size={27} className="text-current" />
+            </button>
+          </AppTooltip>
+        )}
         <AppTooltip content={t("workspaceCall.leave")} side="top" wrapperClassName="ml-auto">
           <button
             type="button"
@@ -299,13 +335,16 @@ export function WorkspaceCallDialog({
           </button>
         </AppTooltip>
       </div>
+      {picking && room && call.canInvite && (
+        <CallInvitePicker call={call} ringing={ringing} onClose={() => setPicking(false)} />
+      )}
     </AppDialogShell>
   );
 }
 
 function useBaseTitle(call: WorkspaceCallView | null) {
   const topic = useChatsCatalog((state) => {
-    if (!call) return undefined;
+    if (!call?.topicUuid) return undefined;
     return call.ownerKey === state.ownerKey ? state.topicsById[call.topicUuid] : undefined;
   });
   const stream = useChatsCatalog((state) => {
@@ -428,7 +467,12 @@ function CallCards({
 }
 
 export function WorkspaceCallSidebar() {
-  return <CallCards />;
+  return (
+    <>
+      <WorkspaceCallHistory />
+      <CallCards />
+    </>
+  );
 }
 
 export function WorkspaceCallHost({ hasSidebar = false }: Readonly<{ hasSidebar?: boolean }>) {

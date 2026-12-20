@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vitest";
 import { getCalendarRuntime } from "~/applications/calendar/runtime/calendar-runtime.lib";
 import { getMailRuntime } from "~/applications/mail/runtime/mail-runtime.lib";
+import * as callInvites from "~/applications/messenger/model/calls/workspace-call-invites.model";
 import { adaptMessengerStream } from "~/applications/messenger/model/chats/messenger-catalog-adapters.lib";
 import { getMessengerStoreForOwner } from "~/applications/messenger/model/chats/messenger.model";
 import { loadMessengerConversationMessages } from "~/applications/messenger/model/messages/history/messenger-messages-loader.lib";
@@ -73,6 +74,93 @@ const TOPIC_UUID = "4ec0b996-b778-45f8-8ef4-ef863be0c047";
 const MESSAGE_UUID = "a93dca35-3061-4748-bda4-7f6f8c660ea5";
 const DATE = "2026-07-07T10:00:00Z";
 const CONVERSATION = `topic:${STREAM_UUID}:${TOPIC_UUID}` as const;
+
+it("routes live and replayed invitations only to the selected screen and refreshes on reconnect", async () => {
+  const active = { ...createSession("account-a"), screenGeneration: 7 };
+  const other = createSession("account-b");
+  const context = { ...toWorkspaceSessionContext(active), surface: "active" } as const;
+  useWorkspaceAuthStore.setState({ sessions: [active, other], currentAccountId: active.accountId });
+  const chosen = useWorkspaceAuthStore.getState().getCurrentRuntimeContext();
+  const refresh = vi.spyOn(callInvites, "refreshWorkspaceCallInvites").mockResolvedValue(undefined);
+  const apply = vi.spyOn(callInvites, "applyWorkspaceCallInvite");
+  const manager = createWorkspaceSessionRuntimeManager(
+    createWorkspaceRealtimeBrowserCursorStorage(),
+  );
+  try {
+    await manager.update([context], context.ownerKey);
+    const applier = vi.mocked(createWorkspaceRealtimeTransportCore).mock.calls[0]?.[0].applier;
+    if (!applier) throw new Error("Missing session applier");
+    const state = (mode: "connected" | "reconnecting") =>
+      applier.onTransportStateChange(
+        {
+          ...context,
+          mode,
+          lastEpochVersion: 10,
+          reconnectAttempt: 0,
+        },
+        context,
+      );
+    await state("connected");
+    expect(refresh).not.toHaveBeenCalled();
+    const event = {
+      type: "call_invite",
+      kind: "call_invite.created",
+      project_id: active.projectId,
+      user_uuid: active.userUuid,
+      epoch_version: 10,
+      invite: {
+        uuid: MESSAGE_UUID,
+        project_id: active.projectId,
+        meet_uuid: TOPIC_UUID,
+        inviter_uuid: other.userUuid,
+        invitee_uuid: active.userUuid,
+        status: "ringing",
+        can_join: true,
+        ring_until: DATE,
+        created_at: DATE,
+        updated_at: DATE,
+      },
+    } as const;
+    const live = { ...context, source: "websocket" } as const;
+    await applier.applyEvent(event, { ...context, source: "catch_up" });
+    expect(apply).toHaveBeenCalledExactlyOnceWith(
+      chosen,
+      expect.objectContaining({ uuid: MESSAGE_UUID, meetUuid: TOPIC_UUID, canJoin: true }),
+    );
+    await applier.applyEvent(
+      {
+        ...event,
+        kind: "call_invite.updated",
+        epoch_version: 11,
+        invite: { ...event.invite, status: "declined", can_join: false },
+      },
+      live,
+    );
+    expect(callInvites.useWorkspaceCallInvites.getState()).toMatchObject({
+      generation: 7,
+      items: [{ status: "declined", canJoin: false }],
+    });
+    await state("reconnecting");
+    await state("connected");
+    await state("connected");
+    expect(refresh).toHaveBeenCalledExactlyOnceWith(chosen);
+    await applier.applyEvent({ ...event, user_uuid: other.userUuid }, live);
+    await applier.applyEvent({ ...event, project_id: other.projectId }, live);
+    await applier.applyEvent(event, { ...live, signal: AbortSignal.abort() });
+    await applier.applyEvent(event, { ...live, owner: { ...context.owner, runtimeGeneration: 0 } });
+    useWorkspaceAuthStore.setState({ currentAccountId: other.accountId });
+    await applier.applyEvent(event, live);
+    await state("reconnecting");
+    await state("connected");
+    expect(apply).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(callInvites.useWorkspaceCallInvites.getState().items).toHaveLength(0);
+  } finally {
+    await manager.stopAll();
+    refresh.mockRestore();
+    apply.mockRestore();
+  }
+});
 
 it("detaches the old transport owner before acknowledging a baseline after peer logout", async () => {
   useWorkspaceAuthStore.getState().setSession(createSession("account-a"));

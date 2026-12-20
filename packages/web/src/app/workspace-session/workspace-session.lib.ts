@@ -1,5 +1,9 @@
 import { createCalendarRealtimeApplier } from "~/applications/calendar/runtime/calendar-realtime.lib";
 import { getMailRuntime } from "~/applications/mail/runtime/mail-runtime.lib";
+import {
+  applyWorkspaceCallInvite,
+  refreshWorkspaceCallInvites,
+} from "~/applications/messenger/model/calls/workspace-call-invites.model";
 import { repairDeletedMessagePointers } from "~/applications/messenger/model/chats/messenger-deleted-message-pointer-repair.lib";
 import { createMessengerReactionAggregateRevalidateHandler } from "~/applications/messenger/model/messages/messenger-message-reactions-actions.lib";
 import {
@@ -39,10 +43,12 @@ import {
   createWorkspaceRealtimeNoopApplier,
   createWorkspaceRealtimeTransportCore,
   type WorkspaceRealtimeEventApplier,
+  type WorkspaceRealtimeRuntimeContext,
   type WorkspaceRealtimeRuntimeOwner,
 } from "~/platform/realtime/workspace-realtime-runtime.lib";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
+import { adaptWorkspaceCallInvite } from "~/shared/api/call-invite.lib";
 import { reportUnexpectedError } from "~/shared/lib/unexpected-error.lib";
 import {
   prepareWorkspaceSessionParticipant,
@@ -145,6 +151,34 @@ function createOwnerApplier(isOwnerCurrent: (owner: WorkspaceRealtimeRuntimeOwne
   });
 }
 
+function createCallInviteApplier(
+  isActive: (owner: WorkspaceRealtimeRuntimeOwner) => boolean,
+): WorkspaceRealtimeEventApplier {
+  let reconnecting = false;
+  function selectedRuntime({ owner, signal }: WorkspaceRealtimeRuntimeContext) {
+    if (signal?.aborted || !isActive(owner)) return null;
+    // The selected screen generation can differ from the socket's credential generation.
+    return useWorkspaceAuthStore.getState().getCurrentRuntimeContext();
+  }
+  return {
+    ...createWorkspaceRealtimeNoopApplier(),
+    applyEvent(event, context) {
+      if (event.type !== "call_invite") return;
+      const runtime = selectedRuntime(context);
+      if (event.project_id !== runtime?.projectId || event.user_uuid !== runtime.userUuid) return;
+      applyWorkspaceCallInvite(runtime, adaptWorkspaceCallInvite(event.invite));
+    },
+    onTransportStateChange({ mode }, context) {
+      if (mode === "reconnecting") reconnecting = true;
+      if (mode !== "connected" || !reconnecting) return;
+      reconnecting = false;
+      const runtime = selectedRuntime(context);
+      // Recheck missed invitations and join permissions without blocking journal replay.
+      if (runtime != null) void refreshWorkspaceCallInvites(runtime);
+    },
+  };
+}
+
 function createMailApplier(
   isOwnerCurrent: (owner: WorkspaceRealtimeRuntimeOwner) => boolean,
 ): WorkspaceRealtimeEventApplier {
@@ -227,6 +261,7 @@ export function createWorkspaceSessionRuntimeManager(
           getViewGeneration: () =>
             useWorkspaceAuthStore.getState().getCurrentRuntimeContext()?.runtimeGeneration,
         }),
+        createCallInviteApplier(isActive),
         createOwnerApplier(isOwnerCurrent),
         createMailApplier(isOwnerCurrent),
         createCalendarApplier(isOwnerCurrent),

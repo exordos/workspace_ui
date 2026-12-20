@@ -82,6 +82,7 @@ function Preview({
       call={{
         ownerKey: "preview",
         topicUuid: "preview",
+        canInvite: true,
         error: failed ? "unavailable" : undefined,
         connectedAt: failed ? undefined : connectedAt,
         room: failed

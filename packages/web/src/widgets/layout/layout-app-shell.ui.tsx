@@ -1,4 +1,5 @@
 import React from "react";
+import { WorkspaceCallInvitesHost } from "~/applications/messenger/features/calls/workspace-call-incoming.ui";
 import { WorkspaceCallHost } from "~/applications/messenger/features/calls/workspace-call.ui";
 import type { EncryptedChatInfoScreen } from "~/applications/messenger/features/chat-details/encrypted-chat-info/encrypted-chat-info.types";
 import type { SidebarSearchHandle } from "~/applications/messenger/features/sidebar/sidebar.types";
@@ -109,6 +110,7 @@ export const LayoutAppShell = React.memo<LayoutAppShellProps>(function LayoutApp
         >
           {reauthAccount == null && <MediaViewerOverlay />}
           {reauthAccount == null && <JitsiIncomingInviteHost />}
+          {reauthAccount == null && <WorkspaceCallInvitesHost />}
           <TopBar reauthRequired={reauthAccount != null} />
           {reauthAccount == null && (
             <WorkspaceCallHost hasSidebar={shouldShowChatShell && sidebarOpen} />
