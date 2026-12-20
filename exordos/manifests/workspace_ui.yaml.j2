@@ -29,6 +29,53 @@ resources:
         nodes_number: 1
 
   $core.config.configs:
+    # The generated vhost inherits the packaged HTTP access log. Keep the
+    # rule in nginx.conf so a rollback cannot leave an undefined log variable.
+    workspace_ui_link_privacy:
+      project_id: "12345678-c625-4fee-81d5-f691897b8142"
+      path: /usr/local/bin/workspace-ui-link-privacy
+      mode: "0755"
+      owner: root
+      target:
+        kind: node_set
+        node_set: $core.network.lb.$workspace_ui_lb:uuid
+      on_change:
+        kind: shell
+        command: /usr/local/bin/workspace-ui-link-privacy
+      body:
+        kind: text
+        content: |
+          #!/bin/sh
+          set -eu
+          conf=/etc/nginx/nginx.conf
+          if ! grep -Fq 'map "$uri:$request_uri:$http_referer" $workspace_loggable' "$conf"; then
+              # Replace only the stock directive or our own managed rule.
+              stock='^[[:space:]]*access_log[[:space:]]+/var/log/nginx/access[.]log;[[:space:]]*$'
+              tmp=$(mktemp /etc/nginx/workspace-log.XXXXXX)
+              trap 'test ! -f "$tmp" || rm "$tmp"' EXIT
+              rule=$(cat <<'RULE'
+              map "$uri:$request_uri:$http_referer" $workspace_loggable {
+                  default 1;
+                  ~*/calls/links/ 0;
+                  ~% 0;
+              }
+              access_log /var/log/nginx/access.log combined if=$workspace_loggable;
+          RULE
+              )
+              awk -v stock="$stock" -v rule="$rule" '
+                  /^[[:space:]]*map .* \$workspace_loggable \{/ { managed=1 }
+                  managed && /combined if=\$workspace_loggable;/ { managed=0; print rule; n++; next }
+                  managed { next }
+                  $0 ~ stock { print rule; n++; next }
+                  { print }
+                  END { if (managed || n != 1) exit 1 }
+              ' "$conf" > "$tmp"
+              nginx -t -c "$tmp"
+              chmod --reference="$conf" "$tmp"
+              mv "$tmp" "$conf"
+          fi
+          nginx -t && systemctl reload nginx
+
     workspace_ui_lb_default_site:
       project_id: "12345678-c625-4fee-81d5-f691897b8142"
       path: /etc/nginx/sites-enabled/default
@@ -43,6 +90,15 @@ resources:
       body:
         kind: text
         content: |
+          # Nginx appends raw request and Referer to proxy errors.
+          map $status $workspace_failed {
+              default 0;
+              ~^[45] 1;
+          }
+          log_format workspace_failure '$request_method $status upstream=$upstream_status time=$request_time';
+          error_log /dev/null;
+          access_log /var/log/nginx/error.log workspace_failure if=$workspace_failed;
+
           server {
               listen 80 default_server reuseport;
               listen [::]:80 default_server;

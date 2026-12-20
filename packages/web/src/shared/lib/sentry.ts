@@ -16,6 +16,7 @@
 import * as Sentry from "@sentry/react";
 import { env } from "./env";
 import { addTransport } from "./logger";
+import { containsCallInvite as hasInvite } from "./org-route";
 import { getRuntime } from "./pwa";
 import type { LogEntry, LogTransport } from "./logger";
 
@@ -23,7 +24,7 @@ const DSN = env.DEV ? "" : (import.meta.env.VITE_SENTRY_DSN ?? "");
 const ENABLED = DSN.length > 0;
 
 export function initSentry(): void {
-  if (!ENABLED) return;
+  if (!ENABLED || hasInvite(window.location.href)) return;
 
   Sentry.init({
     dsn: DSN,
@@ -35,6 +36,9 @@ export function initSentry(): void {
       Sentry.replayIntegration({
         maskAllText: true,
         blockAllMedia: true,
+        beforeAddRecordingEvent(event) {
+          return hasInvite(JSON.stringify(event.data)) ? null : event;
+        },
       }),
     ],
 
@@ -43,10 +47,30 @@ export function initSentry(): void {
     replaysOnErrorSampleRate: env.PROD ? 1.0 : 0,
 
     beforeSend(event) {
+      if (
+        hasInvite(event.request?.url) ||
+        hasInvite(event.request?.headers?.Referer) ||
+        hasInvite(event.request?.headers?.referer)
+      )
+        return null;
       return stripSensitiveData(event);
     },
 
+    beforeSendTransaction(event) {
+      if (
+        hasInvite(event.request?.url) ||
+        hasInvite(event.transaction) ||
+        event.spans?.some(
+          (span) => hasInvite(span.description) || hasInvite(span.data?.["http.url"]),
+        )
+      )
+        return null;
+      return event;
+    },
+
     beforeBreadcrumb(breadcrumb) {
+      if (hasInvite(breadcrumb.message) || Object.values(breadcrumb.data ?? {}).some(hasInvite))
+        return null;
       if (breadcrumb.category === "xhr" || breadcrumb.category === "fetch") {
         if (breadcrumb.data?.url) {
           breadcrumb.data.url = redactUrl(breadcrumb.data.url as string);

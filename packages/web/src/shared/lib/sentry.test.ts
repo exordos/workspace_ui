@@ -59,6 +59,48 @@ describe("initSentry", () => {
     replayIntegration.mockClear();
   });
 
+  it("keeps link invitations out of breadcrumbs, requests, traces and replay", async () => {
+    const { initSentry } = await importProductionSentry();
+    initSentry();
+    const config = sentryInit.mock.calls[0]?.[0];
+    const id = "01000000-0000-4000-8000-000000000001";
+    const path = "/public/calls/links/" + id;
+    const url = "https://example.org/api/workspace/v1" + path + "/actions/preview/invoke";
+    for (const data of [{ url }, { from: path, to: "/login" }, { to: path }]) {
+      expect(config.beforeBreadcrumb({ category: "fetch", data })).toBeNull();
+    }
+    expect(config.beforeSend({ request: { url: path } })).toBeNull();
+    expect(config.beforeSend({ request: { url: path.replace("calls", "%63alls") } })).toBeNull();
+    expect(
+      config.beforeSend({ request: { headers: { Referer: encodeURIComponent(path) } } }),
+    ).toBeNull();
+    expect(config.beforeSendTransaction({ spans: [{ description: "GET " + url }] })).toBeNull();
+    const replay = config.integrations[1].options;
+    expect(replay.beforeAddRecordingEvent({ data: { payload: { description: url } } })).toBeNull();
+    expect(
+      config.beforeBreadcrumb({
+        category: "fetch",
+        data: { url: "/api/workspace/v1/calls/links/" },
+      }),
+    ).not.toBeNull();
+  });
+
+  it("skips Sentry startup on a direct invitation", async () => {
+    const { initSentry } = await importProductionSentry();
+    const previous = window.location.href;
+    try {
+      window.history.replaceState(
+        null,
+        "",
+        "/public/calls/links/01000000-0000-4000-8000-000000000001",
+      );
+      initSentry();
+      expect(sentryInit).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState(null, "", previous);
+    }
+  });
+
   it("masks DOM text in production error replays", async () => {
     const { initSentry } = await importProductionSentry();
 
@@ -67,6 +109,7 @@ describe("initSentry", () => {
     expect(replayIntegration).toHaveBeenCalledWith({
       maskAllText: true,
       blockAllMedia: true,
+      beforeAddRecordingEvent: expect.any(Function),
     });
     expect(sentryInit).toHaveBeenCalledWith(
       expect.objectContaining({

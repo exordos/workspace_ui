@@ -3,6 +3,7 @@ import {
   buildOrgRouteIdFromOrigin,
   extractOrgRouteFromPathname,
   isOrgRoutePublicPath,
+  isCallLinkPath,
   replaceOrgRouteInPath,
   setCurrentOrgRouteIdResolver,
   withCurrentOrgRoute,
@@ -67,4 +68,17 @@ describe("org-route", () => {
       "/org/chat.example.com/stream/10-general",
     );
   });
+});
+
+it("keeps a reusable call link public while management stays organization scoped", () => {
+  const path = "/calls/links/04000000-0000-4000-8000-000000000004";
+  expect(isOrgRoutePublicPath(path)).toBe(false);
+  expect(isCallLinkPath(path)).toBe(false);
+  expect(withOrgRoutePrefix("/calls", "example.org")).toBe("/org/example.org/calls");
+  expect(isOrgRoutePublicPath(path + "/extra")).toBe(false);
+  expect(withOrgRoutePrefix("/public" + path, "example.org")).toBe("/public" + path);
+  expect(isOrgRoutePublicPath("/public/calls/links/")).toBe(true);
+  expect(isOrgRoutePublicPath("/publicity")).toBe(false);
+  expect(isCallLinkPath("/public" + path)).toBe(true);
+  expect(isCallLinkPath("/public" + path + "/extra")).toBe(false);
 });

@@ -34,6 +34,7 @@ import { Button } from "~/shared/ui/button";
 import { Icon } from "~/shared/ui/icon";
 import { Spinner } from "~/shared/ui/loading";
 import { CallDuration } from "./call-duration.ui";
+import { CallLinksButton } from "./call-links.ui";
 import { HoldIcon, MediaIcon, mediaAction, mediaHint } from "./call-media.ui";
 import { WorkspaceCallHistory, WorkspaceIncomingAlert } from "./workspace-call-incoming.ui";
 import { WorkspaceCallIndicator } from "./workspace-call-indicator.ui";
@@ -41,7 +42,7 @@ import { CallInvitePicker, CallingTile } from "./workspace-call-invite.ui";
 import "./workspace-call.css";
 
 // Audio lives outside the dialog so minimizing never interrupts remote playback.
-function RemoteAudio({ track }: Readonly<{ track: CallTrack }>) {
+export function RemoteAudio({ track }: Readonly<{ track: CallTrack }>) {
   const audio = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     const element = audio.current;
@@ -104,6 +105,11 @@ function ParticipantTile({
       <div
         className={`absolute flex max-w-full items-center gap-2 rounded-lg bg-[#303030]/90 px-3 py-1.5 text-sm sm:px-4 sm:text-base ${person.video ? "bottom-2" : "bottom-0 left-0"}`}
       >
+        {person.identity.startsWith("guest:") && (
+          <span className="shrink-0 rounded bg-white/15 px-1.5 py-0.5 text-xs">
+            {t("workspaceCall.guest")}
+          </span>
+        )}
         <span className="truncate">{person.local ? t("workspaceCall.local", { name }) : name}</span>
         <span
           className={person.microphone ? "text-white" : "text-[#ff7474]"}
@@ -136,7 +142,9 @@ interface DialogProps {
   onToggle: (media: CallMedia, ctrlKey: boolean) => void;
   sharedMic?: boolean;
   onHold: () => void;
-  onMinimize: () => void;
+  onMinimize?: () => void;
+  onEnd?: () => void;
+  endFailed?: boolean;
   onLeave: () => void;
   onRetry: () => void;
   onResumeAudio: () => void;
@@ -152,6 +160,8 @@ export function WorkspaceCallDialog({
   sharedMic,
   onHold,
   onMinimize,
+  onEnd,
+  endFailed,
   onLeave,
   onRetry,
   onResumeAudio,
@@ -192,7 +202,7 @@ export function WorkspaceCallDialog({
       onEscapeKeyDown={(event) => event.stopPropagation()}
       contentClassName="workspace-call fixed inset-0 z-modal flex flex-col gap-3 bg-[#1b1b1d] p-3 text-white sm:gap-5 sm:p-5"
     >
-      <WorkspaceIncomingAlert />
+      {onMinimize && <WorkspaceIncomingAlert />}
       <div className="relative flex shrink-0 flex-col items-center gap-1 px-20 text-center sm:gap-2">
         <Title className="max-w-full truncate text-lg font-medium sm:text-xl">{title}</Title>
         <div className="min-h-5 text-sm text-white/80 sm:text-base">
@@ -201,7 +211,7 @@ export function WorkspaceCallDialog({
             : call.connectedAt != null && <CallDuration connectedAt={call.connectedAt} />}
         </div>
         <div className="absolute -top-1 right-0 flex">
-          {room && (
+          {room && onMinimize && (
             <button
               type="button"
               aria-label={t("call.minimize")}
@@ -281,7 +291,12 @@ export function WorkspaceCallDialog({
           const enabled = media === "camera" ? Boolean(local?.video) : Boolean(local?.microphone);
           const hint = mediaAction(media, enabled, sharedMic);
           return (
-            <AppTooltip key={media} content={mediaHint(media, hint)} align="start" side="top">
+            <AppTooltip
+              key={media}
+              content={onMinimize ? mediaHint(media, hint) : hint}
+              align="start"
+              side="top"
+            >
               <button
                 type="button"
                 aria-label={hint}
@@ -323,18 +338,35 @@ export function WorkspaceCallDialog({
             </button>
           </AppTooltip>
         )}
-        <AppTooltip content={t("workspaceCall.leave")} side="top" wrapperClassName="ml-auto">
-          <button
-            type="button"
-            data-icon-hover="custom"
-            className={`${CONTROL_CLASS} bg-call-red hover:brightness-110`}
-            aria-label={t("workspaceCall.leave")}
-            onClick={onLeave}
-          >
-            <Icon name="phone" size={26} className="rotate-[135deg] text-current" />
-          </button>
-        </AppTooltip>
+        <div className="ml-auto flex min-w-0 items-center gap-2">
+          {room && onEnd && (
+            <Button
+              appearance="ghost"
+              variant="danger"
+              className="h-auto! text-[#ff8585]! max-sm:px-1! py-1 text-center max-sm:text-xs max-sm:leading-4"
+              onClick={onEnd}
+            >
+              {t("workspaceCall.end")}
+            </Button>
+          )}
+          <AppTooltip content={t("workspaceCall.leave")} side="top">
+            <button
+              type="button"
+              data-icon-hover="custom"
+              className={`${CONTROL_CLASS} bg-call-red hover:brightness-110`}
+              aria-label={t("workspaceCall.leave")}
+              onClick={onLeave}
+            >
+              <Icon name="phone" size={26} className="rotate-[135deg] text-current" />
+            </button>
+          </AppTooltip>
+        </div>
       </div>
+      {endFailed && (
+        <p role="alert" className="text-center text-sm text-[#ff8585]">
+          {t("workspaceCall.endFailed")}
+        </p>
+      )}
       {picking && room && call.canInvite && (
         <CallInvitePicker call={call} ringing={ringing} onClose={() => setPicking(false)} />
       )}
@@ -469,6 +501,7 @@ function CallCards({
 export function WorkspaceCallSidebar() {
   return (
     <>
+      <CallLinksButton />
       <WorkspaceCallHistory />
       <CallCards />
     </>

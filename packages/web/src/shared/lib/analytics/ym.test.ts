@@ -67,8 +67,7 @@ describe("ym (Yandex Metrika)", () => {
 
   // Verifies YM counter initialization with tracking options
   describe("init", () => {
-    // YM init enables clickmap, trackLinks, bounce tracking, and session recording
-    it("calls window.ym with init method and counter ID", () => {
+    it("keeps automatic URL collection and replay off for private invitation lists", () => {
       const provider = createYMProvider(98765);
       provider.init();
 
@@ -76,10 +75,12 @@ describe("ym (Yandex Metrika)", () => {
         98765,
         "init",
         expect.objectContaining({
-          clickmap: true,
-          trackLinks: true,
+          defer: true,
+          clickmap: false,
+          trackLinks: false,
+          trackHash: false,
           accurateTrackBounce: true,
-          webvisor: true,
+          webvisor: false,
         }),
       );
     });

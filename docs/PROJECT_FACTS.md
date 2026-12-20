@@ -147,6 +147,37 @@ call window. Hold pauses playback and stops both devices for that call,
 including delayed permission grants. Resume restores only playback. Leaving one
 room preserves the others. Legacy Jitsi calls remain exclusive.
 
+The sidebar's **Call links** dialog creates standalone meetings through
+[the call links client](../packages/web/src/shared/api/workspace-calls.api.ts).
+Share the reusable `/public/calls/links/{link_uuid}` URL. Guest-capable preview, join and leave use `/api/workspace/v1/public/calls/`. Management and ending the call use the authenticated `/api/workspace/v1/calls/` routes. The
+[public entry](../packages/web/src/pages/calls/call-link-page.ui.tsx)
+previews the link with the selected session on the same origin. Only project
+members receive the target project UUID. The call uses a saved session for
+that project, organization and user, without changing the selected account.
+Join, leave and end use the same login. Missing credentials prompt sign-in
+instead of joining as another user. Devices start off for signed-in users.
+For guests it checks the link policy first. Only the guest form submits a
+name and optional microphone and camera choices. The guest badge comes from
+the server-issued identity. No one joins merely because a preview was fetched.
+Guest requests omit cookies. Each guest join returns a fresh `guest_token`.
+Keep it only in the call closure and send it as a bearer on that admission's
+public leave request. The separate `access_token` is for LiveKit.
+Each member link join takes an increasing `join_order` from an IndexedDB key
+generator shared across tabs. No rows, credentials or link identifiers need to
+remain in that store. The backend rejects a delayed older join with 412 if a
+newer grant is active for this member and device. Conditional leave only
+releases the original grant.
+A restored tab requires explicit re-entry. Closing a call leaves one device.
+The owner can end that meeting or revoke the link from the sidebar.
+A revoked link stops new admissions and disconnects guests.
+The next join on a valid link after an end or 60 empty seconds starts a new meeting.
+
+The link URL grants access. The UI skips analytics on invitation paths and
+does not start Sentry on a direct invitation. The packaged UI load balancer
+filters the stock nginx access log on its dedicated node. Apply the same
+filter to external TLS proxies for both request URLs and referrers containing
+`/calls/links/`. Verify the log chain with a disposable invitation before rollout.
+
 The client keeps the join response's `ETag` in the call closure and sends
 it in `If-Match` on leave. A delayed request from another tab cannot disconnect
 a newer admission. Incoming Jitsi invitations are suppressed while a native

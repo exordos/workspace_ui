@@ -1,6 +1,6 @@
 // @vitest-environment-options {"url":"https://workspace.example.com"}
-import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { Link } from "react-router-dom";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Link, MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as WorkspaceAuthLibModule from "~/entities/workspace-auth/workspace-auth.lib";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
@@ -500,6 +500,18 @@ describe("LoginPage", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(/email or login/i)).not.toBeInTheDocument();
+  });
+
+  it("returns to the same call after signing in without putting its ID in the login URL", async () => {
+    const callPath = "/public/calls/links/04000000-0000-4000-8000-000000000004";
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/login", state: { callPath } }]}>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+    await moveToProjectStep();
+    fireEvent.click(await screen.findByRole("button", { name: /login/i }));
+    await waitFor(() => expect(navigateSpy).toHaveBeenCalledWith(callPath, { replace: true }));
   });
 
   it("loads projects after credentials and completes login for the selected project", async () => {

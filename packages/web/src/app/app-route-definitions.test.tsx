@@ -24,6 +24,7 @@ vi.mock("~/applications/messenger/messenger", () => ({
   FavoritesPage: () => <div data-testid="favorites-page" />,
 }));
 
+vi.mock("~/pages/calls/call-link-page.ui", () => ({ CallLinkPage: () => <div>Call entry</div> }));
 vi.mock("~/widgets/layout/layout.ui", () => ({
   Layout: () => <Outlet />,
 }));
@@ -162,5 +163,28 @@ describe("AuthenticatedAppRoutes", () => {
     );
     expect(await screen.findByText(dev ? "E2EE preview" : "Login")).toBeInTheDocument();
     if (!dev) expect(screen.queryByText("E2EE preview")).not.toBeInTheDocument();
+  });
+});
+
+describe("Public link routes", () => {
+  const path = "/calls/links/04000000-0000-4000-8000-000000000004";
+  it.each([
+    ["/public" + path, true, "Call entry"],
+    ["/public" + path, false, "Call entry"],
+    [path, true, "Inbox"],
+    [path, false, "Login"],
+  ] as const)("routes %s (signed in %s) to %s", async (url, signed, expected) => {
+    render(
+      <MemoryRouter initialEntries={[url]}>
+        <React.Suspense fallback={null}>
+          {signed ? (
+            <AuthenticatedAppRoutes defaultMessengerRoute="/org/org-1/project/project-1/inbox" />
+          ) : (
+            <LoginAppRoutes />
+          )}
+        </React.Suspense>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(expected)).toBeInTheDocument();
   });
 });
