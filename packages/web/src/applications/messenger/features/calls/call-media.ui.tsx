@@ -1,0 +1,82 @@
+import { useId } from "react";
+import type { CallMedia } from "~/applications/messenger/model/calls/workspace-call-room.lib";
+import { t } from "~/i18n/i18n";
+
+export function HoldIcon({ held, small }: Readonly<{ held: boolean; small?: boolean }>) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={small ? "size-5 shrink-0" : "size-8"}
+      viewBox="0 0 32 32"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={small ? 1.65 : 1.45}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {held ? (
+        <path d="M8 5.3q0-2 2-1l17 10.1q2 1.6 0 3.2L10 27.7q-2 1-2-1Z" />
+      ) : (
+        <>
+          <rect x="7" y="5" width="6" height="22" rx="2" />
+          <rect x="19" y="5" width="6" height="22" rx="2" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+export function MediaIcon({
+  media,
+  enabled,
+  small,
+}: Readonly<{
+  media: CallMedia;
+  enabled: boolean;
+  small?: boolean;
+}>) {
+  const maskId = useId();
+  return (
+    <svg
+      aria-hidden="true"
+      className={small ? "size-5 shrink-0" : "size-8"}
+      viewBox="0 0 32 32"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={small ? 1.65 : 1.45}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {!enabled && (
+        <mask id={maskId}>
+          <rect width="32" height="32" fill="white" stroke="none" />
+          <path d="M2 2 30 30" stroke="black" strokeWidth="5" />
+        </mask>
+      )}
+      <g mask={enabled ? undefined : `url(#${maskId})`}>
+        {media === "microphone" ? (
+          <path d="M12 15V6a4 4 0 0 1 8 0v9a4 4 0 0 1-8 0ZM6.5 15a9.5 9.5 0 0 0 19 0M16 24.5V30" />
+        ) : (
+          <>
+            <rect x="2.5" y="5.5" width="21" height="21" rx="2" />
+            <path d="M23.5 14 29 9v14l-5.5-5Z" />
+          </>
+        )}
+      </g>
+      {!enabled && <path d="M2 2 30 30" />}
+    </svg>
+  );
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- Both call surfaces share the icon and its accessible action.
+export function mediaAction(media: CallMedia, enabled: boolean, sharedMic = false) {
+  if (media === "camera")
+    return t(enabled ? "workspaceCall.disableCamera" : "workspaceCall.enableCamera");
+  if (enabled && sharedMic) return t("workspaceCall.onlyMic");
+  return t(enabled ? "workspaceCall.mute" : "workspaceCall.unmute");
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- Keep the shortcut discoverable on both call surfaces.
+export function mediaHint(media: CallMedia, action: string) {
+  return media === "microphone" ? t("workspaceCall.micShortcut", { action }) : action;
+}

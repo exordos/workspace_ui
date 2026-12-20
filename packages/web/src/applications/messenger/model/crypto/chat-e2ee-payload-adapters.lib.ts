@@ -1,7 +1,24 @@
 import type { WorkspaceMessengerE2eePayloadDto } from "~/shared/api/messenger.types";
 import { adaptMessengerMessagePayload } from "../messages/messenger-message-adapter.lib";
 import type { ChatE2eePayload } from "./chat-e2ee.types";
-import type { MessengerMessagePayload } from "../messenger.types";
+import type { MessengerE2eePayload, MessengerMessagePayload } from "../messenger.types";
+
+export function isMessengerKeyPayload(
+  payload: MessengerMessagePayload,
+): payload is Exclude<MessengerE2eePayload, { kind: "e2ee" }> {
+  return (
+    payload.kind === "key_request" ||
+    payload.kind === "key_grant" ||
+    payload.kind === "key_announced" ||
+    payload.kind === "key_reject"
+  );
+}
+
+export function isMessengerE2eePayload(
+  payload: MessengerMessagePayload,
+): payload is MessengerE2eePayload {
+  return payload.kind === "e2ee" || isMessengerKeyPayload(payload);
+}
 
 export type ChatE2eePayloadDecodeResult =
   | { readonly ok: true; readonly value: ChatE2eePayload }
@@ -76,13 +93,12 @@ export function decodeChatE2eePayload(
   dto: WorkspaceMessengerE2eePayloadDto,
 ): ChatE2eePayloadDecodeResult {
   const payload = adaptMessengerMessagePayload(dto);
-  if (payload.kind === "markdown" || payload.kind === "poll")
-    throw new TypeError("Expected encrypted payload");
+  if (!isMessengerE2eePayload(payload)) throw new TypeError("Expected encrypted payload");
   return decodeMessengerE2eePayload(payload);
 }
 
 export function decodeMessengerE2eePayload(
-  payload: Exclude<MessengerMessagePayload, { kind: "markdown" | "poll" }>,
+  payload: MessengerE2eePayload,
 ): ChatE2eePayloadDecodeResult {
   if (payload.kind === "key_reject" || payload.kind === "key_announced")
     return { ok: true, value: payload };

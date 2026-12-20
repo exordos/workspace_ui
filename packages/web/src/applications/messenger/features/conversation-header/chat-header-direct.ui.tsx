@@ -18,6 +18,7 @@ export const ChatDirectHeader: React.FC<ChatDirectHeaderProps> = ({
   rightPanelOpen = true,
   rightPanelLabel,
   onCallClick,
+  callActive,
 }) => {
   const infoLabel = rightPanelLabel ?? t("info.partnerInfo");
   const statusText = resolveDmStatusText(partner);
@@ -25,6 +26,7 @@ export const ChatDirectHeader: React.FC<ChatDirectHeaderProps> = ({
   return (
     <ChatHeaderShell
       onCallClick={onCallClick}
+      callActive={callActive}
       onOpenSearch={onOpenSearch}
       onToggleRightPanel={onToggleRightPanel}
       rightPanelOpen={rightPanelOpen}

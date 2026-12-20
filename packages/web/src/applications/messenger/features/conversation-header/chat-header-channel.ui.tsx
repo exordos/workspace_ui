@@ -28,6 +28,7 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
   rightPanelOpen = true,
   rightPanelLabel,
   onCallClick,
+  callActive,
 }) => {
   const infoLabel = rightPanelLabel ?? t("info.channelInfo");
   const canOpenRightPanelFromHeader = onOpenRightPanel != null || onToggleRightPanel != null;
@@ -45,6 +46,7 @@ export const ChatChannelHeader: React.FC<ChatChannelHeaderProps> = ({
     <ChatHeaderShell
       headerClassName={encrypted ? "pb-2 pt-3" : undefined}
       onCallClick={onCallClick}
+      callActive={callActive}
       onOpenSearch={onOpenSearch}
       onToggleRightPanel={onToggleRightPanel}
       rightPanelOpen={rightPanelOpen}

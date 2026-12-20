@@ -162,10 +162,19 @@ export type WorkspaceMessengerE2eePayloadDto =
   | WorkspaceMessengerKeyAnnouncedPayloadDto
   | WorkspaceMessengerKeyRejectPayloadDto;
 
-export type WorkspaceMessengerMessagePayloadDto =
+export interface WorkspaceMessengerCallPayloadDto {
+  kind: "call";
+  meet_uuid: WorkspaceMessengerUuid;
+}
+
+type WorkspaceMessengerWritablePayloadDto =
   | WorkspaceMessengerMarkdownPayloadDto
   | WorkspaceMessengerPollPayloadDto
   | WorkspaceMessengerE2eePayloadDto;
+
+// Only Calls publishes a call card. Messenger clients may read it but cannot send one.
+export type WorkspaceMessengerMessagePayloadDto =
+  WorkspaceMessengerWritablePayloadDto | WorkspaceMessengerCallPayloadDto;
 
 export interface WorkspaceMessengerDraftDto {
   uuid: WorkspaceMessengerUuid;
@@ -386,11 +395,11 @@ export interface WorkspaceMessengerCreateMessageRequestBody {
   uuid?: WorkspaceMessengerUuid;
   stream_uuid: WorkspaceMessengerUuid;
   topic_uuid: WorkspaceMessengerUuid;
-  payload: WorkspaceMessengerMessagePayloadDto;
+  payload: WorkspaceMessengerWritablePayloadDto;
 }
 
 export interface WorkspaceMessengerUpdateMessageRequestBody {
-  payload: WorkspaceMessengerMessagePayloadDto;
+  payload: WorkspaceMessengerWritablePayloadDto;
 }
 
 // Создание реакции принимает ровно тот контракт, который поддерживает Workspace backend.
@@ -988,7 +997,9 @@ export function isWorkspaceMessengerMessagePayloadDto(
   value: unknown,
 ): value is WorkspaceMessengerMessagePayloadDto {
   if (isWorkspaceMessengerMarkdownPayloadDto(value) || isPollPayload(value)) return true;
-  if (!isRecord(value) || !isUuid(value.key_uuid)) return false;
+  if (!isRecord(value)) return false;
+  if (value.kind === "call") return isUuid(value.meet_uuid) && Object.keys(value).length === 2;
+  if (!isUuid(value.key_uuid)) return false;
   switch (value.kind) {
     case "e2ee":
       return typeof value.content === "string";

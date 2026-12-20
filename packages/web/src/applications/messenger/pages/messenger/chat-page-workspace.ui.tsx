@@ -8,6 +8,8 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { NavigationType, useLocation, useNavigate, useNavigationType } from "react-router-dom";
+import { useTopicCalls } from "~/applications/messenger/features/calls/topic-call.hook";
+import { EncryptedCallPicker } from "~/applications/messenger/features/calls/workspace-call.ui";
 import { useChatDmCallBridgeStore } from "~/applications/messenger/features/chat-details/call-bridge/chat-dm-call-bridge.model";
 import { useChatCryptoSession } from "~/applications/messenger/features/chat-details/encrypted-chat-info/chat-crypto-session.hook";
 import {
@@ -85,6 +87,11 @@ import type {
 } from "~/applications/messenger/features/timeline/workspace-message-list.types";
 import { recordWorkspaceMessageQuickReactionUse } from "~/applications/messenger/features/timeline/workspace-message-quick-reaction-history.lib";
 import {
+  cancelPendingWorkspaceCall,
+  openWorkspaceCall,
+  useWorkspaceCall,
+} from "~/applications/messenger/model/calls/workspace-call.model";
+import {
   chatCommands,
   useChatRouteMembership,
 } from "~/applications/messenger/model/chats/chat-commands";
@@ -96,6 +103,7 @@ import {
   decryptRealChatMessage,
 } from "~/applications/messenger/model/crypto/chat-crypto-runtime.lib";
 import { acquireChatCryptoSession } from "~/applications/messenger/model/crypto/chat-crypto-session.lib";
+import { isMessengerE2eePayload } from "~/applications/messenger/model/crypto/chat-e2ee-payload-adapters.lib";
 import {
   buildMessengerSecretMarkdown,
   restoreMessengerSecretMarkdown,
@@ -144,8 +152,7 @@ import {
   useWorkspaceAuthStore,
 } from "~/entities/workspace-auth/workspace-auth.model";
 import { useWorkspaceJitsiSettingsStore } from "~/features/jitsi-call/jitsi-call-settings.model";
-import { createJitsiCallKey, useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
-import { buildWorkspaceJitsiMeetingUrl } from "~/features/jitsi-call/workspace-jitsi-call.lib";
+import { useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
 import { useWorkspaceMediaViewer } from "~/features/media-viewer/workspace-media-viewer.hook";
 import {
   deriveWorkspaceDownloadFileName,
@@ -636,7 +643,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     baseRoute: string;
     sourceLocationKey: string;
   } | null>(null);
-  const pendingWorkspaceJitsiHeaderCallRef = useRef(false);
   const workspaceChatUiActionEpochRef = useRef(0);
   const encryptedReplyAttemptRef = useRef(0);
   const encryptedReplyQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -1235,12 +1241,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     (messageUuid: string) => {
       // The bound model checks the selected owner and generation when the action runs.
       const message = messages?.getMessage(messageUuid);
-      if (
-        message?.streamUuid !== streamUuid ||
-        message.payload.kind === "markdown" ||
-        message.payload.kind === "poll"
-      )
-        return;
+      if (message?.streamUuid !== streamUuid || !isMessengerE2eePayload(message.payload)) return;
       void encryptedChat.requestKey(
         message.payload.keyUuid,
         message.payload.kind === "e2ee" ? message : undefined,
@@ -1464,7 +1465,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
         controller.abort();
       }
       actionAbortControllersRef.current.clear();
-      pendingWorkspaceJitsiHeaderCallRef.current = false;
       workspaceFileResourceCache.clear();
     };
   }, [workspaceFileResourceCache]);
@@ -1475,7 +1475,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
         controller.abort();
       }
       actionAbortControllersRef.current.clear();
-      pendingWorkspaceJitsiHeaderCallRef.current = false;
       workspaceFileResourceCache.clear();
     };
   }, [conversationId, runtimeContext, workspaceFileResourceCache]);
@@ -1527,7 +1526,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
 
   const topicTitle =
     topic?.name ?? (selection.status === "conversation" ? conversation?.title : undefined);
-  const jitsiLocationName = useMemo(() => {
+  const callTitle = useMemo(() => {
     if (headerView.kind === "directPrivate") {
       return headerView.dmPartner.name;
     }
@@ -1957,6 +1956,10 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
   const handleOpenWorkspaceJitsiCall = useCallback(
     (url: string, locationName?: string) => {
       if (runtimeContext == null || ownerKey == null) return;
+      if (useWorkspaceCall.getState().call) {
+        setSendError(t("workspaceCall.busy"));
+        return;
+      }
 
       const callPayload = {
         meetingUrl: url,
@@ -1973,126 +1976,54 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     [ownerKey, runtimeContext, usersById, workspaceMeetUrl],
   );
 
-  const handleStartWorkspaceHeaderCall = useCallback(() => {
-    setSendError(null);
-
-    if (runtimeContext == null || ownerKey == null) {
-      setSendError(t("workspaceMessenger.runtimeUnavailable"));
-      return;
-    }
-    if (workspaceMeetUrl == null) {
-      setSendError(t("message.sendFailed"));
-      return;
-    }
-
-    const target = resolveSendTarget();
-    if (target.status === "blocked") {
-      setSendError(target.error);
-      return;
-    }
-    if (pendingWorkspaceJitsiHeaderCallRef.current) {
-      return;
-    }
-    const cryptoSession = stream?.encryption === true ? encryptedChat.session : null;
-    if (
-      stream?.encryption === true &&
-      (cryptoSession == null || encryptedChat.sendKeyUuid == null)
-    ) {
-      setSendError(t("e2ee.cryptoUnavailable"));
-      return;
-    }
-
-    const meetingUrl = buildWorkspaceJitsiMeetingUrl({
-      meetUrl: workspaceMeetUrl,
-      organizationId: runtimeContext.organizationId,
-      projectId: runtimeContext.projectId,
-      streamUuid: target.streamUuid,
-      topicUuid: target.topicUuid,
-    });
-    const locationName = headerView.kind === "directPrivate" ? headerView.dmPartner.name : "";
-    const callPayload = {
-      meetingUrl,
-      locationName,
-      ownerKey,
-      meetUrl: workspaceMeetUrl,
-      displayName: resolveWorkspaceCurrentUserDisplayName(runtimeContext, usersById),
-    };
-
-    const activeCall = useJitsiCallStore.getState().activeCall;
-    if (activeCall != null && activeCall.callKey !== createJitsiCallKey(callPayload)) {
-      setSendError(t("message.sendFailed"));
-      return;
-    }
-
-    pendingWorkspaceJitsiHeaderCallRef.current = true;
-    const isUiActionCurrent = captureWorkspaceChatUiAction();
-    void runMessengerRuntimeMutation(runtimeContext, (signal) =>
-      cryptoSession != null
-        ? cryptoSession.send({
-            text: meetingUrl,
-            topicUuid: target.topicUuid,
-            includeStreamConversation: target.includeStreamConversation,
-          })
-        : messageCommands.send({
-            runtimeContext,
-            signal,
-            streamUuid: target.streamUuid,
-            topicUuid: target.topicUuid,
-            markdown: meetingUrl,
-            includeStreamConversation: target.includeStreamConversation,
-          }),
-    )
-      .then((result) => {
-        if (!isUiActionCurrent()) return;
-
-        if (result.status !== "applied") {
-          setSendError(t("message.sendFailed"));
-          return;
-        }
-
-        const currentRuntimeContext = useWorkspaceAuthStore.getState().getCurrentRuntimeContext();
-        if (
-          currentRuntimeContext == null ||
-          workspaceRuntimeOwnerKey(currentRuntimeContext) !== ownerKey
-        ) {
-          return;
-        }
-
-        const openResult = useJitsiCallStore.getState().requestOpenCall(callPayload);
-        if (openResult.status === "blocked-active") {
-          setSendError(t("message.sendFailed"));
-        }
-      })
-      .catch((error) => {
-        if (!isUiActionCurrent()) return;
-        setSendError(normalizeWorkspaceActionError(error, t("message.sendFailed")));
-      })
-      .finally(() => {
-        if (isUiActionCurrent()) {
-          pendingWorkspaceJitsiHeaderCallRef.current = false;
-        }
-      });
-  }, [
-    captureWorkspaceChatUiAction,
-    headerView,
-    ownerKey,
-    resolveSendTarget,
+  useLayoutEffect(() => cancelPendingWorkspaceCall, [conversationId]);
+  const encryptedTopic =
+    stream?.encryption === true && !isFavoritesConversation && !isTopicClosed
+      ? (composerDraftTarget?.topicUuid ?? null)
+      : null;
+  const { meets: topicCalls, retry: retryTopicCalls } = useTopicCalls(
     runtimeContext,
-    usersById,
-    workspaceMeetUrl,
-    stream?.encryption,
-    encryptedChat.session,
-    encryptedChat.sendKeyUuid,
-  ]);
+    encryptedTopic,
+  );
+  const [pickerTopic, setPickerTopic] = useState<string | null>(null);
+  useEffect(() => () => setPickerTopic(null), [encryptedTopic, ownerKey]);
+  const startTopicCall = useCallback(
+    (meetUuid?: string) => {
+      setPickerTopic(null);
+      setSendError(null);
+      if (runtimeContext == null || ownerKey == null) {
+        setSendError(t("workspaceMessenger.runtimeUnavailable"));
+        return;
+      }
+      const target = resolveSendTarget();
+      if (target.status === "blocked") {
+        setSendError(target.error);
+        return;
+      }
+      // Calls owns card creation. Encrypted topics use discovery only.
+      const result = openWorkspaceCall(runtimeContext, {
+        topicUuid: target.topicUuid,
+        title: callTitle,
+        meetUuid,
+      });
+      if (result === "busy") setSendError(t("workspaceCall.busy"));
+    },
+    [ownerKey, resolveSendTarget, runtimeContext, callTitle, setPickerTopic],
+  );
+  const callTargetReady = stream != null && (!stream.encryption || encryptedTopic != null);
+  const handleStartWorkspaceHeaderCall = useCallback(() => {
+    if (!callTargetReady) return;
+    if (encryptedTopic) setPickerTopic(encryptedTopic);
+    else startTopicCall();
+  }, [callTargetReady, encryptedTopic, startTopicCall, setPickerTopic]);
 
   useLayoutEffect(() => {
     if (
+      !callTargetReady ||
       runtimeContext == null ||
       ownerKey == null ||
-      workspaceMeetUrl == null ||
       isFavoritesConversation ||
-      selection.status !== "conversation" ||
-      (stream?.encryption === true && !encryptedChatAvailable)
+      selection.status !== "conversation"
     )
       return;
     const isCurrent = captureWorkspaceChatUiAction();
@@ -2113,19 +2044,16 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
   }, [
     runtimeContext,
     ownerKey,
-    workspaceMeetUrl,
     isFavoritesConversation,
     selection,
-    stream?.encryption,
-    encryptedChatAvailable,
     captureWorkspaceChatUiAction,
     handleStartWorkspaceHeaderCall,
+    callTargetReady,
   ]);
 
   // Звонок из профиля запускается в активном DM той же сессии, что опубликовала запрос.
   useEffect(() => {
-    if (isFavoritesConversation || headerView.kind !== "directPrivate" || workspaceMeetUrl == null)
-      return;
+    if (!callTargetReady || isFavoritesConversation || headerView.kind !== "directPrivate") return;
     if (
       pendingDmCall?.partnerUserUuid !== headerView.directUserUuid ||
       pendingDmCall.ownerKey !== ownerKey ||
@@ -2146,10 +2074,10 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     handleStartWorkspaceHeaderCall,
     headerView,
     pendingDmCall,
+    callTargetReady,
     isFavoritesConversation,
     ownerKey,
     runtimeContext,
-    workspaceMeetUrl,
   ]);
 
   const handleRetryOutgoingMessage = useCallback(
@@ -3969,11 +3897,11 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       isFavoritesConversation={isFavoritesConversation}
       encrypted={stream?.encryption === true}
       headerView={headerView}
-      commonHeaderProps={commonHeaderProps}
+      commonHeaderProps={{ ...commonHeaderProps, callActive: Boolean(topicCalls?.length) }}
       onOpenPartnerProfile={
         openWorkspaceUserProfile == null ? undefined : handleOpenDirectPartnerProfile
       }
-      onCallClick={workspaceMeetUrl == null ? undefined : handleStartWorkspaceHeaderCall}
+      onCallClick={callTargetReady ? handleStartWorkspaceHeaderCall : undefined}
       onOpenRightPanel={rightDrawer == null ? undefined : handleOpenRightPanel}
     />
   );
@@ -4219,7 +4147,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
             onRetryOutgoingMessage={handleRetryOutgoingMessage}
             onRemoveOutgoingMessage={handleRemoveOutgoingMessage}
             jitsiServerBaseUrl={workspaceMeetUrl}
-            jitsiLocationName={jitsiLocationName}
+            jitsiLocationName={callTitle}
             onOpenJitsiCall={handleOpenWorkspaceJitsiCall}
             messagesLoadError={messagesLoadError}
             onRetryMessagesLoad={retryMessagesLoad}
@@ -4603,6 +4531,14 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       data-testid="chat-page"
     >
       {header}
+      {pickerTopic && pickerTopic === encryptedTopic && (
+        <EncryptedCallPicker
+          meets={topicCalls}
+          onRetry={retryTopicCalls}
+          onChoose={startTopicCall}
+          onClose={() => setPickerTopic(null)}
+        />
+      )}
       <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {body}
         <ChatPageSelectionBar

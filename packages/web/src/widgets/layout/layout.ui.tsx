@@ -10,6 +10,7 @@ import type {
   StreamWithLast,
 } from "~/applications/messenger/features/sidebar/sidebar.types";
 import { WorkspaceForwardMessageDialog } from "~/applications/messenger/features/timeline/forward/workspace-forward-message.ui";
+import { useWorkspaceCall } from "~/applications/messenger/model/calls/workspace-call.model";
 import {
   selectHasUnreadPersonalDm,
   useChatsCatalog,
@@ -323,9 +324,13 @@ export const Layout: React.FC<{
     [completeMembersRequest, rightDrawerMembersRequest],
   );
 
-  const topBannerKind = useMemo(
-    () => resolveLayoutTopBannerKind(connectionBannerMessage, notificationPermission.visible),
-    [connectionBannerMessage, notificationPermission.visible],
+  const callConnected = useWorkspaceCall(
+    (state) => state.call?.room != null || state.background.length > 0,
+  );
+  const topBannerKind = resolveLayoutTopBannerKind(
+    connectionBannerMessage,
+    notificationPermission.visible,
+    callConnected,
   );
 
   return (

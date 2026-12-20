@@ -11,7 +11,7 @@ Current for the client implementation on this branch as of 2026-10-23. This is a
 - Rotate the key as the owner, with confirmation: a new generation does not rewrite existing history. Participants request the new key themselves.
 - View local keys and delete a selected key with confirmation. Deletion removes available plaintext from mounted messages and notifies other tabs.
 - Until the current key is received, sending can use the last available local key and its UUID. Receiving the current key automatically switches subsequent sends; sending is unavailable when no keys are available.
-- Start calls from the shared chat header or encrypted chat sidebar through the existing Jitsi flow. The invitation link is sent through the crypto session and requires an available local sending key.
+- Start or join an active topic call from the chat header or sidebar. Encrypted topics discover calls through the Calls API. The client sends no invitation message or plaintext link. The call uses its own media connection and does not use chat keys.
 
 Ordinary Markdown send/edit/forward operations and saving ordinary server drafts are blocked for encrypted chats. Text and attachment references are encrypted together in the message. Attachments use the existing Workspace file upload flow; their bytes and file metadata are not E2EE-encrypted. Both ordinary and encrypted sends enter the shared in-memory outbox before the composer clears and restores focus. Failed sends retain their text and uploaded attachment references in the outgoing row for retry, while the editor remains available for the next message. Converting an existing chat to encrypted mode and automatically granting keys to a new device are not implemented by this flow.
 

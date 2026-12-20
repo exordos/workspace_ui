@@ -1,4 +1,5 @@
 import { resolveEncryptedChatKeyResponse } from "~/applications/messenger/features/decrypted-message/encrypted-chat-message/encrypted-chat-service-actions.lib";
+import { isMessengerKeyPayload } from "~/applications/messenger/model/crypto/chat-e2ee-payload-adapters.lib";
 import type {
   MessengerMessage,
   MessengerUuid,
@@ -16,8 +17,7 @@ export function isWorkspaceMessageRelevantToAccount(
   actions: WorkspaceMessageListActions | undefined,
 ): boolean {
   const payload = message.payload;
-  if (payload.kind === "markdown" || payload.kind === "e2ee" || payload.kind === "poll")
-    return true;
+  if (!isMessengerKeyPayload(payload)) return true;
   if (payload.kind === "key_announced") return false;
   if (message.authorUuid === currentUserUuid) return true;
   if (payload.kind === "key_request") {
@@ -47,13 +47,7 @@ function getServiceMessageStatus(
   actions: WorkspaceMessageListActions | undefined,
 ): WorkspaceServiceGroupStatus {
   const payload = message.payload;
-  if (
-    payload.kind === "markdown" ||
-    payload.kind === "e2ee" ||
-    payload.kind === "poll" ||
-    payload.kind === "key_grant"
-  )
-    return null;
+  if (!isMessengerKeyPayload(payload) || payload.kind === "key_grant") return null;
   const state = actions?.getKeyServiceState?.(message);
   if (
     payload.kind === "key_request" &&

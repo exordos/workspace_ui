@@ -4,18 +4,15 @@ import {
   decryptRealChatMessageResult,
   type PlaintextWindowRequest,
 } from "../crypto/chat-crypto-runtime.lib";
-import type { MessengerMessage, MessengerStream } from "../messenger.types";
+import type { MessengerE2eePayload, MessengerMessage, MessengerStream } from "../messenger.types";
 
 export type MessengerMessageContent =
   | { readonly status: "ready"; readonly kind: "markdown"; readonly markdown: string }
-  | { readonly status: "ready"; readonly kind: "poll" }
+  | { readonly status: "ready"; readonly kind: "poll" | "call" }
   | {
       readonly status: "ready";
       readonly kind: "service";
-      readonly payload: Exclude<
-        MessengerMessage["payload"],
-        { kind: "markdown" | "e2ee" | "poll" }
-      >;
+      readonly payload: Exclude<MessengerE2eePayload, { kind: "e2ee" }>;
     }
   | { readonly status: "missing-key" }
   | { readonly status: "error"; readonly canRequestKey?: boolean };
@@ -32,8 +29,9 @@ export function getImmediateMessengerMessageContent(
   switch (payload.kind) {
     case "markdown":
       return { status: "ready", kind: "markdown", markdown: payload.content };
+    case "call":
     case "poll":
-      return { status: "ready", kind: "poll" };
+      return { status: "ready", kind: payload.kind };
     case "e2ee":
       return null;
     case "key_announced":

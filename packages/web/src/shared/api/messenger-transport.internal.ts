@@ -239,6 +239,10 @@ export async function sendJsonResult(
 ): Promise<MessengerJsonResult> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const url = buildMessengerUrl(options.baseUrl, path, params);
+  // Without this opt-in the server sends a readable Markdown placeholder.
+  const headers =
+    path.startsWith("/messages/") || path === "/events/" ? new Headers(requestHeaders) : undefined;
+  headers?.set("X-Workspace-Call-Cards", "1");
   const init: RequestInit = {
     method,
     headers: buildMessengerRequestHeaders(
@@ -248,7 +252,7 @@ export async function sendJsonResult(
       options.devTargetOrigin,
       shouldAppendDevProxyTargetHeader(url),
       "application/json",
-      requestHeaders,
+      headers ?? requestHeaders,
     ),
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: options.signal,
@@ -279,7 +283,7 @@ export async function sendJsonResult(
         options.devTargetOrigin,
         shouldAppendDevProxyTargetHeader(retryUrl),
         "application/json",
-        requestHeaders,
+        headers ?? requestHeaders,
       ),
     };
     onDispatch?.();

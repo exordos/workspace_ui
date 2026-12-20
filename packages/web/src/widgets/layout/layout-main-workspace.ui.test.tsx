@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useWorkspaceCall } from "~/applications/messenger/model/calls/workspace-call.model";
 import { useMessengerStore } from "~/applications/messenger/model/chats/messenger.model";
 import type { MessengerStream } from "~/applications/messenger/model/messenger.types";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
@@ -106,6 +107,30 @@ describe("LayoutMainWorkspace", () => {
 
   afterEach(() => {
     useWorkspaceAuthStore.getState().clear();
+  });
+
+  it("never moves minimized calls to the right when the sidebar or drawer changes", () => {
+    const base = { ownerKey: "owner", topicUuid: "topic" };
+    const previous = useWorkspaceCall.getState();
+    useWorkspaceCall.setState({
+      minimized: true,
+      call: { ...base, meetUuid: "second" },
+      background: [{ ...base, meetUuid: "first" }],
+    });
+    try {
+      const view = render(<LayoutMainWorkspace {...buildProps()} />);
+      for (const props of [
+        {},
+        { sidebarOpen: false },
+        { sidebarOpen: false, rightDrawerOpen: true },
+        { shouldShowChatShell: false },
+      ]) {
+        view.rerender(<LayoutMainWorkspace {...buildProps(props)} />);
+        expect(screen.queryByRole("region", { name: "Current calls" })).toBeNull();
+      }
+    } finally {
+      useWorkspaceCall.setState(previous);
+    }
   });
 
   it("updates controlled account drawer title and body translations after a locale switch", () => {

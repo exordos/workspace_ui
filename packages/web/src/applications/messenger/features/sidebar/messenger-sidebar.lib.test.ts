@@ -420,6 +420,17 @@ describe("messenger preview text cache", () => {
       currentUserUuid: null,
     });
 
+  it("labels call cards in the active locale without displaying the meet reference", () => {
+    const item = message({
+      payload: { kind: "call", meetUuid: "01000000-0000-4000-8000-000000000001" },
+    });
+    setLocale("en");
+    expect(preview(item)?.text).toBe("Video call");
+    expect(preview(item)?.encrypted).toBeUndefined();
+    setLocale("ru");
+    expect(preview(item)?.text).toBe("Видеозвонок");
+  });
+
   it("reuses summary text across read/reaction snapshots while refreshing the sender", () => {
     const summarize = vi.spyOn(messageSummary, "summarizeWorkspaceMessageMarkdown");
     const original = message({ markdown: "**unchanged** preview" });

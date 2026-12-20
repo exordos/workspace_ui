@@ -1,0 +1,76 @@
+/* The call stage stays dark in both Workspace themes to frame live video. */
+.workspace-call-stage {
+  container-type: size;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px;
+}
+
+.workspace-call-tiles {
+  display: grid;
+  width: 100%;
+  margin: auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(104px, 1fr);
+  gap: clamp(8px, 1.4vw, 20px);
+  aspect-ratio: 1.6;
+  max-height: 100%;
+}
+
+.workspace-call-tiles[data-layout="solo"] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 160cqh;
+}
+
+.workspace-call-tiles[data-layout="pair"] {
+  aspect-ratio: 3.2;
+}
+
+.workspace-call-tiles[data-layout="many"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@container (aspect-ratio < 1) {
+  .workspace-call-tiles[data-layout="pair"] {
+    grid-template-columns: minmax(0, 1fr);
+    aspect-ratio: 0.8;
+  }
+  .workspace-call-tiles[data-layout="many"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .workspace-call-tiles:not([data-layout="pair"]) {
+    height: 100%;
+    aspect-ratio: auto;
+  }
+}
+
+.workspace-call-tile {
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.workspace-call .workspace-call-avatar {
+  height: min(116px, 55cqh, 50cqw);
+  width: min(116px, 55cqh, 50cqw);
+  font-size: min(44px, 22cqh, 20cqw);
+}
+.workspace-call-tiles[data-layout="solo"] .workspace-call-avatar {
+  height: min(200px, 65cqh, 68cqw);
+  width: min(200px, 65cqh, 68cqw);
+  font-size: min(76px, 25cqh, 26cqw);
+}
+
+/* The compact desktop frame leaves space below the two tiles for the controls. */
+@media (min-width: 700px) and (max-width: 1040px) and (min-aspect-ratio: 1.4) {
+  .workspace-call-tiles[data-layout="pair"] {
+    margin-top: 6px;
+  }
+}

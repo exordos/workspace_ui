@@ -1,4 +1,5 @@
 import type { RealChatSession } from "~/applications/messenger/model/crypto/chat-crypto-runtime.lib";
+import { isMessengerKeyPayload } from "~/applications/messenger/model/crypto/chat-e2ee-payload-adapters.lib";
 import type { MessengerMessage } from "~/applications/messenger/model/messenger.types";
 import { t } from "~/i18n/i18n";
 
@@ -74,9 +75,7 @@ export function getEncryptedChatServiceState({
     session == null ||
     message.streamUuid !== streamUuid ||
     message.projectId !== projectId ||
-    payload.kind === "markdown" ||
-    payload.kind === "poll" ||
-    payload.kind === "e2ee"
+    !isMessengerKeyPayload(payload)
   )
     return null;
   const rights = session.getRights();
@@ -132,9 +131,7 @@ export function getEncryptedChatServiceActions({
     session == null ||
     message.streamUuid !== streamUuid ||
     message.projectId !== projectId ||
-    payload.kind === "markdown" ||
-    payload.kind === "poll" ||
-    payload.kind === "e2ee"
+    !isMessengerKeyPayload(payload)
   )
     return [];
   if (payload.kind === "key_announced" || payload.kind === "key_reject") {

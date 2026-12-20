@@ -1,4 +1,4 @@
-import { encryptedMessageLabel } from "~/applications/messenger/features/decrypted-message/encrypted-chat-message/encrypted-message-label.lib";
+import { summarizeMessengerListMessage } from "~/applications/messenger/features/timeline/workspace-message-preview.lib";
 import type {
   MessengerMessage,
   MessengerStream,
@@ -8,16 +8,7 @@ import { t } from "~/i18n/i18n";
 import { useUserById } from "~/modules/users/users";
 import { selectUserDisplayName } from "~/modules/users/users-selectors";
 import { formatActivityItemTime } from "~/shared/lib/datetime.lib";
-import type { WorkspaceMessageSummaryOptions } from "~/shared/lib/workspace-message-render/workspace-message-document.types";
-import { summarizeWorkspaceMessageMarkdown } from "~/shared/lib/workspace-message-render/workspace-message-summary.lib";
 import { Icon } from "~/shared/ui/icon";
-
-const ACTIVITY_MESSAGE_SUMMARY_OPTIONS = {
-  maxLength: 80,
-  includeMediaLabel: true,
-  includeAttachmentLabel: true,
-  includeQuotePrefix: true,
-} as const satisfies WorkspaceMessageSummaryOptions;
 
 function formatWorkspaceItemTime(createdAt: string): string {
   const parsed = Date.parse(createdAt);
@@ -58,13 +49,7 @@ export function ActivityMessageCard({
   const isPrivate = stream?.isPrivate ?? false;
   const privateContext =
     isPrivate && streamName.length > 0 ? `${t("dm.private")} · ${streamName}` : null;
-  const preview =
-    message.payload.kind === "markdown"
-      ? summarizeWorkspaceMessageMarkdown(message.payload.content, ACTIVITY_MESSAGE_SUMMARY_OPTIONS)
-          .text
-      : message.payload.kind === "poll"
-        ? message.payload.questions.map((q) => q.text).join(" · ")
-        : encryptedMessageLabel(message.payload);
+  const preview = summarizeMessengerListMessage(message.payload);
 
   return (
     <div

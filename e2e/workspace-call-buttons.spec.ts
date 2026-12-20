@@ -1,18 +1,61 @@
-import { createMessengerPlacementUuid } from "../packages/web/src/applications/messenger/model/messages/messenger-message-identity.lib";
-import type { WorkspaceMessengerCreateMessageRequestBody } from "../packages/web/src/shared/api/messenger.types";
 import { test, expect } from "./fixtures";
 import { expectReadyMessageComposer } from "./helpers/message-composer";
 import { e2eOrgBasePath } from "./helpers/navigate-messenger";
 import {
   E2E_STREAM_UUID,
   E2E_TOPIC_UUID,
-  messageSuccess,
-  serverSettingsSuccess,
+  E2E_PROJECT_ID,
   streamsSuccess,
 } from "./mocks/workspace-default-responses";
 
+test("closing during join releases the delayed admission @mock", async ({
+  authenticatedPage: page,
+}) => {
+  const etag = `"${crypto.randomUUID()}"`;
+  const path = "/calls/meets/";
+  let device = "";
+  let meetId = "";
+  await page.route(/\/calls\/meets\//, async (route) => {
+    const request = route.request();
+    if (request.method() === "GET") return route.fulfill({ json: [] });
+    const endpoint = new URL(request.url()).pathname;
+    if (endpoint.endsWith(path)) {
+      const meet = request.postDataJSON();
+      meetId = meet.uuid;
+      const now = new Date().toISOString();
+      return route.fulfill({
+        status: 201,
+        json: { ...meet, project_id: E2E_PROJECT_ID, created_at: now, updated_at: now },
+      });
+    }
+    if (endpoint.endsWith("/actions/join/invoke")) {
+      device = request.postDataJSON().device_uuid;
+      await page.getByRole("button", { name: /^(закрыть звонок|close call)$/i }).click();
+      return route.fulfill({
+        headers: { ETag: etag },
+        json: { rtc_url: "wss://rtc.invalid", access_token: "fixture" },
+      });
+    }
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(`${e2eOrgBasePath()}/stream/${E2E_STREAM_UUID}/topic/${E2E_TOPIC_UUID}`);
+  await expectReadyMessageComposer(page);
+  const left = page.waitForRequest(/\/actions\/leave\/invoke/);
+  await page
+    .getByTestId("chat-page")
+    .locator("header")
+    .first()
+    .getByRole("button", { name: /^(позвонить|call)$/i })
+    .click();
+  const request = await left;
+  expect(new URL(request.url()).pathname).toContain(path + meetId + "/actions/leave/invoke");
+  expect(request.postDataJSON().device_uuid).toBe(device);
+  expect(request.headers()["if-match"]).toBe(etag);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 for (const entry of ["ordinary header", "encrypted header", "encrypted sidebar"] as const) {
-  test(`${entry} starts the shared Jitsi flow @mock`, async ({ authenticatedPage: page }) => {
+  test(`${entry} starts a native topic call @mock`, async ({ authenticatedPage: page }) => {
     const encrypted = entry !== "ordinary header";
     const keyUuid = crypto.randomUUID();
     if (encrypted) {
@@ -45,30 +88,34 @@ for (const entry of ["ordinary header", "encrypted header", "encrypted sidebar"]
         await route.fulfill({ json: path.endsWith("/streams") ? [stream] : stream });
       });
     }
-    const requests: WorkspaceMessengerCreateMessageRequestBody[] = [];
+    const messages: unknown[] = [];
+    const creates: Array<{ uuid: string; topic_uuid: string }> = [];
+    const joins: Array<{ path: string; device: string }> = [];
     await page.route(/\/messenger\/messages\/?(?:\?.*)?$/, async (route) => {
       if (route.request().method() === "GET") return route.fulfill({ json: [] });
       if (route.request().method() !== "POST") return route.fallback();
-      const body = route.request().postDataJSON() as WorkspaceMessengerCreateMessageRequestBody;
-      if (!body.uuid) throw new Error("Missing canonical UUID");
-      requests.push(body);
-      await route.fulfill({
-        status: 201,
-        json: {
-          ...messageSuccess("", createMessengerPlacementUuid(E2E_TOPIC_UUID, body.uuid)),
-          payload: body.payload,
-        },
-      });
+      messages.push(route.request().postDataJSON());
+      await route.fulfill({ status: 400 });
     });
-    // Exercise the application call flow without joining an external conference.
-    await page.route("https://meet.workspace.example.com/**", (route) =>
-      route.fulfill({ status: 503, body: "Test conference" }),
-    );
-    await page.route(/\/messenger\/server_settings\/?(?:\?.*)?$/, (route) =>
-      route.fulfill({
-        json: { ...serverSettingsSuccess(), meet_url: "https://meet.workspace.example.com" },
-      }),
-    );
+    await page.route(/\/calls\/meets\/(?:[^?]*)?(?:\?.*)?$/, async (route) => {
+      const request = route.request();
+      if (request.method() === "GET") return route.fulfill({ json: [] });
+      if (request.method() !== "POST") return route.fallback();
+      const path = new URL(request.url()).pathname;
+      if (path.endsWith("/meets/")) {
+        const meet = request.postDataJSON();
+        creates.push(meet);
+        const now = new Date().toISOString();
+        await route.fulfill({
+          status: 201,
+          json: { ...meet, project_id: E2E_PROJECT_ID, created_at: now, updated_at: now },
+        });
+        return;
+      }
+      // Stop before real media access. The native dialog should show the service error.
+      joins.push({ path, device: request.postDataJSON().device_uuid });
+      await route.fulfill({ status: 503, json: { message: "Media unavailable" } });
+    });
     const topicPath = entry === "encrypted sidebar" ? "" : `/topic/${E2E_TOPIC_UUID}`;
     await page.goto(`${e2eOrgBasePath()}/stream/${E2E_STREAM_UUID}${topicPath}`);
     if (topicPath) await expectReadyMessageComposer(page);
@@ -86,49 +133,25 @@ for (const entry of ["ordinary header", "encrypted header", "encrypted sidebar"]
     } else {
       await header.getByRole("button", { name: /^(позвонить|call)$/i }).click();
     }
-    await expect.poll(() => requests.length).toBe(1);
-    const request = requests[0];
-    expect(request?.stream_uuid).toBe(E2E_STREAM_UUID);
-    expect(request?.topic_uuid).toBe(E2E_TOPIC_UUID);
-    expect(request?.payload.kind).toBe(encrypted ? "e2ee" : "markdown");
-    await expect(page.getByTestId("jitsi-call-window")).toBeVisible();
-    const meetingUrl = await page.evaluate(async () => {
-      const { useJitsiCallStore } = await import("/src/features/jitsi-call/jitsi-call.model.ts");
-      return useJitsiCallStore.getState().activeCall?.meetingUrl;
-    });
-    expect(meetingUrl).toContain("https://meet.workspace.example.com/workspace-");
-    if (request?.payload.kind === "markdown") expect(request.payload.content).toBe(meetingUrl);
-    if (request?.payload.kind === "e2ee") {
-      expect(request.payload.key_uuid).toBe(keyUuid);
-      const plaintext = await page.evaluate(
-        async ({ payload, streamUuid }) => {
-          const { useWorkspaceAuthStore } =
-            await import("/src/entities/workspace-auth/workspace-auth.model.ts");
-          const { ensureChatDeviceIdentity, realChatKeyStorage, realChatCryptoProvider } =
-            await import("/src/applications/messenger/model/crypto/chat-crypto-resources.lib.ts");
-          const runtime = useWorkspaceAuthStore.getState().getCurrentRuntimeContext();
-          if (!runtime) throw new Error("Missing runtime");
-          const device = await ensureChatDeviceIdentity(runtime, () => true);
-          const key = await realChatKeyStorage.readChatKey({
-            owner: runtime,
-            deviceId: device.deviceId,
-            streamUuid,
-            keyUuid: payload.key_uuid,
-          });
-          if (!key) throw new Error("Missing key");
-          const result = await realChatCryptoProvider.decryptMessage({
-            groupKey: key.groupKey,
-            envelope: {
-              bytes: Uint8Array.from(atob(payload.content), (char) => char.charCodeAt(0)),
-            },
-            context: { streamUuid, keyUuid: payload.key_uuid },
-          });
-          if (!result.ok) throw new Error("Invite decryption failed");
-          return new TextDecoder().decode(result.value);
-        },
-        { payload: request.payload, streamUuid: E2E_STREAM_UUID },
-      );
-      expect(plaintext).toBe(meetingUrl);
+    if (encrypted) {
+      const picker = page.getByRole("dialog");
+      await expect(picker.getByText(/сквозное шифрование|end-to-end encryption/i)).toBeVisible();
+      expect(creates).toHaveLength(0);
+      await picker.getByRole("button", { name: /^(новый звонок|new call)$/i }).click();
     }
+    await expect(
+      page
+        .getByRole("dialog")
+        .getByText(/звонки временно недоступны|calls are temporarily unavailable/i),
+    ).toBeVisible();
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    expect(creates).toHaveLength(1);
+    expect(creates[0].uuid).toMatch(uuid);
+    expect(creates[0].topic_uuid).toBe(E2E_TOPIC_UUID);
+    expect(joins).toHaveLength(1);
+    expect(joins[0].path).toContain("/calls/meets/" + creates[0].uuid + "/actions/join/invoke");
+    expect(joins[0].device).toMatch(uuid);
+    expect(messages).toHaveLength(0);
+    await expect(page.getByTestId("jitsi-call-window")).toHaveCount(0);
   });
 }

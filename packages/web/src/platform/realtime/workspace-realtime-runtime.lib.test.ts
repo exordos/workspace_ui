@@ -541,7 +541,11 @@ describe("workspace-realtime transport runtime", () => {
     expect(sockets[0]?.url).toBe(
       "wss://workspace.example.test/api/workspace/v1/events/ws?last_epoch_version=10&epoch_generation=generation-a",
     );
-    expect(sockets[0]?.protocols).toEqual(["workspace.events.v1", "bearer.access-token"]);
+    expect(sockets[0]?.protocols).toEqual([
+      "workspace.events.v1.calls",
+      "workspace.events.v1",
+      "bearer.access-token",
+    ]);
   });
 
   it("applies a websocket event and advances cursor", async () => {

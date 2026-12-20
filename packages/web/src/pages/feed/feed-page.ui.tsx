@@ -1,8 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChatChannelHeader } from "~/applications/messenger/features/conversation-header/chat-header-channel.ui";
-import { encryptedMessageLabel } from "~/applications/messenger/features/decrypted-message/encrypted-chat-message/encrypted-message-label.lib";
 import { useWorkspaceForwardMessageStore } from "~/applications/messenger/features/timeline/forward/workspace-forward-message.model";
+import { summarizeMessengerListMessage } from "~/applications/messenger/features/timeline/workspace-message-preview.lib";
 import { useChatsCatalog } from "~/applications/messenger/model/chats/chats";
 import { fetchFeedMessages, hydrateFeedMessagesFromCache } from "~/entities/feed/feed.api";
 import { useFeedStore } from "~/entities/feed/feed.model";
@@ -23,8 +23,6 @@ import { formatMessageTimeWithDate } from "~/shared/lib/datetime.lib";
 import { createLogger } from "~/shared/lib/logger";
 import { runInFlightDeduped } from "~/shared/lib/request-lifecycle.lib";
 import { scrollToBottom } from "~/shared/lib/scroll-position.lib";
-import type { WorkspaceMessageSummaryOptions } from "~/shared/lib/workspace-message-render/workspace-message-document.types";
-import { summarizeWorkspaceMessageMarkdown } from "~/shared/lib/workspace-message-render/workspace-message-summary.lib";
 import { workspaceMessengerTopicRoute } from "~/shared/lib/workspace-messenger-route.lib";
 import { FloatingScrollToBottomButton } from "~/shared/ui/floating-scroll-to-bottom-button";
 import { Icon } from "~/shared/ui/icon";
@@ -61,12 +59,6 @@ const FEED_ROW_CLASS =
   "group flex items-start gap-2 rounded-xl border border-border-subtle bg-bg-elevated/60 p-2.5 transition-colors hover:border-accent-soft/40 hover:bg-card-bg";
 const FEED_ACTION_BUTTON_CLASS =
   "rounded-md p-1.5 text-text-muted transition-colors hover:bg-card-bg-active hover:text-text-primary";
-const FEED_MESSAGE_SUMMARY_OPTIONS = {
-  maxLength: 80,
-  includeMediaLabel: true,
-  includeAttachmentLabel: true,
-  includeQuotePrefix: true,
-} as const satisfies WorkspaceMessageSummaryOptions;
 
 function isNearBottom(el: HTMLElement, thresholdPx = FEED_BOTTOM_THRESHOLD_PX): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= thresholdPx;
@@ -365,17 +357,7 @@ export const FeedPage: React.FC = () => {
                 const topic = topicsById[m.topicUuid]?.name.trim();
                 const contextTopic = topic != null && topic.length > 0 ? topic : m.topicUuid;
                 const context = `${streamName} · ${contextTopic}`;
-                // Feed uses the same Workspace summary path as the sidebar:
-                // previews stay textual and do not expose protected file URLs.
-                const summaryText =
-                  m.payload.kind === "markdown"
-                    ? summarizeWorkspaceMessageMarkdown(
-                        m.payload.content,
-                        FEED_MESSAGE_SUMMARY_OPTIONS,
-                      ).text
-                    : m.payload.kind === "poll"
-                      ? m.payload.questions.map((q) => q.text).join(" · ")
-                      : encryptedMessageLabel(m.payload);
+                const summaryText = summarizeMessengerListMessage(m.payload);
 
                 return (
                   <li key={m.uuid}>
@@ -413,7 +395,8 @@ export const FeedPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleMessageClick(m, "forward")}
-                          className={FEED_ACTION_BUTTON_CLASS}
+                          disabled={m.payload.kind === "call"}
+                          className={`${FEED_ACTION_BUTTON_CLASS} disabled:opacity-50`}
                           aria-label={t("message.forward")}
                           title={t("message.forward")}
                         >

@@ -5,9 +5,13 @@ import { describe, expect, it } from "vitest";
 const SRC_ROOT = resolve(import.meta.dirname, "../../..");
 const WORKSPACE_MESSAGE_LIST_DIR = resolve(SRC_ROOT, "applications/messenger/features/timeline");
 const WORKSPACE_RENDER_CORE_DIR = import.meta.dirname;
+const WORKSPACE_LIST_PREVIEW_CONSUMERS = [
+  resolve(SRC_ROOT, "pages/feed/feed-page.ui.tsx"),
+  resolve(SRC_ROOT, "pages/activity/activity-message-card.ui.tsx"),
+] as const;
 const WORKSPACE_COMPACT_SUMMARY_FILES = [
   resolve(SRC_ROOT, "applications/messenger/features/sidebar/messenger-topic-list.lib.ts"),
-  resolve(SRC_ROOT, "pages/feed/feed-page.ui.tsx"),
+  resolve(WORKSPACE_MESSAGE_LIST_DIR, "workspace-message-preview.lib.ts"),
 ] as const;
 const WORKSPACE_RICH_RENDER_SURFACE_FILES = [
   resolve(
@@ -93,10 +97,13 @@ describe("Workspace message render boundaries", () => {
 
   it("keeps compact Workspace previews on the summary API", () => {
     expectNoForbiddenText(
-      WORKSPACE_COMPACT_SUMMARY_FILES,
+      [...WORKSPACE_COMPACT_SUMMARY_FILES, ...WORKSPACE_LIST_PREVIEW_CONSUMERS],
       LEGACY_PLAIN_TEXT_PREVIEW_HELPER_PATTERN,
     );
 
+    for (const filePath of WORKSPACE_LIST_PREVIEW_CONSUMERS) {
+      expect(source(filePath), relativeFile(filePath)).toContain("summarizeMessengerListMessage(");
+    }
     for (const filePath of WORKSPACE_COMPACT_SUMMARY_FILES) {
       expect(source(filePath), relativeFile(filePath)).toContain(
         "summarizeWorkspaceMessageMarkdown",
@@ -114,7 +121,10 @@ describe("Workspace message render boundaries", () => {
   });
 
   it("does not switch compact Workspace previews to the rich renderer", () => {
-    for (const filePath of WORKSPACE_COMPACT_SUMMARY_FILES) {
+    for (const filePath of [
+      ...WORKSPACE_COMPACT_SUMMARY_FILES,
+      ...WORKSPACE_LIST_PREVIEW_CONSUMERS,
+    ]) {
       expect(source(filePath), relativeFile(filePath)).not.toContain("renderWorkspaceMessageBody");
     }
   });

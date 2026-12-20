@@ -9,6 +9,7 @@ const HEADER_ICON_BUTTON_CLASS =
 
 const ChatHeaderActions: React.FC<ChatHeaderActionsProps> = ({
   onCallClick,
+  callActive,
   onOpenSearch,
   onToggleRightPanel,
   rightPanelOpen = true,
@@ -19,10 +20,16 @@ const ChatHeaderActions: React.FC<ChatHeaderActionsProps> = ({
       <button
         type="button"
         onClick={onCallClick}
-        className={HEADER_ICON_BUTTON_CLASS}
-        aria-label={t("call.call")}
+        className={
+          callActive
+            ? "flex cursor-pointer items-center gap-2 rounded-lg bg-call-bg px-3 py-2 text-sm font-medium text-text-primary hover:brightness-95"
+            : HEADER_ICON_BUTTON_CLASS
+        }
+        aria-label={callActive ? t("call.joinCall") : t("call.call")}
+        data-icon-hover="custom"
       >
-        <Icon name="phone" size={20} className="text-current" />
+        <Icon name="phone" size={20} className={callActive ? "text-call-green" : "text-current"} />
+        {callActive && <span className="hidden sm:inline">{t("workspaceCall.join")}</span>}
       </button>
     )}
     {onOpenSearch != null && (

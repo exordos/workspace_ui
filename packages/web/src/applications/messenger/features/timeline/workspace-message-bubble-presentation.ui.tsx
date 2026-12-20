@@ -140,7 +140,7 @@ function resolveBubbleShapeClassName(owner: WorkspaceMessageOwner, isLastInGroup
 
 function resolveBubbleBackgroundClassName(
   owner: WorkspaceMessageOwner,
-  isJitsiCall: boolean,
+  isCall: boolean,
   isSelected: boolean,
   isFailedOutgoing: boolean,
 ): string {
@@ -152,7 +152,7 @@ function resolveBubbleBackgroundClassName(
     return owner === "own" ? "bg-msg-selected" : "bg-card-bg-active";
   }
 
-  if (isJitsiCall) {
+  if (isCall) {
     return "bg-msg-call-bg";
   }
 
@@ -162,13 +162,13 @@ function resolveBubbleBackgroundClassName(
 function resolveBubbleClassName(
   owner: WorkspaceMessageOwner,
   isLastInGroup: boolean,
-  isJitsiCall: boolean,
+  isCall: boolean,
   isSelected: boolean,
   isFailedOutgoing: boolean,
 ): string {
   return `${resolveBubbleShapeClassName(owner, isLastInGroup)} ${resolveBubbleBackgroundClassName(
     owner,
-    isJitsiCall,
+    isCall,
     isSelected,
     isFailedOutgoing,
   )}`;
@@ -521,6 +521,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
       [jitsiLinkOptions, markdown],
     );
     const isJitsiCall = jitsiUrl != null;
+    const isNativeCall = serverMessage?.payload.kind === "call";
     const jitsiLocationName = interactiveActions?.jitsiLocationName?.trim() ?? "";
     const handleOpenJitsiCall = useMemo(() => {
       if (jitsiUrl == null || interactiveActions?.onOpenJitsiCall == null) return undefined;
@@ -547,7 +548,13 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
         ? `max-w-[88%] text-sm text-text-primary ${isFailedOutgoing ? "rounded-xl ring-2 ring-danger/80" : isSelected ? "rounded-xl ring-2 ring-accent/70" : ""}`
         : pollBody
           ? `workspace-poll-message-bubble w-[360px] max-w-[88%] rounded-lg px-3 py-2 text-sm text-text-primary ${pollBubbleBackground}`
-          : resolveBubbleClassName(owner, isLastInGroup, isJitsiCall, isSelected, isFailedOutgoing);
+          : resolveBubbleClassName(
+              owner,
+              isLastInGroup,
+              isJitsiCall || isNativeCall,
+              isSelected,
+              isFailedOutgoing,
+            );
     const bodyRef = useRef<HTMLDivElement>(null);
     const metaRef = useRef<HTMLSpanElement>(null);
     const renderedBody = useMemo(() => {
@@ -751,6 +758,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     );
 
     const containsInteractiveBody =
+      isNativeCall ||
       isJitsiCall ||
       (stickerReference == null &&
         (renderedBody.metadata.hasLinks ||
@@ -877,7 +885,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
       <div
         ref={bubbleRef}
         data-bookmark-position={smoothBookmark ? bookmarkPosition : undefined}
-        className={`group/workspace-message-bubble relative ${bubbleClassName} ${authorHeaderOutsideBubble ? "!max-w-full" : ""} ${reserveStarredSpace ? "!pr-9" : ""} transition-colors ${readRequestBubbleClassName(
+        className={`group/workspace-message-bubble relative ${isNativeCall ? "w-[340px]" : ""} ${bubbleClassName} ${authorHeaderOutsideBubble ? "!max-w-full" : ""} ${reserveStarredSpace ? "!pr-9" : ""} transition-colors ${readRequestBubbleClassName(
           effectiveReadRequestPending,
         )}`}
         style={{

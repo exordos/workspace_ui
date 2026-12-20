@@ -70,6 +70,8 @@ export function adaptMessengerMessagePayload(
   switch (dto.kind) {
     case "markdown":
       return { kind: "markdown", content: dto.content };
+    case "call":
+      return { kind: "call", meetUuid: dto.meet_uuid };
     case "poll":
       return {
         kind: "poll",

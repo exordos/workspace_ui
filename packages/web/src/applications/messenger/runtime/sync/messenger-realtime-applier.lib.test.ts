@@ -1309,6 +1309,42 @@ describe("messenger realtime owner applier", () => {
     expect(useMessengerStore.getState().foldersConfirmed).toBe(true);
   });
 
+  it("projects a server call card once for a recipient on replay", async () => {
+    const context = createContext();
+    const writeConversationMessagePage = vi.fn();
+    const applier = createSelectedModelApplier({ cache: { writeConversationMessagePage } });
+    useMessengerStore.getState().startBootstrap(context.ownerKey);
+    const meetUuid = "01000000-0000-4000-8000-000000000001";
+    const message = createMessageDto({
+      payload: { kind: "call", meet_uuid: meetUuid },
+      author_uuid: USER_B,
+      is_own: false,
+      read: false,
+    });
+    for (const version of [11, 12]) {
+      await applier.applyEvent(
+        { epoch_version: version, type: "message", kind: "message.created", message },
+        context,
+      );
+    }
+    const card = expect.objectContaining({
+      uuid: MESSAGE_A,
+      authorUuid: USER_B,
+      userUuid: USER_A,
+      topicUuid: TOPIC_A,
+      payload: { kind: "call", meetUuid },
+      isOwn: false,
+      read: false,
+    });
+    expect(Object.values(useWorkspaceMessageStore.getState().messagesById)).toEqual([card]);
+    expect(writeConversationMessagePage).toHaveBeenCalledWith(
+      context.ownerKey,
+      `topic:${STREAM_A}:${TOPIC_A}`,
+      { messages: [card], source: "realtime" },
+      expect.any(Function),
+    );
+  });
+
   it("applies message created, updated, and deleted events", () => {
     const context = createContext();
     const ownerKey = context.ownerKey;

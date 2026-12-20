@@ -13,6 +13,7 @@ import {
   getWorkspaceMessageStoreForOwner,
 } from "../messages/message.model";
 import { openRealChatSession } from "./chat-crypto-runtime.lib";
+import { isMessengerKeyPayload } from "./chat-e2ee-payload-adapters.lib";
 import { clearPreparedPlaintextForOwner } from "./chat-plaintext-window-cache.lib";
 import type { RealChatSession } from "./chat-crypto-runtime.lib";
 
@@ -47,9 +48,7 @@ function syncSessionMessages(
     (message) =>
       message.streamUuid === streamUuid &&
       message.projectId === runtime.projectId &&
-      message.payload.kind !== "markdown" &&
-      message.payload.kind !== "poll" &&
-      message.payload.kind !== "e2ee",
+      isMessengerKeyPayload(message.payload),
   );
   const signature = JSON.stringify(
     serviceMessages.map((message) => [

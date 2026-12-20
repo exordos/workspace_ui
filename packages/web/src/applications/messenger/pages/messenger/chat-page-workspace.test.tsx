@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { useEffect } from "react";
 import { MemoryRouter, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WorkspaceCallHost } from "~/applications/messenger/features/calls/workspace-call.ui";
 import { useChatDmCallBridgeStore } from "~/applications/messenger/features/chat-details/call-bridge/chat-dm-call-bridge.model";
 import {
   clearWorkspaceReplyHandoff,
@@ -46,11 +47,12 @@ import { useDownloadStore } from "~/entities/download/download.model";
 import type { WorkspaceAuthSession } from "~/entities/workspace-auth/workspace-auth.model";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { useWorkspaceJitsiSettingsStore } from "~/features/jitsi-call/jitsi-call-settings.model";
-import { createJitsiCallKey, useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
+import { useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
 import { useMediaViewerStore } from "~/features/media-viewer/media-viewer.model";
 import { t } from "~/i18n/i18n";
 import { useUsersStore } from "~/modules/users/user.model";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
+import { createMeet, listTopicMeets, type WorkspaceMeet } from "~/shared/api/workspace-calls.api";
 import { OpenSearchContext } from "~/shared/contexts/open-search";
 import { RightDrawerContext } from "~/shared/contexts/right-drawer";
 import type { RightDrawerContextValue } from "~/shared/contexts/right-drawer.types";
@@ -371,6 +373,11 @@ vi.mock(
 
 vi.mock("~/applications/messenger/model/messages/messenger-quote-loader.lib", () => ({
   loadMessengerQuoteMessage: captured.loadMessengerQuoteMessage,
+}));
+
+vi.mock("~/shared/api/workspace-calls.api", () => ({
+  createMeet: vi.fn(),
+  listTopicMeets: vi.fn(),
 }));
 
 vi.mock("~/shared/api/messenger-files.api", () => ({
@@ -924,6 +931,7 @@ function renderWorkspaceChatPageWithShellContexts(
   return render(
     <MemoryRouter initialEntries={history?.entries ?? [route]} initialIndex={history?.index}>
       <WorkspaceNavigationProbe />
+      <WorkspaceCallHost />
       <WorkspaceLocationProbe />
       <OpenSearchContext.Provider value={vi.fn()}>
         <RightDrawerContext.Provider
@@ -1047,6 +1055,8 @@ function seedPartialEdit(markdown?: string) {
 
 describe("ChatPage Workspace route", () => {
   beforeEach(async () => {
+    vi.mocked(listTopicMeets).mockReset().mockResolvedValue([]);
+    vi.mocked(createMeet).mockReset().mockRejectedValue(new Error("Calls unavailable"));
     clearWorkspaceReplyHandoff();
     useWorkspaceComposerDraftStore.setState({
       hydrateDraft: defaultWorkspaceComposerDraftHydrateDraft,
@@ -3051,7 +3061,7 @@ describe("ChatPage Workspace route", () => {
     expect(captured.channelHeaderProps?.onOpenSearch).toEqual(expect.any(Function));
     expect(captured.channelHeaderProps?.onToggleRightPanel).toEqual(expect.any(Function));
     expect(captured.channelHeaderProps?.onOpenRightPanel).toEqual(expect.any(Function));
-    expect(captured.channelHeaderProps?.onCallClick).toBeUndefined();
+    expect(captured.channelHeaderProps?.onCallClick).toEqual(expect.any(Function));
     expect(captured.messageListProps?.conversationId).toBe(`topic:${STREAM_UUID}:${TOPIC_UUID}`);
     expect(captured.messageListProps?.presentation).toEqual({ serviceMessages: "account" });
     expect(captured.messageListProps?.resolveTopicLabel).toBeUndefined();
@@ -5787,7 +5797,7 @@ describe("ChatPage Workspace route", () => {
   });
 
   it.each(["stream", "topic"])(
-    "starts a Jitsi call from the ordinary %s header",
+    "starts a new native call from the %s header without creating a message",
     async (routeKind) => {
       const ownerKey = workspaceRuntimeOwnerKey(createSession());
       const bootstrap = createBootstrapPayload();
@@ -5795,9 +5805,6 @@ describe("ChatPage Workspace route", () => {
         ...bootstrap,
         topics: bootstrap.topics.map((topic) => ({ ...topic, isDefault: true })),
       });
-      useWorkspaceJitsiSettingsStore
-        .getState()
-        .setWorkspaceMeetUrl(ownerKey, "https://meet.workspace.example.com");
       const topicPath = routeKind === "topic" ? `/topic/${TOPIC_UUID}` : "";
       renderWorkspaceChatPageWithShellContexts(
         `/org/org-a/project/project-a/stream/${STREAM_UUID}${topicPath}`,
@@ -5805,150 +5812,159 @@ describe("ChatPage Workspace route", () => {
       await waitFor(() =>
         expect(captured.channelHeaderProps?.onCallClick).toEqual(expect.any(Function)),
       );
-      act(() => captured.channelHeaderProps?.onCallClick?.());
-      await waitFor(() =>
-        expect(captured.sendMessengerMessage).toHaveBeenCalledWith(
-          expect.objectContaining({
-            streamUuid: STREAM_UUID,
-            topicUuid: TOPIC_UUID,
-            includeStreamConversation: routeKind === "stream",
-          }),
-        ),
-      );
-      await waitFor(() => expect(useJitsiCallStore.getState().activeCall).not.toBeNull());
+      expect(createMeet).not.toHaveBeenCalled();
+      act(() => {
+        captured.channelHeaderProps?.onCallClick?.();
+        captured.channelHeaderProps?.onCallClick?.();
+      });
+      expect(await screen.findByText(t("workspaceCall.failed"))).toBeInTheDocument();
+      expect(createMeet).toHaveBeenCalledTimes(1);
+      expect(createMeet).toHaveBeenCalledWith(expect.anything(), TOPIC_UUID, expect.any(String));
+      expect(captured.sendMessengerMessage).not.toHaveBeenCalled();
+      expect(useJitsiCallStore.getState().activeCall).toBeNull();
     },
   );
 
-  it.each(["header", "sidebar"])(
-    "starts the existing Jitsi flow from the encrypted %s and encrypts the invite",
+  it.each(["header", "sidebar", "missing key"])(
+    "uses discovery without posting an invite in encrypted chats via %s",
     async (entry) => {
-      const { owner, send } = seedEncryptedReplyComposer();
-      const pending = createDeferred<{ status: "applied" }>();
-      send.mockReturnValueOnce(pending.promise);
-      useWorkspaceJitsiSettingsStore
-        .getState()
-        .setWorkspaceMeetUrl(owner, "https://meet.workspace.example.com");
+      const { owner, send } = seedEncryptedReplyComposer(
+        entry === "missing key" ? "missing" : undefined,
+      );
       const view = renderWorkspaceChatPageWithShellContexts(
         `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
       );
-      await waitFor(() => expect(screen.getByRole("textbox")).toBeEnabled());
+      await waitFor(() =>
+        expect(captured.channelHeaderProps?.onCallClick).toEqual(expect.any(Function)),
+      );
       const sidebarCall = useChatDmCallBridgeStore.getState().activeChatCall;
       expect(sidebarCall).toMatchObject({ ownerKey: owner, streamUuid: STREAM_UUID });
       act(() => {
         if (entry === "header") captured.channelHeaderProps?.onCallClick?.();
         else sidebarCall?.invoke();
-        // Both surfaces share the same in-flight guard.
-        sidebarCall?.invoke();
       });
-      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-      expect(send).toHaveBeenCalledWith(
-        expect.objectContaining({
-          text: expect.stringContaining("https://meet.workspace.example.com/workspace-"),
-          topicUuid: TOPIC_UUID,
-          includeStreamConversation: false,
-        }),
-      );
+      expect(await screen.findByText(t("workspaceCall.encryptedNotice"))).toBeInTheDocument();
+      expect(createMeet).not.toHaveBeenCalled();
+      fireEvent.click(await screen.findByText(t("workspaceCall.newCall")));
+      await waitFor(() => expect(createMeet).toHaveBeenCalledTimes(1));
+      expect(send).not.toHaveBeenCalled();
       expect(captured.sendMessengerMessage).not.toHaveBeenCalled();
       expect(useJitsiCallStore.getState().activeCall).toBeNull();
-      await act(async () => {
-        pending.resolve({ status: "applied" });
-        await pending.promise;
-      });
-      await waitFor(() =>
-        expect(useJitsiCallStore.getState().activeCall?.meetingUrl).toBe(
-          send.mock.calls[0]?.[0].text,
-        ),
-      );
       view.unmount();
       expect(useChatDmCallBridgeStore.getState().activeChatCall).toBeNull();
-      send.mockClear();
       act(() => sidebarCall?.invoke());
-      expect(send).not.toHaveBeenCalled();
+      expect(createMeet).toHaveBeenCalledTimes(1);
     },
   );
 
-  it("blocks encrypted call invites without a local key", async () => {
-    const { owner, send } = seedEncryptedReplyComposer("missing");
-    useWorkspaceJitsiSettingsStore
-      .getState()
-      .setWorkspaceMeetUrl(owner, "https://meet.workspace.example.com");
+  it("blocks calls before the selected stream loads and then shows its privacy notice", async () => {
+    const owner = workspaceRuntimeOwnerKey(createSession());
+    const bootstrap = createBootstrapPayload();
+    useMessengerStore.getState().replaceBootstrapState(owner, { ...bootstrap, streams: [] });
     renderWorkspaceChatPageWithShellContexts(
       `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
     );
+    await waitFor(() => expect(captured.channelHeaderProps).toBeTruthy());
+    act(() => captured.channelHeaderProps?.onCallClick?.());
+    expect(createMeet).not.toHaveBeenCalled();
+    expect(captured.channelHeaderProps?.onCallClick).toBeUndefined();
+    expect(useChatDmCallBridgeStore.getState().activeChatCall).toBeNull();
+    act(() => {
+      useMessengerStore.getState().replaceBootstrapState(owner, {
+        ...bootstrap,
+        streams: bootstrap.streams.map((stream) => ({ ...stream, encryption: true })),
+      });
+    });
     await waitFor(() =>
       expect(captured.channelHeaderProps?.onCallClick).toEqual(expect.any(Function)),
     );
     act(() => captured.channelHeaderProps?.onCallClick?.());
-    expect(useChatDmCallBridgeStore.getState().activeChatCall).toBeNull();
-    expect(send).not.toHaveBeenCalled();
-    expect(captured.sendMessengerMessage).not.toHaveBeenCalled();
-    expect(useJitsiCallStore.getState().activeCall).toBeNull();
-    expect(screen.getByText(t("e2ee.cryptoUnavailable"))).toBeInTheDocument();
+    expect(await screen.findByText(t("workspaceCall.encryptedNotice"))).toBeInTheDocument();
+    expect(createMeet).not.toHaveBeenCalled();
   });
 
-  it("sends and opens a Workspace Jitsi call from the direct private header", async () => {
-    const session = createSession();
-    const ownerKey = workspaceRuntimeOwnerKey(session);
-    useMessengerStore.getState().clear();
-    useMessengerStore.getState().startBootstrap(ownerKey);
+  it("waits for encrypted call discovery before offering an existing or new call", async () => {
+    seedEncryptedReplyComposer();
+    const discovery = createDeferred<WorkspaceMeet[]>();
+    vi.mocked(listTopicMeets).mockReturnValue(discovery.promise);
+    const meet = {
+      uuid: MESSAGE_UUID,
+      topicUuid: TOPIC_UUID,
+      projectId: "project-a",
+      createdAt: "2026-01-01T10:00:00Z",
+      updatedAt: "2026-01-01T10:00:00Z",
+    };
+    renderWorkspaceChatPageWithShellContexts(
+      `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
+    );
+    await waitFor(() => expect(listTopicMeets).toHaveBeenCalled());
+    act(() => captured.channelHeaderProps?.onCallClick?.());
+    expect(screen.getByText(t("workspaceCall.encryptedNotice"))).toBeInTheDocument();
+    expect(screen.queryByText(t("workspaceCall.newCall"))).not.toBeInTheDocument();
+    expect(createMeet).not.toHaveBeenCalled();
+    discovery.resolve([meet, { ...meet, uuid: STREAM_UUID, createdAt: "2026-01-01T10:01:00Z" }]);
+    await waitFor(() => expect(captured.channelHeaderProps?.callActive).toBe(true));
+    expect(createMeet).not.toHaveBeenCalled();
+    for (const created of [meet.createdAt, "2026-01-01T10:01:00Z"]) {
+      expect(
+        screen.getByText(
+          t("workspaceCall.joinAt", {
+            time: new Date(created).toLocaleTimeString(undefined, { hour12: false }),
+          }),
+        ),
+      ).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByText(t("workspaceCall.newCall")));
+    await waitFor(() => expect(createMeet).toHaveBeenCalledTimes(1));
+  });
+
+  it("retries failed encrypted call discovery without starting a call", async () => {
+    seedEncryptedReplyComposer();
+    vi.mocked(listTopicMeets).mockRejectedValue(new Error("offline"));
+    renderWorkspaceChatPageWithShellContexts(
+      `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`,
+    );
+    await waitFor(() => expect(listTopicMeets).toHaveBeenCalled());
+    act(() => captured.channelHeaderProps?.onCallClick?.());
+    const retry = await screen.findByRole("button", { name: t("app.retry") });
+    expect(screen.queryByText(t("workspaceCall.newCall"))).not.toBeInTheDocument();
+    vi.mocked(listTopicMeets).mockResolvedValue([]);
+    fireEvent.click(retry);
+    expect(await screen.findByText(t("workspaceCall.newCall"))).toBeInTheDocument();
+    expect(createMeet).not.toHaveBeenCalled();
+  });
+
+  it("always creates a new call on the default topic of a direct conversation", async () => {
+    const ownerKey = workspaceRuntimeOwnerKey(createSession());
     useMessengerStore
       .getState()
       .replaceBootstrapState(ownerKey, createDirectPrivateBootstrapPayload());
-    useWorkspaceJitsiSettingsStore
-      .getState()
-      .setWorkspaceMeetUrl(ownerKey, "https://meet.workspace.example.com/jitsi/");
-    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(123);
-
-    try {
-      renderWorkspaceChatPageWithShellContexts(
-        `/org/org-a/project/project-a/stream/${DIRECT_STREAM_UUID}`,
-      );
-
-      await waitFor(() =>
-        expect(captured.directHeaderProps?.onCallClick).toEqual(expect.any(Function)),
-      );
-      expect(captured.composerProps?.onCreateCallLink).toBeUndefined();
-      expect(screen.queryByTestId("old-composer-section")).not.toBeInTheDocument();
-      expect(screen.getByTestId("stream-topic-prompt")).toBeInTheDocument();
-      expect(captured.messageListProps?.presentation).toEqual({
-        serviceMessages: "account",
-        topicDividers: true,
-        topicLabels: true,
-      });
-      expect(captured.messageListProps?.resolveTopicLabel?.(DIRECT_TOPIC_UUID)).toBe("private");
-
-      act(() => {
-        captured.directHeaderProps?.onCallClick?.();
-      });
-
-      const expectedUrl = `https://meet.workspace.example.com/workspace-org-a-project-a-${DIRECT_STREAM_UUID}-${DIRECT_TOPIC_UUID}-123`;
-      await waitFor(() =>
-        expect(captured.sendMessengerMessage).toHaveBeenCalledWith(
-          expect.objectContaining({
-            streamUuid: DIRECT_STREAM_UUID,
-            topicUuid: DIRECT_TOPIC_UUID,
-            markdown: expectedUrl,
-            includeStreamConversation: true,
-          }),
-        ),
-      );
-      await waitFor(() =>
-        expect(useJitsiCallStore.getState().activeCall).toMatchObject({
-          callKey: createJitsiCallKey({ meetingUrl: expectedUrl, ownerKey }),
-          meetingUrl: expectedUrl,
-          locationName: "Bob Reed",
-          ownerKey,
-          meetUrl: "https://meet.workspace.example.com",
-          displayName: "Alice Stone",
-          startedAtMs: 123,
-        }),
-      );
-    } finally {
-      nowSpy.mockRestore();
-    }
+    renderWorkspaceChatPageWithShellContexts(
+      `/org/org-a/project/project-a/stream/${DIRECT_STREAM_UUID}`,
+    );
+    await waitFor(() => expect(captured.directHeaderProps?.callActive).toBe(false));
+    expect(captured.composerProps?.onCreateCallLink).toBeUndefined();
+    expect(screen.queryByTestId("old-composer-section")).not.toBeInTheDocument();
+    expect(screen.getByTestId("stream-topic-prompt")).toBeInTheDocument();
+    expect(captured.messageListProps?.presentation).toEqual({
+      serviceMessages: "account",
+      topicDividers: true,
+      topicLabels: true,
+    });
+    expect(captured.messageListProps?.resolveTopicLabel?.(DIRECT_TOPIC_UUID)).toBe("private");
+    act(() => captured.directHeaderProps?.onCallClick?.());
+    expect(await screen.findByRole("dialog", { name: "Bob Reed" })).toBeInTheDocument();
+    expect(listTopicMeets).not.toHaveBeenCalled();
+    expect(await screen.findByText(t("workspaceCall.failed"))).toBeInTheDocument();
+    expect(createMeet).toHaveBeenCalledWith(
+      expect.anything(),
+      DIRECT_TOPIC_UUID,
+      expect.any(String),
+    );
+    expect(captured.sendMessengerMessage).not.toHaveBeenCalled();
   });
 
-  it("does not send a Workspace Jitsi call link when another call is active", async () => {
+  it("preserves an existing legacy call instead of starting another room", async () => {
     const session = createSession();
     const ownerKey = workspaceRuntimeOwnerKey(session);
     useMessengerStore.getState().clear();
@@ -5978,292 +5994,67 @@ describe("ChatPage Workspace route", () => {
       captured.directHeaderProps?.onCallClick?.();
     });
 
+    expect(screen.getByText(t("workspaceCall.busy"))).toBeInTheDocument();
+    expect(createMeet).not.toHaveBeenCalled();
     expect(captured.sendMessengerMessage).not.toHaveBeenCalled();
     expect(useJitsiCallStore.getState().activeCall).toBe(existingResult.activeCall);
   });
 
-  it("does not send duplicate Workspace Jitsi call links while the first send is pending", async () => {
-    const session = createSession();
-    const ownerKey = workspaceRuntimeOwnerKey(session);
-    useMessengerStore.getState().clear();
-    useMessengerStore.getState().startBootstrap(ownerKey);
-    useMessengerStore
-      .getState()
-      .replaceBootstrapState(ownerKey, createDirectPrivateBootstrapPayload());
-    useWorkspaceJitsiSettingsStore
-      .getState()
-      .setWorkspaceMeetUrl(ownerKey, "https://meet.workspace.example.com/jitsi/");
-    const sendRequest = createDeferred<{
-      status: "applied";
-      ownerKey: string;
-      message: MessengerMessage | null;
-    }>();
-    captured.sendMessengerMessage.mockReturnValueOnce(sendRequest.promise);
-    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(456);
-
-    try {
-      renderWorkspaceChatPageWithShellContexts(
-        `/org/org-a/project/project-a/stream/${DIRECT_STREAM_UUID}`,
-      );
-
+  it.each(["unmount", "navigation", "runtime"])(
+    "cancels a pending native call on %s and ignores its late completion",
+    async (change) => {
+      const ownerKey = workspaceRuntimeOwnerKey(createSession());
+      useMessengerStore
+        .getState()
+        .replaceBootstrapState(ownerKey, createDirectPrivateBootstrapPayload());
+      const pending = createDeferred<WorkspaceMeet>();
+      vi.mocked(createMeet).mockReturnValueOnce(pending.promise);
+      const route = `/org/org-a/project/project-a/stream/${DIRECT_STREAM_UUID}`;
+      const view = renderWorkspaceChatPageWithShellContexts(`${route}/topic/${DIRECT_TOPIC_UUID}`);
       await waitFor(() =>
         expect(captured.directHeaderProps?.onCallClick).toEqual(expect.any(Function)),
       );
-      act(() => {
-        captured.directHeaderProps?.onCallClick?.();
-        captured.directHeaderProps?.onCallClick?.();
-      });
-
-      await waitFor(() => expect(captured.sendMessengerMessage).toHaveBeenCalledTimes(1));
-
-      await act(async () => {
-        sendRequest.resolve({
-          status: "applied",
-          ownerKey,
-          message: createMessage(),
+      act(() => captured.directHeaderProps?.onCallClick?.());
+      await waitFor(() => expect(createMeet).toHaveBeenCalledTimes(1));
+      const signal = vi.mocked(createMeet).mock.calls[0]?.[0].signal;
+      expect(signal?.aborted).toBe(false);
+      if (change === "unmount") view.unmount();
+      if (change === "runtime") {
+        act(() =>
+          useWorkspaceAuthStore.setState({
+            sessions: [{ ...createSession(), runtimeGeneration: 2 }],
+            runtimeGeneration: 2,
+          }),
+        );
+      }
+      if (change === "navigation") {
+        await act(async () => {
+          await navigateTo?.(route);
         });
-        await sendRequest.promise;
-        await Promise.resolve();
+        await waitFor(() => expect(signal?.aborted).toBe(true));
+        await act(async () => {
+          await navigateTo?.(`${route}/topic/${DIRECT_TOPIC_UUID}`);
+        });
+        act(() => captured.directHeaderProps?.onCallClick?.());
+        expect(await screen.findByText(t("workspaceCall.failed"))).toBeInTheDocument();
+      }
+      expect(signal?.aborted).toBe(true);
+      await act(async () => {
+        pending.resolve({
+          uuid: MESSAGE_UUID,
+          topicUuid: DIRECT_TOPIC_UUID,
+          projectId: "project-a",
+          createdAt: "2026-01-01T10:00:00Z",
+          updatedAt: "2026-01-01T10:00:00Z",
+        });
+        await pending.promise;
       });
-
-      const expectedUrl = `https://meet.workspace.example.com/workspace-org-a-project-a-${DIRECT_STREAM_UUID}-${DIRECT_TOPIC_UUID}-456`;
-      expect(useJitsiCallStore.getState().activeCall).toMatchObject({
-        callKey: createJitsiCallKey({ meetingUrl: expectedUrl, ownerKey }),
-        meetingUrl: expectedUrl,
-      });
-    } finally {
-      nowSpy.mockRestore();
-    }
-  });
-
-  it("does not open a Workspace Jitsi call after unmounting without aborting the send", async () => {
-    const session = createSession();
-    const ownerKey = workspaceRuntimeOwnerKey(session);
-    useMessengerStore.getState().clear();
-    useMessengerStore.getState().startBootstrap(ownerKey);
-    useMessengerStore
-      .getState()
-      .replaceBootstrapState(ownerKey, createDirectPrivateBootstrapPayload());
-    useWorkspaceJitsiSettingsStore
-      .getState()
-      .setWorkspaceMeetUrl(ownerKey, "https://meet.workspace.example.com/jitsi/");
-    const sendRequest = createDeferred<{
-      status: "applied";
-      ownerKey: string;
-      message: MessengerMessage | null;
-    }>();
-    let sendSignal: AbortSignal | undefined;
-    captured.sendMessengerMessage.mockImplementationOnce((request: { signal: AbortSignal }) => {
-      sendSignal = request.signal;
-      return sendRequest.promise;
-    });
-
-    const rendered = renderWorkspaceChatPageWithShellContexts(
-      `/org/org-a/project/project-a/stream/${DIRECT_STREAM_UUID}`,
-    );
-
-    await waitFor(() =>
-      expect(captured.directHeaderProps?.onCallClick).toEqual(expect.any(Function)),
-    );
-    act(() => {
-      captured.directHeaderProps?.onCallClick?.();
-    });
-    await waitFor(() => {
-      expect(captured.sendMessengerMessage).toHaveBeenCalledTimes(1);
-      expect(sendSignal).toBeInstanceOf(AbortSignal);
-    });
-
-    act(() => {
-      rendered.unmount();
-    });
-    expect(sendSignal?.aborted).toBe(false);
-
-    await act(async () => {
-      sendRequest.resolve({
-        status: "applied",
-        ownerKey,
-        message: createMessage(),
-      });
-      await sendRequest.promise;
-      await Promise.resolve();
-    });
-
-    expect(useJitsiCallStore.getState().activeCall).toBeNull();
-  });
-
-  it("keeps an in-flight Workspace header call send active across a topic to stream route change", async () => {
-    const session = createSession();
-    const ownerKey = workspaceRuntimeOwnerKey(session);
-    useMessengerStore.getState().clear();
-    useMessengerStore.getState().startBootstrap(ownerKey);
-    useMessengerStore
-      .getState()
-      .replaceBootstrapState(ownerKey, createDirectPrivateBootstrapPayload());
-    useWorkspaceJitsiSettingsStore
-      .getState()
-      .setWorkspaceMeetUrl(ownerKey, "https://meet.workspace.example.com/jitsi/");
-    const sendRequest = createDeferred<{
-      status: "applied";
-      ownerKey: string;
-      message: MessengerMessage | null;
-    }>();
-    let sendSignal: AbortSignal | undefined;
-    captured.sendMessengerMessage.mockImplementationOnce((request: { signal: AbortSignal }) => {
-      sendSignal = request.signal;
-      return sendRequest.promise;
-    });
-
-    renderWorkspaceChatPageWithShellContexts(
-      `/org/org-a/project/project-a/stream/${DIRECT_STREAM_UUID}/topic/${DIRECT_TOPIC_UUID}`,
-    );
-    await waitFor(() =>
-      expect(captured.directHeaderProps?.onCallClick).toEqual(expect.any(Function)),
-    );
-    act(() => captured.directHeaderProps?.onCallClick?.());
-    await waitFor(() => expect(sendSignal).toBeInstanceOf(AbortSignal));
-
-    await act(async () => {
-      await navigateTo?.(`/org/org-a/project/project-a/stream/${DIRECT_STREAM_UUID}`);
-    });
-    await waitFor(() =>
-      expect(captured.messageListProps?.conversationId).toBe(`stream:${DIRECT_STREAM_UUID}`),
-    );
-    expect(sendSignal?.aborted).toBe(false);
-
-    await act(async () => {
-      sendRequest.resolve({ status: "applied", ownerKey, message: createMessage() });
-      await sendRequest.promise;
-      await Promise.resolve();
-    });
-    expect(useJitsiCallStore.getState().activeCall).toBeNull();
-  });
-
-  it("does not let an old header call completion open Jitsi or reset a new pending call after A to B to A navigation", async () => {
-    const session = createSession();
-    const ownerKey = workspaceRuntimeOwnerKey(session);
-    useMessengerStore.getState().clear();
-    useMessengerStore.getState().startBootstrap(ownerKey);
-    useMessengerStore
-      .getState()
-      .replaceBootstrapState(ownerKey, createDirectPrivateBootstrapPayload());
-    useWorkspaceJitsiSettingsStore
-      .getState()
-      .setWorkspaceMeetUrl(ownerKey, "https://meet.workspace.example.com/jitsi/");
-    const oldSendRequest = createDeferred<{
-      status: "applied";
-      ownerKey: string;
-      message: MessengerMessage | null;
-    }>();
-    const currentSendRequest = createDeferred<{
-      status: "applied";
-      ownerKey: string;
-      message: MessengerMessage | null;
-    }>();
-    captured.sendMessengerMessage
-      .mockReturnValueOnce(oldSendRequest.promise)
-      .mockReturnValueOnce(currentSendRequest.promise);
-
-    renderWorkspaceChatPageWithShellContexts(
-      `/org/org-a/project/project-a/stream/${DIRECT_STREAM_UUID}/topic/${DIRECT_TOPIC_UUID}`,
-    );
-    await waitFor(() =>
-      expect(captured.directHeaderProps?.onCallClick).toEqual(expect.any(Function)),
-    );
-    act(() => captured.directHeaderProps?.onCallClick?.());
-    await waitFor(() => expect(captured.sendMessengerMessage).toHaveBeenCalledTimes(1));
-
-    await act(async () => {
-      await navigateTo?.(`/org/org-a/project/project-a/stream/${DIRECT_STREAM_UUID}`);
-    });
-    await waitFor(() =>
-      expect(captured.messageListProps?.conversationId).toBe(`stream:${DIRECT_STREAM_UUID}`),
-    );
-    await act(async () => {
-      await navigateTo?.(
-        `/org/org-a/project/project-a/stream/${DIRECT_STREAM_UUID}/topic/${DIRECT_TOPIC_UUID}`,
-      );
-    });
-    await waitFor(() =>
-      expect(captured.messageListProps?.conversationId).toBe(
-        `topic:${DIRECT_STREAM_UUID}:${DIRECT_TOPIC_UUID}`,
-      ),
-    );
-    act(() => captured.directHeaderProps?.onCallClick?.());
-    await waitFor(() => expect(captured.sendMessengerMessage).toHaveBeenCalledTimes(2));
-
-    await act(async () => {
-      oldSendRequest.resolve({ status: "applied", ownerKey, message: createMessage() });
-      await oldSendRequest.promise;
-      await Promise.resolve();
-    });
-    expect(useJitsiCallStore.getState().activeCall).toBeNull();
-
-    act(() => captured.directHeaderProps?.onCallClick?.());
-    expect(captured.sendMessengerMessage).toHaveBeenCalledTimes(2);
-
-    await act(async () => {
-      currentSendRequest.resolve({ status: "applied", ownerKey, message: createMessage() });
-      await currentSendRequest.promise;
-      await Promise.resolve();
-    });
-    expect(useJitsiCallStore.getState().activeCall).not.toBeNull();
-  });
-
-  it("aborts an in-flight Workspace header call when the runtime generation changes", async () => {
-    const session = createSession();
-    const ownerKey = workspaceRuntimeOwnerKey(session);
-    useMessengerStore.getState().clear();
-    useMessengerStore.getState().startBootstrap(ownerKey);
-    useMessengerStore
-      .getState()
-      .replaceBootstrapState(ownerKey, createDirectPrivateBootstrapPayload());
-    useWorkspaceJitsiSettingsStore
-      .getState()
-      .setWorkspaceMeetUrl(ownerKey, "https://meet.workspace.example.com/jitsi/");
-    const sendRequest = createDeferred<{
-      status: "applied";
-      ownerKey: string;
-      message: MessengerMessage | null;
-    }>();
-    let sendSignal: AbortSignal | undefined;
-    captured.sendMessengerMessage.mockImplementationOnce((request: { signal: AbortSignal }) => {
-      sendSignal = request.signal;
-      return sendRequest.promise;
-    });
-
-    renderWorkspaceChatPageWithShellContexts(
-      `/org/org-a/project/project-a/stream/${DIRECT_STREAM_UUID}`,
-    );
-    await waitFor(() =>
-      expect(captured.directHeaderProps?.onCallClick).toEqual(expect.any(Function)),
-    );
-    act(() => captured.directHeaderProps?.onCallClick?.());
-    await waitFor(() => expect(sendSignal).toBeInstanceOf(AbortSignal));
-
-    act(() => {
-      const nextSession = {
-        ...session,
-        accessToken: "next-access-token",
-        runtimeGeneration: 2,
-      };
-      useWorkspaceAuthStore.setState({
-        sessions: [nextSession],
-        currentAccountId: nextSession.accountId,
-        runtimeGeneration: 2,
-      });
-    });
-    await waitFor(() => expect(sendSignal?.aborted).toBe(true));
-    expect(useJitsiCallStore.getState().activeCall).toBeNull();
-    expect(screen.queryByText(t("message.sendFailed"))).not.toBeInTheDocument();
-
-    await act(async () => {
-      sendRequest.resolve({ status: "applied", ownerKey, message: createMessage() });
-      await sendRequest.promise;
-      await Promise.resolve();
-    });
-    expect(useJitsiCallStore.getState().activeCall).toBeNull();
-    expect(screen.queryByText(t("message.sendFailed"))).not.toBeInTheDocument();
-  });
+      if (change === "navigation")
+        expect(screen.getByText(t("workspaceCall.failed"))).toBeInTheDocument();
+      else expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(captured.sendMessengerMessage).not.toHaveBeenCalled();
+    },
+  );
 
   it("uses the predicted placement UUID until the HTTP message is indexed", async () => {
     const sendRequest = createDeferred<{

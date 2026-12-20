@@ -44,6 +44,11 @@ export interface MessengerMarkdownPayload {
   readonly content: string;
 }
 
+export interface MessengerCallPayload {
+  readonly kind: "call";
+  readonly meetUuid: MessengerUuid;
+}
+
 export interface MessengerPollPayload {
   readonly kind: "poll";
   readonly questions: readonly {
@@ -115,7 +120,7 @@ export type MessengerE2eePayload =
   | MessengerKeyRejectPayload;
 // Encoded payloads are preserved in store/cache; decoding belongs at the crypto boundary.
 export type MessengerMessagePayload =
-  MessengerMarkdownPayload | MessengerPollPayload | MessengerE2eePayload;
+  MessengerMarkdownPayload | MessengerPollPayload | MessengerCallPayload | MessengerE2eePayload;
 
 // Минимальная строка собственной реакции для обогащения message store из cache
 // или SWR. Store не зависит от IndexedDB-типа и принимает только доменные поля,
