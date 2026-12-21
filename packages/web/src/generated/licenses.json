@@ -2983,7 +2983,7 @@
   },
   {
     "name": "@typescript/typescript-linux-x64",
-    "version": "7.0.2",
+    "version": "7.1.2",
     "license": "Apache-2.0",
     "repository": "https://github.com/microsoft/TypeScript",
     "publisher": "Microsoft Corp."
@@ -9808,7 +9808,7 @@
   },
   {
     "name": "typescript",
-    "version": "7.0.2",
+    "version": "7.1.2",
     "license": "Apache-2.0",
     "repository": "https://github.com/microsoft/TypeScript",
     "publisher": "Microsoft Corp."

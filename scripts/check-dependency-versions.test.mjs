@@ -25,10 +25,25 @@ test("Radix menus and dialogs share focus and pointer handling", () => {
   }
 });
 
-test("the web ESLint parser and type helpers use the same TypeScript API", () => {
+test("web and Electron use the same TypeScript 7 release for type checks", () => {
+  const electronRequire = createRequire(
+    new URL("../packages/electron/package.json", import.meta.url),
+  );
+  const version = webRequire("typescript/package.json").version;
+  assert.match(version, /^7\./);
+  assert.equal(electronRequire("typescript/package.json").version, version);
+});
+
+test("ESLint and the architecture checker share the JavaScript compiler API", () => {
+  const rootRequire = createRequire(import.meta.url);
   const lintRequire = createRequire(webRequire.resolve("typescript-eslint"));
-  const typeHelpers = createRequire(lintRequire.resolve("ts-api-utils"));
-  assert.equal(typeHelpers.resolve("typescript"), webRequire.resolve("typescript"));
+  const parser = createRequire(lintRequire.resolve("@typescript-eslint/parser"));
+  const estree = createRequire(parser.resolve("@typescript-eslint/typescript-estree"));
+  const typeHelpers = createRequire(estree.resolve("ts-api-utils"));
+  const compiler = rootRequire.resolve("typescript");
+  assert.equal(typeof rootRequire("typescript").sys?.readFile, "function");
+  assert.equal(estree.resolve("typescript"), compiler);
+  assert.equal(typeHelpers.resolve("typescript"), compiler);
 });
 
 test("the licenses page lists direct dependency versions and browser links", () => {
