@@ -270,7 +270,9 @@ Run commands from the repository root unless stated otherwise.
 
 The CI workflow runs `npm run docs:check` before installing dependencies. This Node script checks local Markdown links (including skill references), fragments on ATX headings (`#` through `######`), and Cursor rule globs written as YAML block lists. In agent instructions it also checks explicit paths in backticks under known repository and web source directories. Use Markdown links for other paths. Fenced examples are excluded from link and path checks. Review the meaning of the instructions during development. Run `node --test scripts/check-docs.test.mjs` when changing the checker.
 
-After changing dependencies, run `npm ci` from the root, then run `npm run licenses` and commit the updated inventory for the licenses page. The React renderer and its dependencies share one installation of React, React DOM, and their type packages. The root and web workspace share TypeScript 6 for tools that use the compiler API. The Electron workspace uses TypeScript 7 for its CLI type check.
+After changing dependencies, run `npm ci` from the root, then run `npm run licenses` and commit the updated inventory for the licenses page. The React renderer and its dependencies share one installation of React, React DOM, and their type packages.
+
+Run `npm run typecheck` to check the web app, Storybook and Electron with TypeScript 7. Both workspaces install their own `tsc`. The root keeps TypeScript 6 for the JavaScript compiler API used by ESLint and the architecture checker, and for the editor SDK. Running `npx tsc` at the repository root selects that older toolchain.
 
 Radix menus and dialogs must resolve the same copies of `react-focus-scope` and
 `react-dismissable-layer`. Separate copies can leave focus outside a dialog

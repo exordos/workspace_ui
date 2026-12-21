@@ -28,7 +28,7 @@
       "**/*.g.dart": true,
       "**/*.freezed.dart": true,
     },
-    "typescript.tsdk": "packages/web/node_modules/typescript/lib",
+    "typescript.tsdk": "node_modules/typescript/lib",
     "eslint.useFlatConfig": true,
     "eslint.workingDirectories": ["packages/web"],
   },
