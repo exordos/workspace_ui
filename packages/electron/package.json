@@ -29,13 +29,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@jitsi/electron-sdk": "10.0.4",
-    "electron-updater": "6.8.9"
+    "@jitsi/electron-sdk": "10.0.8",
+    "electron-updater": "6.8.11"
   },
   "devDependencies": {
-    "@electron/notarize": "3.1.1",
+    "@electron/notarize": "3.1.2",
     "electron": "43.9.1",
-    "electron-builder": "26.16.1",
+    "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
     "typescript": "7.0.2"
   }
