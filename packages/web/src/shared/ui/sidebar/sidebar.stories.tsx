@@ -19,8 +19,10 @@ function SidebarExample({
             ? {
                 side,
                 name: `storybook-sidebar-${side}`,
-                defaultWidth: 280,
-                getBounds: () => ({ min: 208, max: 400 }),
+                ...(side === "right" && {
+                  defaultWidth: 315,
+                  getBounds: () => ({ min: 208, max: 600 }),
+                }),
                 label: t(
                   side === "left"
                     ? "calendarUi.navigation.resizeCalendars"

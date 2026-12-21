@@ -1,6 +1,8 @@
 import "fake-indexeddb/auto";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CalendarSidebar } from "~/applications/calendar/features/navigation";
+import { MailSidebar } from "~/applications/mail/features/mailbox/mail-sidebar.ui";
 import { applyWorkspaceCallInvite } from "~/applications/messenger/model/calls/workspace-call-invites.model";
 import {
   cancelPendingWorkspaceCall,
@@ -418,7 +420,7 @@ describe("native topic calls", () => {
     act(cancelPendingWorkspaceCall);
     view.rerender(
       <>
-        <WorkspaceCallHost hasSidebar />
+        <WorkspaceCallHost />
         <WorkspaceCallSidebar />
       </>,
     );
@@ -442,7 +444,7 @@ describe("native topic calls", () => {
     async (topics) => {
       render(
         <>
-          <WorkspaceCallHost hasSidebar />
+          <WorkspaceCallHost />
           <aside>
             <WorkspaceCallSidebar />
           </aside>
@@ -639,6 +641,50 @@ describe("native topic calls", () => {
     click("workspaceCall.leave");
     await waitFor(() => expect(http.mock.calls.at(-1)?.[0]).toBe(leave));
     expect(useWorkspaceCall.getState().call?.meetUuid).toBe(second.uuid);
+  });
+
+  it("keeps both calls in the Calendar and Mail sidebars without reconnecting", async () => {
+    const view = renderCall();
+    await waitFor(() => expect(rtc.connect).toHaveBeenCalledOnce());
+    await addSecondCall();
+    click("call.minimize");
+    view.rerender(
+      <>
+        <WorkspaceCallHost />
+        <CalendarSidebar
+          date={new Date(2026, 11, 21)}
+          view="week"
+          groups={[]}
+          enabledCalendarIds={new Set()}
+          onDateChange={vi.fn()}
+          onToggleCalendar={vi.fn()}
+          onCreate={vi.fn()}
+        />
+      </>,
+    );
+    const stack = () =>
+      within(
+        within(screen.getByRole("complementary")).getByRole("region", {
+          name: t("workspaceCall.stack"),
+        }),
+      );
+    expect(stack().getAllByRole("group")).toHaveLength(2);
+    const team = within(stack().getByRole("group", { name: "Team" }));
+    fireEvent.click(team.getByRole("button", { name: t("workspaceCall.hold") }));
+    view.rerender(
+      <>
+        <WorkspaceCallHost />
+        <MailSidebar accounts={[]} onSelectFolder={vi.fn()} />
+      </>,
+    );
+    expect(stack().getAllByRole("group")).toHaveLength(2);
+    expect(stack().getByRole("button", { name: t("workspaceCall.resume") })).toBeEnabled();
+    fireEvent.click(
+      stack().getByRole("button", { name: t("workspaceCall.restore", { title: "Design" }) }),
+    );
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Design");
+    expect(rtc.connect).toHaveBeenCalledTimes(2);
+    expect(rtc.dispose).not.toHaveBeenCalled();
   });
 
   it("keeps the compact controls at the bottom left without a desktop chat sidebar", async () => {

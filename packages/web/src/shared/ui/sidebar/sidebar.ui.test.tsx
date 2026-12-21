@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "./sidebar.ui";
 
 describe("Sidebar", () => {
@@ -13,6 +13,29 @@ describe("Sidebar", () => {
     );
     expect(screen.getByRole("complementary", { name: "Panel" })).toHaveTextContent("Content");
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+  });
+
+  it("follows the current minimum until a user chooses a width", () => {
+    vi.stubGlobal("innerWidth", 2560);
+    const name = "left-panel-minimum";
+    const panel = <Sidebar resize={{ name, label: "Resize" }}>Navigation</Sidebar>;
+    try {
+      const { unmount } = render(panel);
+      const slider = screen.getByRole("slider");
+      expect(slider).toHaveAttribute("aria-valuenow", "307");
+      vi.stubGlobal("innerWidth", 1280);
+      fireEvent.resize(window);
+      expect(slider).toHaveAttribute("aria-valuenow", "240");
+      expect(localStorage.getItem(name)).toBeNull();
+      fireEvent.keyDown(slider, { key: "ArrowRight" });
+      expect(localStorage.getItem(name)).toBe("256");
+      unmount();
+      render(panel);
+      expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "256");
+    } finally {
+      vi.unstubAllGlobals();
+      localStorage.removeItem(name);
+    }
   });
 
   it("clamps right-side dragging and cleans up after cancellation", () => {

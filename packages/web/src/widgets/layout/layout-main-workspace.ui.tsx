@@ -9,11 +9,6 @@ import {
   resolveLayoutChatScreenTitle,
   resolveLayoutAccountScreenTitle,
 } from "./layout-right-drawer-title.lib";
-import {
-  getLayoutSidebarWidthBounds,
-  LAYOUT_SIDEBAR_WIDTH_DEFAULT,
-  LAYOUT_SIDEBAR_WIDTH_STORAGE_KEY,
-} from "./layout-sidebar-width.lib";
 import type { LayoutMainWorkspaceProps } from "./layout-main-workspace.types";
 
 export const LayoutMainWorkspace = React.memo(function LayoutMainWorkspace({
@@ -81,9 +76,7 @@ export const LayoutMainWorkspace = React.memo(function LayoutMainWorkspace({
             sidebarResize={{
               side: "left",
               label: t("layout.resizeSidebar"),
-              name: LAYOUT_SIDEBAR_WIDTH_STORAGE_KEY,
-              defaultWidth: LAYOUT_SIDEBAR_WIDTH_DEFAULT,
-              getBounds: getLayoutSidebarWidthBounds,
+              name: "workspace-sidebar-width",
             }}
           />
         )}

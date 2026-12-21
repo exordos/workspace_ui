@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "~/i18n/i18n";
@@ -23,6 +23,25 @@ const accounts: MailSidebarAccount[] = [
 
 describe("MailSidebar", () => {
   beforeEach(() => setLocale("en"));
+
+  it("clamps persisted folder width to chat limits without losing the saved preference", () => {
+    vi.stubGlobal("innerWidth", 1600);
+    localStorage.setItem("workspace-mail-sidebar-width", "200");
+    try {
+      render(<MailSidebar accounts={[]} onSelectFolder={vi.fn()} />);
+      const slider = screen.getByRole("slider", { name: "Resize mail folders panel" });
+      expect(slider).toHaveAttribute("aria-valuenow", "240");
+      expect(slider).toHaveAttribute("aria-valuemax", "640");
+      expect(localStorage.getItem("workspace-mail-sidebar-width")).toBe("200");
+      vi.stubGlobal("innerWidth", 2560);
+      fireEvent.resize(window);
+      expect(slider).toHaveAttribute("aria-valuemin", "307");
+      expect(slider).toHaveAttribute("aria-valuemax", "720");
+    } finally {
+      vi.unstubAllGlobals();
+      localStorage.removeItem("workspace-mail-sidebar-width");
+    }
+  });
 
   it("opens a mailbox outbox and describes its warning count", async () => {
     const user = userEvent.setup();

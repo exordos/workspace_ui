@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { WorkspaceCallCards } from "~/applications/messenger/features/calls/workspace-call.ui";
 import { useTranslation } from "~/i18n/i18n";
 import { AppDialog, AppDialogFormFooter } from "~/shared/ui/app-dialog";
 import { Avatar } from "~/shared/ui/avatar";
@@ -589,29 +590,23 @@ export function MailSidebar({
         name: "workspace-mail-sidebar-width",
         handleClassName: "z-sticky",
         label: t("mail.sidebar.resize"),
-        defaultWidth: Math.max(180, Math.min(317, Math.round(window.innerWidth * 0.2))),
-        getBounds: () => ({
-          min: 180,
-          max: Math.max(180, Math.min(600, Math.round(window.innerWidth * 0.4))),
-        }),
       }}
-      className={`flex min-h-0 min-w-0 shrink-0 flex-col rounded-lg bg-sidebar-bg px-2 pt-5 ${className}`.trim()}
+      className={`flex min-h-0 min-w-0 shrink-0 flex-col rounded-lg bg-sidebar-bg pt-5 ${className}`.trim()}
     >
       {onCompose != null ? (
         <Button
           type="button"
           size="lg"
-          fullWidth
           onClick={onCompose}
           leadingIcon={<Icon name="plus" size={20} className="p-[3px]" />}
-          className="mb-5 shrink-0"
+          className="mx-2 mb-5 shrink-0"
         >
           {t("mail.sidebar.compose")}
         </Button>
       ) : null}
       <ScrollArea
         as="nav"
-        className="mail-sidebar-scroll min-h-0 flex-1"
+        className="mail-sidebar-scroll mx-2 min-h-0 flex-1"
         aria-label={t("mail.sidebar.label")}
         aria-busy={loading}
       >
@@ -646,6 +641,7 @@ export function MailSidebar({
           {connectAction == null ? null : <li>{connectAction}</li>}
         </ul>
       </ScrollArea>
+      <WorkspaceCallCards />
     </Sidebar>
   );
 }

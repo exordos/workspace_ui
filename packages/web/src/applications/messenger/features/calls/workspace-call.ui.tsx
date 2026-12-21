@@ -476,20 +476,18 @@ function MinimizedCall({
   );
 }
 
-function CallCards({
-  compact = false,
-  hasSidebar = false,
-}: Readonly<{ compact?: boolean; hasSidebar?: boolean }>) {
+export function WorkspaceCallCards({ compact = false }: Readonly<{ compact?: boolean }>) {
   const { call, background, minimized } = useWorkspaceCall();
   if (!call || !minimized) return null;
   // Keep the controls under the pointer when the user switches rooms.
   const calls = [...background, call].sort((a, b) => (a.connectedAt ?? 0) - (b.connectedAt ?? 0));
   const sharedMic = hasSharedMicrophone(calls);
-  const compactClass = `order-last flex max-h-[34dvh] w-full max-w-md self-start px-3 py-2 ${hasSidebar ? "md:hidden" : ""} ${isElectron() ? "" : "max-md:pointer-coarse:order-none"}`;
+  // An unavailable link or loading screen can render without its usual sidebar.
+  const compactClass = `order-last flex max-h-[34dvh] w-full max-w-md self-start px-3 py-2 md:group-has-[.workspace-call-sidebar]/call-layout:hidden ${isElectron() ? "" : "max-md:pointer-coarse:order-none"}`;
   return (
     <section
       aria-label={t("workspaceCall.stack")}
-      className={`shrink-0 flex-col overflow-y-auto overscroll-contain ${compact ? compactClass : "hidden max-h-[45%] md:flex"}`}
+      className={`shrink-0 flex-col overflow-y-auto overscroll-contain ${compact ? compactClass : "workspace-call-sidebar hidden max-h-[45%] md:flex"}`}
     >
       {calls.map((item) => (
         <MinimizedCall key={item.meetUuid} call={item} mobile={compact} sharedMic={sharedMic} />
@@ -503,12 +501,12 @@ export function WorkspaceCallSidebar() {
     <>
       <CallLinksButton />
       <WorkspaceCallHistory />
-      <CallCards />
+      <WorkspaceCallCards />
     </>
   );
 }
 
-export function WorkspaceCallHost({ hasSidebar = false }: Readonly<{ hasSidebar?: boolean }>) {
+export function WorkspaceCallHost() {
   const { call, minimized, background } = useWorkspaceCall();
   const title = useCallTitle(call);
   useLayoutEffect(() => closeAllWorkspaceCalls, []);
@@ -538,7 +536,7 @@ export function WorkspaceCallHost({ hasSidebar = false }: Readonly<{ hasSidebar?
           onResumeAudio={resumeWorkspaceCallAudio}
         />
       )}
-      {minimized && <CallCards compact hasSidebar={hasSidebar} />}
+      {minimized && <WorkspaceCallCards compact />}
     </>
   );
 }

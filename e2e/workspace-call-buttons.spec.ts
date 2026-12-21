@@ -5,6 +5,7 @@ import {
   E2E_STREAM_UUID,
   E2E_TOPIC_UUID,
   E2E_PROJECT_ID,
+  E2E_ORGANIZATION_ID,
   streamsSuccess,
 } from "./mocks/workspace-default-responses";
 
@@ -155,3 +156,43 @@ for (const entry of ["ordinary header", "encrypted header", "encrypted sidebar"]
     await expect(page.getByTestId("jitsi-call-window")).toHaveCount(0);
   });
 }
+
+test("keeps minimized call controls on an unavailable calendar link @mock", async ({
+  authenticatedPage: page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/org/${E2E_ORGANIZATION_ID}/calendar?event=invalid`);
+  await expect(
+    page.getByText(/calendar link is unavailable|ссылка на календарь недоступна/i),
+  ).toBeVisible();
+  await page.evaluate(async () => {
+    const { useWorkspaceCall } =
+      await import("/src/applications/messenger/model/calls/workspace-call.model.ts");
+    useWorkspaceCall.setState({
+      minimized: true,
+      call: {
+        ownerKey: "fixture",
+        topicUuid: null,
+        meetUuid: crypto.randomUUID(),
+        title: "Design meeting",
+        room: {
+          participants: [],
+          reconnecting: false,
+          audioBlocked: false,
+          pending: [],
+          unavailable: [],
+        },
+      },
+    });
+  });
+  const calls = page.getByRole("region", { name: /current calls|текущие звонки/i });
+  await expect(calls.getByText("Design meeting")).toBeVisible();
+  await page
+    .getByRole("region", { name: /^(calendar|календарь)$/i })
+    .getByRole("button", { name: /^(close|закрыть)$/i })
+    .click();
+  await expect(
+    page.locator("aside").getByRole("region", { name: /current calls|текущие звонки/i }),
+  ).toBeVisible();
+  await expect(calls).toHaveCount(1);
+});
