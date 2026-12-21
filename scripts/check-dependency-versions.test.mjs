@@ -16,8 +16,37 @@ test("the web renderer shares one React runtime and set of React types", () => {
   }
 });
 
+test("Radix menus and dialogs share focus and pointer handling", () => {
+  const dropdown = createRequire(webRequire.resolve("@radix-ui/react-dropdown-menu"));
+  const menu = createRequire(dropdown.resolve("@radix-ui/react-menu"));
+  const dialog = createRequire(webRequire.resolve("@radix-ui/react-dialog"));
+  for (const name of ["@radix-ui/react-focus-scope", "@radix-ui/react-dismissable-layer"]) {
+    assert.equal(menu.resolve(name), dialog.resolve(name));
+  }
+});
+
 test("the web ESLint parser and type helpers use the same TypeScript API", () => {
   const lintRequire = createRequire(webRequire.resolve("typescript-eslint"));
   const typeHelpers = createRequire(lintRequire.resolve("ts-api-utils"));
   assert.equal(typeHelpers.resolve("typescript"), webRequire.resolve("typescript"));
+});
+
+test("the licenses page lists the pinned versions of direct dependencies", () => {
+  const licenses = JSON.parse(
+    readFileSync(new URL("../packages/web/src/generated/licenses.json", import.meta.url)),
+  );
+  const listed = new Set(licenses.map(({ name, version }) => `${name}@${version}`));
+
+  for (const workspace of [".", "packages/web", "packages/electron"]) {
+    const { dependencies, devDependencies } = JSON.parse(
+      readFileSync(new URL(`../${workspace}/package.json`, import.meta.url)),
+    );
+    for (const [name, version] of Object.entries({ ...dependencies, ...devDependencies })) {
+      const expected = `${name}@${version}`;
+      assert.ok(
+        listed.has(expected),
+        `Missing ${expected} in the license inventory. Run npm run licenses.`,
+      );
+    }
+  }
 });
