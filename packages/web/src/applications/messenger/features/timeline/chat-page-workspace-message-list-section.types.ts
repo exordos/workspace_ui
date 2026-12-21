@@ -66,9 +66,6 @@ export interface ChatPageWorkspaceMessageListSectionProps {
   onOpenMessagePermalink?: (path: string) => void;
   onOpenMessageInChat?: (messageUuid: MessengerUuid) => void;
   onOpenWorkspaceReference?: (reference: WorkspaceMessageConversationReference) => void;
-  jitsiServerBaseUrl?: string | null;
-  jitsiLocationName?: string | null;
-  onOpenJitsiCall?: (url: string, locationName?: string) => void;
   onOpenMentionUser?: (userUuid: MessengerUuid) => void;
   onMentionAuthor?: WorkspaceMessageListActions["onMentionAuthor"];
   onToggleMessageSelection?: (messageUuid: MessengerUuid) => void;

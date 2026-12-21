@@ -4,7 +4,7 @@
  * The env module is the single access point for all VITE_* env vars.
  * It normalizes values (strips trailing slashes, provides defaults),
  * `VITE_WORKSPACE_API_ORIGIN` is optional (empty string when unset).
- * Incorrect env handling would break API connections or Jitsi integration.
+ * Incorrect env handling would break API connections.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -33,8 +33,6 @@ describe("env", () => {
     expect(env).toHaveProperty("USER_UPLOADS_PATH_PREFIX");
     expect(env).toHaveProperty("WORKSPACE_API_BASE");
     expect(env).toHaveProperty("WORKSPACE_UPLOADS_ORIGIN");
-    expect(env).toHaveProperty("JITSI_MEET_DOMAIN");
-    expect(env).toHaveProperty("JITSI_MEET_BASE_URL");
     expect(env).toHaveProperty("CDN_URL");
     expect(env).toHaveProperty("BASE_URL");
     expect(env).toHaveProperty("TOP_BAR_CALLS_NAV");
@@ -79,14 +77,6 @@ describe("env", () => {
     });
   });
 
-  // When Jitsi is not configured, the base URL must be empty to disable call features
-  it("JITSI_MEET_BASE_URL is empty when JITSI_MEET_DOMAIN is not set", async () => {
-    const { env } = await import("./env");
-    if (!env.JITSI_MEET_DOMAIN) {
-      expect(env.JITSI_MEET_BASE_URL).toBe("");
-    }
-  });
-
   // Type safety: all string fields must actually be strings, not undefined or number
   it("all string fields are strings", async () => {
     const { env } = await import("./env");
@@ -98,8 +88,6 @@ describe("env", () => {
       "USER_UPLOADS_PATH_PREFIX",
       "WORKSPACE_API_BASE",
       "WORKSPACE_UPLOADS_ORIGIN",
-      "JITSI_MEET_DOMAIN",
-      "JITSI_MEET_BASE_URL",
       "CDN_URL",
       "BASE_URL",
     ] as const;

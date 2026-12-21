@@ -1,17 +1,16 @@
 ---
-description: "Use when changing call lifecycle, wake locks, media session, or native call awareness."
+description: "Use when changing Workspace call lifecycle or media controls."
 alwaysApply: false
 globs:
-  - "packages/web/src/shared/lib/call-state*"
-  - "packages/web/src/features/jitsi-call/**"
+  - "packages/web/src/applications/messenger/model/calls/**"
+  - "packages/web/src/applications/messenger/features/calls/**"
 ---
 
 # Call lifecycle
 
-Sources: `packages/web/src/shared/lib/call-state.ts`, `packages/web/src/features/jitsi-call/jitsi-call-modal-shell.hook.ts`, and Electron call IPC in `packages/electron/src/main.ts`.
+Sources: `packages/web/src/applications/messenger/model/calls/workspace-call.model.ts` and `packages/web/src/applications/messenger/model/calls/workspace-call-room.lib.ts`.
 
-- Use the existing `callState` lifecycle for native awareness, wake locks, title/media-session state, and participant changes.
-- Start/end at the lifecycle boundaries used by the call owner. Merely opening a settings or prejoin view must not create an independent active call.
+- Keep admission and room ownership in the call model. The room manages local tracks and remote playback.
+- Merely opening a settings or prejoin view must not create an independent active call.
 - End and release resources on leave, failure, unmount, and runtime disposal. Cleanup must tolerate repeated calls.
-- Do not introduce a second power-save blocker or competing media-session/title owner.
-- Preserve minimized-call behavior: hiding the modal is not necessarily leaving the call.
+- Preserve minimized-call behavior: minimizing a connected call keeps its room open.

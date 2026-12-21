@@ -88,9 +88,6 @@ export const ChatPageWorkspaceMessageListSection = React.memo(
     onOpenMessagePermalink,
     messageWebOrigin,
     onOpenWorkspaceReference,
-    jitsiServerBaseUrl,
-    jitsiLocationName,
-    onOpenJitsiCall,
     onOpenMentionUser,
     onMentionAuthor,
     onToggleMessageSelection,
@@ -132,8 +129,6 @@ export const ChatPageWorkspaceMessageListSection = React.memo(
     const showRefreshLoadError = messagesLoadError === "refresh" && messages.length > 0;
     const messageActions = React.useMemo(
       () => ({
-        jitsiServerBaseUrl,
-        jitsiLocationName,
         onRequestMessageKey,
         onRequestSecretKey,
         requestMessageKeyPending,
@@ -147,7 +142,6 @@ export const ChatPageWorkspaceMessageListSection = React.memo(
         onOpenWorkspaceReference,
         onOpenAuthorProfile: onOpenMentionUser,
         onMentionAuthor,
-        onOpenJitsiCall,
         onOpenMentionUser,
         onAddReplyMessage,
         onToggleMessageSelection,
@@ -166,8 +160,6 @@ export const ChatPageWorkspaceMessageListSection = React.memo(
         onRemoveOutgoingMessage,
       }),
       [
-        jitsiServerBaseUrl,
-        jitsiLocationName,
         onCopyMessageText,
         onCopyMessageLink,
         onDownloadFile,
@@ -181,7 +173,6 @@ export const ChatPageWorkspaceMessageListSection = React.memo(
         onOpenMessagePermalink,
         messageWebOrigin,
         onOpenWorkspaceReference,
-        onOpenJitsiCall,
         onOpenWorkspaceMedia,
         onOpenUnsupportedFilePreview,
         onAddReplyMessage,

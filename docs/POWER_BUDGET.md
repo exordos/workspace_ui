@@ -41,7 +41,6 @@ every desktop.
 | ------------------------------------ | ------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
 | CSS animations                       | `app.styles.css`, keyed on `data-window-activity`                  | Paused, except the exclusions below                                              |
 | Presence heartbeat                   | `modules/users/user-workspace-presence-reporter.lib.ts`            | 30s focused → 120s visible/unfocused → 300s hidden; on battery 60s → 160s → 600s |
-| Jitsi participant poll               | `features/jitsi-call/jitsi-call-modal-shell.hook.ts`               | 5s → 30s; joins and leaves already arrive as callbacks, the poll only reconciles |
 | Scheduled sends                      | `applications/messenger/features/composer/message-composer.ui.tsx` | Wait for the deadline rather than polling every second                           |
 | OS suspend, resume and battery state | `packages/electron/src/main.ts`, `shared/lib/power.ts`             | Forwarded in: reconnect on wake, stretch the cadence on battery                  |
 
@@ -62,12 +61,6 @@ Two kinds of animation are excluded from the pause, and both are listed in
   would otherwise keep being spent, and it strands the element mid-transition: a
   Radix dialog stays mounted until its exit animation fires `animationend`, so a
   close that lands as the window loses focus would leave the overlay over the app.
-
-### Deliberately left alone
-
-- **The call title pulse** (`shared/lib/call-state.ts`, 1s). The pulsing window
-  title exists precisely for when you are _not_ looking at the window, so
-  throttling it off-focus would remove the feature rather than its cost.
 
 ## Measuring it again
 

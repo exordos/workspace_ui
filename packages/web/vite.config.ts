@@ -139,7 +139,7 @@ export default defineConfig(({ mode }) => {
   const isElectron = !!env.ELECTRON;
   const isPwaDevEnabled = env.VITE_PWA_DEV === "true";
   const cdnUrl = env.VITE_CDN_URL?.replace(/\/+$/, "");
-  const permissionsPolicyHeader = buildPermissionsPolicyHeader(env.VITE_JITSI_MEET_DOMAIN);
+  const permissionsPolicyHeader = buildPermissionsPolicyHeader();
 
   const base = isElectron ? "./" : cdnUrl ? `${cdnUrl}/` : "/";
 
@@ -305,12 +305,6 @@ export default defineConfig(({ mode }) => {
       sourcemap: true,
       chunkSizeWarningLimit: 400,
       rollupOptions: {
-        input: isElectron
-          ? {
-              app: path.resolve(import.meta.dirname, "index.html"),
-              jitsiCall: path.resolve(import.meta.dirname, "jitsi-call.html"),
-            }
-          : undefined,
         output: {
           // Vite 8 / Rolldown: manualChunks must be a function (object form removed).
           manualChunks(id) {

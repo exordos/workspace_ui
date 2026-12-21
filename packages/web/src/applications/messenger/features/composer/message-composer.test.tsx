@@ -4723,7 +4723,7 @@ describe("MessageComposer AI context wiring", () => {
   });
 
   it("renders create call link trigger inside formatting toolbar", () => {
-    const onCreateCallLink = vi.fn(() => "https://meet.jit.si/test-room");
+    const onCreateCallLink = vi.fn(() => "https://meet.example.org/test-room");
     renderWithProviders(<MessageComposer onSend={vi.fn()} onCreateCallLink={onCreateCallLink} />);
     focusComposerInput();
 
@@ -4734,7 +4734,7 @@ describe("MessageComposer AI context wiring", () => {
   });
 
   it("inserts generated call link into composer draft", () => {
-    const onCreateCallLink = vi.fn(() => "https://meet.jit.si/test-room");
+    const onCreateCallLink = vi.fn(() => "https://meet.example.org/test-room");
     renderWithProviders(<MessageComposer onSend={vi.fn()} onCreateCallLink={onCreateCallLink} />);
 
     const textbox = focusComposerInput();
@@ -4743,7 +4743,7 @@ describe("MessageComposer AI context wiring", () => {
     fireEvent.click(screen.getByRole("button", { name: /create call link/i }));
 
     expect(onCreateCallLink).toHaveBeenCalledTimes(1);
-    expect(textbox).toHaveValue("Agenda\nhttps://meet.jit.si/test-room");
+    expect(textbox).toHaveValue("Agenda\nhttps://meet.example.org/test-room");
   });
 
   it("orders toolbar buttons into logical formatting groups", () => {

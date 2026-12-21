@@ -1,5 +1,4 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useThemeStore } from "~/entities/theme/theme.model";
 import { useSettingsStore } from "~/features/settings/settings.model";
@@ -76,23 +75,8 @@ describe("RightPanelUserSettings", () => {
     expect(screen.queryByRole("switch", { name: "Bounce Dock icon" })).not.toBeInTheDocument();
   });
 
-  it("lets desktop users toggle separate call windows with the keyboard", async () => {
+  it("does not offer a separate call window on desktop", () => {
     isElectronMock.mockReturnValue(true);
-    const user = userEvent.setup();
-    renderWithProviders(<RightPanelUserSettings onBack={vi.fn()} onClose={vi.fn()} />);
-    const toggle = screen.getByRole("switch", { name: "Open calls in a separate window" });
-    expect(toggle).toBeChecked();
-
-    toggle.focus();
-    await user.keyboard("[Space]");
-    expect(toggle).not.toBeChecked();
-    expect(useSettingsStore.getState().openCallsInSeparateWindow).toBe(false);
-
-    await user.keyboard("[Enter]");
-    expect(toggle).toBeChecked();
-  });
-
-  it("hides the separate call window preference in the browser", () => {
     renderWithProviders(<RightPanelUserSettings onBack={vi.fn()} onClose={vi.fn()} />);
     expect(
       screen.queryByRole("switch", { name: "Open calls in a separate window" }),

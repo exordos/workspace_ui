@@ -1,5 +1,5 @@
 // Root app layout: window state and presentation for the selected Workspace session.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import type { EncryptedChatInfoScreen } from "~/applications/messenger/features/chat-details/encrypted-chat-info/encrypted-chat-info.types";
@@ -20,8 +20,6 @@ import {
   selectCurrentWorkspaceRuntimeContext,
   useWorkspaceAuthStore,
 } from "~/entities/workspace-auth/workspace-auth.model";
-import { JitsiActiveCallHost } from "~/features/jitsi-call/jitsi-call-shell.ui";
-import { useSettingsStore } from "~/features/settings/settings.model";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import { parseWorkspaceMessengerRoute } from "~/shared/lib/workspace-messenger-route.lib";
 import type { StreamEntryInternal } from "~/shared/types/sidebar-chat";
@@ -58,6 +56,7 @@ import {
   useLayoutWorkspaceNotifications,
   type WorkspaceNotificationOwner,
 } from "./layout-workspace-notifications.hook";
+import type React from "react";
 
 const EMPTY_LEGACY_STREAMS: StreamWithLast[] = [];
 const EMPTY_LEGACY_DMS: SidebarChat[] = [];
@@ -91,7 +90,6 @@ export const Layout: React.FC<{
 
   const workspaceActivityCounts = useChatsCatalog(selectMessengerSidebarActivityCounts);
   const bootstrapError = useChatsCatalog((state) => state.error);
-  const openCallsInSeparateWindow = useSettingsStore((state) => state.openCallsInSeparateWindow);
   const currentUserId = null;
   const streamsFromStore = EMPTY_LEGACY_STREAMS;
   const dmsFromStore = EMPTY_LEGACY_DMS;
@@ -349,10 +347,6 @@ export const Layout: React.FC<{
           onDismiss={notificationPermission.dismiss}
         />
       ) : null}
-      <JitsiActiveCallHost
-        openInSeparateWindow={openCallsInSeparateWindow}
-        ownerKey={currentWorkspaceOwnerKey}
-      />
       <LayoutProfileShareLink
         runtimeContext={currentWorkspaceRuntimeContext}
         routeReady={workspaceRouteReady}

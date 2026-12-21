@@ -71,9 +71,6 @@ vi.mock("../entities/theme/theme.model", () => ({
 vi.mock("../applications/messenger/features/sidebar/sidebar-config.model", () => ({
   useSidebarConfigStore: { getState: vi.fn(() => ({})) },
 }));
-vi.mock("../entities/call/call.model", () => ({
-  useCallParticipantsStore: { getState: vi.fn(() => ({})) },
-}));
 vi.mock("../i18n/i18n", () => ({
   t: vi.fn((key: string) => key),
   setLocale: vi.fn(),
@@ -204,7 +201,6 @@ describe("devtools", () => {
       expect(storeNames).toContain("workspaceAuth");
       expect(storeNames).toContain("theme");
       expect(storeNames).toContain("sidebar");
-      expect(storeNames).toContain("callParticipants");
     });
 
     it("exposes detached Messenger snapshots without Zustand mutators", () => {

@@ -1,11 +1,16 @@
+import type { WebSocketRoute } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { expectReadyMessageComposer } from "./helpers/message-composer";
-import { e2eOrgBasePath } from "./helpers/navigate-messenger";
+import { e2eOrgBasePath, openStreamChatWithComposer } from "./helpers/navigate-messenger";
+import { realtimeCursorStorageKey } from "./helpers/seed-auth";
+import { installWorkspaceReadyRealtime } from "./helpers/workspace-ready-realtime";
 import {
   E2E_STREAM_UUID,
   E2E_TOPIC_UUID,
   E2E_PROJECT_ID,
   E2E_ORGANIZATION_ID,
+  E2E_USER_UUID,
+  messageSuccess,
   streamsSuccess,
 } from "./mocks/workspace-default-responses";
 
@@ -153,7 +158,6 @@ for (const entry of ["ordinary header", "encrypted header", "encrypted sidebar"]
     expect(joins[0].path).toContain("/calls/meets/" + creates[0].uuid + "/actions/join/invoke");
     expect(joins[0].device).toMatch(uuid);
     expect(messages).toHaveLength(0);
-    await expect(page.getByTestId("jitsi-call-window")).toHaveCount(0);
   });
 }
 
@@ -195,4 +199,61 @@ test("keeps minimized call controls on an unavailable calendar link @mock", asyn
     page.locator("aside").getByRole("region", { name: /current calls|текущие звонки/i }),
   ).toBeVisible();
   await expect(calls).toHaveCount(1);
+});
+
+test("an incoming external meeting link stays a message and does not ring @mock", async ({
+  authenticatedPage: page,
+}) => {
+  const peer = crypto.randomUUID();
+  const stream = {
+    ...streamsSuccess()[0],
+    private: true,
+    invite_only: true,
+    direct_user_uuid: peer,
+  };
+  await page.route(/\/messenger\/streams\/?(?:\?.*)?$/, (route) =>
+    route.fulfill({ json: [stream] }),
+  );
+  const sockets: WebSocketRoute[] = [];
+  await installWorkspaceReadyRealtime(page, { onConnection: (socket) => sockets.push(socket) });
+  await openStreamChatWithComposer(page);
+  await expect(page.getByRole("feed").getByText("E2E initial message")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (key) => JSON.parse(localStorage.getItem(key) ?? "null")?.epochVersion,
+        realtimeCursorStorageKey(),
+      ),
+    )
+    .toBe(1);
+
+  const url = "https://meet.jit.si/workspace-design-sync-room";
+  const now = new Date().toISOString();
+  const message = {
+    ...messageSuccess(url, crypto.randomUUID()),
+    author_uuid: peer,
+    read: false,
+    is_own: false,
+    created_at: now,
+    updated_at: now,
+  };
+  sockets.at(-1)!.send(
+    JSON.stringify({
+      schema_version: 1,
+      epoch_version: 2,
+      uuid: crypto.randomUUID(),
+      project_id: E2E_PROJECT_ID,
+      user_uuid: E2E_USER_UUID,
+      object_type: "message",
+      action: "created",
+      payload: { kind: "message.created", ...message },
+      created_at: now,
+      updated_at: now,
+    }),
+  );
+
+  const bubble = page.locator(`[data-message-uuid='${message.uuid}']`);
+  await expect(bubble).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(accept|принять)$/i })).toHaveCount(0);
+  await expect(bubble.getByRole("link", { name: url })).toHaveAttribute("href", url);
 });

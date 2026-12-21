@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
-import { useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
 import {
   isWorkspaceRuntimeRequestInvalidated,
   workspaceRuntimeOwnerKey,
@@ -330,7 +329,6 @@ export function joinCallInvite(ownerKey: string, invite: WorkspaceCallInvite, ti
     invite.status === "cancelled"
   )
     return "ended";
-  if (useJitsiCallStore.getState().activeCall) return "busy";
   return openWorkspaceCall(runtime, {
     topicUuid: null,
     meetUuid: invite.meetUuid,

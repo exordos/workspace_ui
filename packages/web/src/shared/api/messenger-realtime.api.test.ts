@@ -291,7 +291,6 @@ describe("messenger-realtime.api", () => {
       realm_icon: "/icon.png",
       realm_description: "<p>Workspace</p>",
       realm_web_public_access_enabled: false,
-      meet_url: "https://meet.workspace.example.com",
       external_authentication_methods: [],
       realm_uri: "https://chat.example.com",
     });
@@ -299,7 +298,6 @@ describe("messenger-realtime.api", () => {
     await expect(getServerSettings({ fetchImpl: fetchMock })).resolves.toMatchObject({
       result: "success",
       realm_name: "Workspace",
-      meet_url: "https://meet.workspace.example.com",
     });
 
     const [url, init] = firstFetchCall(fetchMock);

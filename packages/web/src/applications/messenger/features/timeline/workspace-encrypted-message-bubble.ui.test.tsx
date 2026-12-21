@@ -835,29 +835,19 @@ describe("real encrypted message presentation", () => {
     },
   );
 
-  it("renders decrypted call invitations through the shared Jitsi card", async () => {
-    const url = "https://meet.workspace.example.com/workspace-encrypted-room";
+  it("renders decrypted external meeting URLs as ordinary links", async () => {
+    const url = "https://meet.jit.si/workspace-encrypted-room";
     const { stored } = await seedRealEncryptedMessage(url);
-    const openCall = vi.fn();
     render(
       <MessageBubbleFixture
         message={stored}
         currentUserUuid="author"
         isFirstInGroup
         isLastInGroup
-        actions={{
-          jitsiServerBaseUrl: "https://meet.workspace.example.com/",
-          onOpenJitsiCall: openCall,
-          onSetMessageStarred: vi.fn(),
-        }}
       />,
     );
-    const call = await screen.findByRole("button", { name: "Join call" });
-    expect(
-      call.closest('[data-bookmark-position="block"]')?.querySelector("[data-message-starred]"),
-    ).toBeInTheDocument();
-    fireEvent.click(call);
-    expect(openCall).toHaveBeenCalledWith(url, "");
+    expect(await screen.findByRole("link", { name: url })).toHaveAttribute("href", url);
+    expect(screen.queryByRole("button", { name: "Join call" })).not.toBeInTheDocument();
   });
 
   it("requests the missing historical message key and removes the quick action when the key arrives", async () => {

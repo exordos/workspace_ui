@@ -21,7 +21,6 @@ const defaults: AppSettings = {
   messengerSidebarSortMode: "last_message",
   notificationSound: "default",
   dockBounceEnabled: true,
-  openCallsInSeparateWindow: true,
   language: "en",
   folderRailLayout: "vertical",
   showSystemFolders: true,
@@ -53,7 +52,6 @@ describe("workspace settings", () => {
     ],
     ["notificationSound", "none", () => getSettings().setNotificationSound("none")],
     ["dockBounceEnabled", false, () => getSettings().setDockBounceEnabled(false)],
-    ["openCallsInSeparateWindow", false, () => getSettings().setOpenCallsInSeparateWindow(false)],
     ["language", "ru", () => getSettings().setLanguage("ru")],
     ["folderRailLayout", "horizontal", () => getSettings().setFolderRailLayout("horizontal")],
     ["showSystemFolders", false, () => getSettings().setShowSystemFolders(false)],
@@ -74,7 +72,6 @@ describe("workspace settings", () => {
     setWorkspaceSessionScope();
     getSettings().setDockBounceEnabled(false);
     getSettings().setChatClickAction("latestTopic");
-    getSettings().setOpenCallsInSeparateWindow(false);
     switchAccount("account-b");
     expect(getDockBounceEnabledForOwner(ownerA)).toBe(false);
     expect(getSettings()).toMatchObject(defaults);
@@ -82,7 +79,6 @@ describe("workspace settings", () => {
     expect(getSettings()).toMatchObject({
       dockBounceEnabled: false,
       chatClickAction: "latestTopic",
-      openCallsInSeparateWindow: false,
     });
   });
 
@@ -168,9 +164,6 @@ describe("workspace settings", () => {
     ["dockBounceEnabled", undefined, true],
     ["dockBounceEnabled", "false", true],
     ["dockBounceEnabled", null, true],
-    ["openCallsInSeparateWindow", false, false],
-    ["openCallsInSeparateWindow", undefined, true],
-    ["openCallsInSeparateWindow", "false", true],
     ["authIdleTimeout", undefined, "3d"],
     ["authIdleTimeout", "1y", "3d"],
     ["authIdleTimeout", "12h", "12h"],

@@ -15,9 +15,6 @@ export { CHAT_PAGE_MIN_WIDTH_PX } from "./layout-widths.constants";
 export const SCROLL_AREA_CLASS =
   "scrollbar scrollbar-thin scrollbar-thumb-border-subtle scrollbar-track-transparent scrollbar-thumb-rounded-md";
 
-export const JITSI_MEET_DOMAIN = env.JITSI_MEET_DOMAIN;
-export const JITSI_MEET_BASE_URL = env.JITSI_MEET_BASE_URL;
-export const CALL_INCOMING_MODAL_VARIANT = env.CALL_INCOMING_MODAL_VARIANT;
 export const WORKSPACE_ORIGIN = env.WORKSPACE_API_ORIGIN;
 export const WORKSPACE_UPLOADS_ORIGIN = env.WORKSPACE_UPLOADS_ORIGIN;
 /** Connection diagnostics page, routes, and navigation entries (all build modes). */
@@ -32,11 +29,6 @@ export const SEARCH_INPUT_DEBOUNCE_MS = 300;
 
 /** Default debounce when coalescing unread refresh from inactive-instance event streams. */
 export { SEARCH_INPUT_DEBOUNCE_MS as MULTI_ORG_UNREAD_REFRESH_DEBOUNCE_MS };
-
-/** Jitsi Meet API: poll interval for participant list display in the call UI. */
-export const JITSI_PARTICIPANTS_POLL_MS = 5000;
-/** Participant joins/leaves arrive as Jitsi callbacks; the poll is only a reconcile. */
-export const JITSI_PARTICIPANTS_POLL_UNFOCUSED_MS = 30_000;
 
 /** Background Workspace folder rail + selective folder/items refresh. */
 export const FOLDER_SYNC_POLL_INTERVAL_MS = 5 * 60_000;

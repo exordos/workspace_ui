@@ -1,4 +1,4 @@
-import React, {
+import {
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -89,7 +89,6 @@ import { recordWorkspaceMessageQuickReactionUse } from "~/applications/messenger
 import {
   cancelPendingWorkspaceCall,
   openWorkspaceCall,
-  useWorkspaceCall,
 } from "~/applications/messenger/model/calls/workspace-call.model";
 import {
   chatCommands,
@@ -151,8 +150,6 @@ import {
   selectCurrentWorkspaceRuntimeContext,
   useWorkspaceAuthStore,
 } from "~/entities/workspace-auth/workspace-auth.model";
-import { useWorkspaceJitsiSettingsStore } from "~/features/jitsi-call/jitsi-call-settings.model";
-import { useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
 import { useWorkspaceMediaViewer } from "~/features/media-viewer/workspace-media-viewer.hook";
 import {
   deriveWorkspaceDownloadFileName,
@@ -236,11 +233,12 @@ import {
   useWorkspaceConversationOpening,
   useWorkspaceTopicResolution,
 } from "./conversation-opening/workspace-conversation-opening.hook";
+import type { WorkspaceChatMessagesLoadErrorKind } from "../../features/timeline/chat-page-workspace-message-list-section.types";
 import type {
   WorkspaceMessageAnchorNavigationIntent,
   WorkspaceMessageAnchorRouteRequest,
 } from "./anchor-navigation/workspace-message-anchor-navigation.types";
-import type { WorkspaceChatMessagesLoadErrorKind } from "../../features/timeline/chat-page-workspace-message-list-section.types";
+import type React from "react";
 
 const toggleChatInfoDrawer = (rightDrawer: RightDrawerContextValue | null): void => {
   rightDrawer?.toggleChatInfo();
@@ -371,18 +369,6 @@ function workspaceConversationMessageRoute({
 }): string | null {
   const route = workspaceConversationRoute(conversation);
   return route == null ? null : `${route}${workspaceMessengerMessageAnchor(messageUuid)}`;
-}
-
-function resolveWorkspaceCurrentUserDisplayName(
-  runtimeContext: ReturnType<typeof selectCurrentWorkspaceRuntimeContext>,
-  usersById: UsersById,
-): string {
-  if (runtimeContext == null) return "";
-
-  const storeDisplayName = selectUserDisplayName(usersById[runtimeContext.userUuid], "").trim();
-  if (storeDisplayName.length > 0) return storeDisplayName;
-
-  return runtimeContext.userUuid;
 }
 
 function findDefaultTopic(
@@ -862,9 +848,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     navigationIntent: messageNavigationIntent,
     selection,
   });
-  const workspaceMeetUrl = useWorkspaceJitsiSettingsStore((state) =>
-    ownerKey == null ? null : (state.meetUrlsByOwnerKey[ownerKey] ?? null),
-  );
   // Подписка нужна: если уже в этом ЛС, pending меняется без смены route/headerView.
   const pendingDmCall = useChatDmCallBridgeStore((state) => state.pendingDmCall);
   const conversationId = selection.status === "conversation" ? selection.conversationId : null;
@@ -1951,29 +1934,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
       takeOpeningControl,
       workspaceReplyHandoffBlocksSend,
     ],
-  );
-
-  const handleOpenWorkspaceJitsiCall = useCallback(
-    (url: string, locationName?: string) => {
-      if (runtimeContext == null || ownerKey == null) return;
-      if (useWorkspaceCall.getState().call) {
-        setSendError(t("workspaceCall.busy"));
-        return;
-      }
-
-      const callPayload = {
-        meetingUrl: url,
-        locationName: locationName?.trim() ?? "",
-        ownerKey,
-        meetUrl: workspaceMeetUrl ?? undefined,
-        displayName: resolveWorkspaceCurrentUserDisplayName(runtimeContext, usersById),
-      };
-      const result = useJitsiCallStore.getState().requestOpenCall(callPayload);
-      if (result.status === "blocked-active") {
-        setSendError(t("message.sendFailed"));
-      }
-    },
-    [ownerKey, runtimeContext, usersById, workspaceMeetUrl],
   );
 
   useLayoutEffect(() => cancelPendingWorkspaceCall, [conversationId]);
@@ -4146,9 +4106,6 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
             onOpenUnsupportedFilePreview={handleOpenUnsupportedFilePreview}
             onRetryOutgoingMessage={handleRetryOutgoingMessage}
             onRemoveOutgoingMessage={handleRemoveOutgoingMessage}
-            jitsiServerBaseUrl={workspaceMeetUrl}
-            jitsiLocationName={callTitle}
-            onOpenJitsiCall={handleOpenWorkspaceJitsiCall}
             messagesLoadError={messagesLoadError}
             onRetryMessagesLoad={retryMessagesLoad}
             boundaryLoadFailed={windowPaginationErrorDirection != null}

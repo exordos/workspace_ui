@@ -90,7 +90,7 @@ describe("getSandboxPolicy", () => {
     expect(policy).toContain("allow-popups");
   });
 
-  // Full: maximum permissions for trusted embeds (e.g. Jitsi, file viewer)
+  // Full: maximum permissions for trusted embeds (e.g. file viewer)
   it("full adds downloads and popup-escape", () => {
     const policy = getSandboxPolicy("full");
     expect(policy).toContain("allow-downloads");
@@ -237,7 +237,7 @@ describe("EmbedFrame", () => {
     expect(iframe.getAttribute("allow")).toBe("camera; microphone; fullscreen; display-capture");
   });
 
-  // Sandbox level can be overridden per embed (e.g. "full" for Jitsi)
+  // Sandbox level can be overridden per embed (e.g. "full" for trusted content)
   it("uses specified sandbox level", () => {
     const origins = getAllowedOrigins();
     if (origins.length === 0) return;

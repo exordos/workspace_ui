@@ -11,7 +11,6 @@ import { t } from "~/i18n/i18n";
 import { selectUserDisplayName } from "~/modules/users/users-selectors";
 import type { UsersById } from "~/modules/users/users-types";
 import { invariant } from "~/shared/lib/guards";
-import { getJitsiMeetingUrl, type JitsiLinkOptions } from "~/shared/lib/jitsi";
 import type {
   WorkspaceMessageBodyQuoteSegment,
   WorkspaceMessageFileReference,
@@ -39,7 +38,6 @@ import {
   useWorkspaceMessageBookmarkPlacement,
 } from "./workspace-message-bookmark-placement.hook";
 import { useWorkspaceMessageInlineMeta } from "./workspace-message-bubble-inline-meta.hook";
-import { WorkspaceMessageBubbleJitsiCard } from "./workspace-message-bubble-jitsi-card.ui";
 import { WorkspaceMessageBubbleMenu } from "./workspace-message-bubble-menu.ui";
 import { WorkspaceMessageBubbleMeta } from "./workspace-message-bubble-meta.ui";
 import {
@@ -307,7 +305,6 @@ const WorkspaceMessageReactionRow = React.memo(function WorkspaceMessageReaction
 });
 
 interface WorkspaceMessageBubbleFooterProps {
-  isJitsiCall: boolean;
   pollBody: boolean;
   useInlineMeta: boolean;
   reserveStarredSpace: boolean;
@@ -322,7 +319,6 @@ interface WorkspaceMessageBubbleFooterProps {
 }
 
 function WorkspaceMessageBubbleFooter({
-  isJitsiCall,
   pollBody,
   useInlineMeta,
   reserveStarredSpace,
@@ -335,8 +331,6 @@ function WorkspaceMessageBubbleFooter({
   passiveLoadersEnabled,
   onToggleMessageReaction,
 }: Readonly<WorkspaceMessageBubbleFooterProps>): React.ReactElement | null {
-  if (isJitsiCall) return null;
-
   if (pollBody && (serverMessage == null || !hasWorkspaceReactions(serverMessage))) {
     return (
       <WorkspaceMessageBubbleMeta
@@ -512,23 +506,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
       !isPreview &&
       serverMessage != null &&
       (serverMessage.starred || interactiveActions?.onSetMessageStarred != null);
-    const jitsiLinkOptions = useMemo<JitsiLinkOptions>(
-      () => ({ serverBaseUrl: interactiveActions?.jitsiServerBaseUrl }),
-      [interactiveActions?.jitsiServerBaseUrl],
-    );
-    const jitsiUrl = useMemo(
-      () => getJitsiMeetingUrl(markdown, jitsiLinkOptions),
-      [jitsiLinkOptions, markdown],
-    );
-    const isJitsiCall = jitsiUrl != null;
     const isNativeCall = serverMessage?.payload.kind === "call";
-    const jitsiLocationName = interactiveActions?.jitsiLocationName?.trim() ?? "";
-    const handleOpenJitsiCall = useMemo(() => {
-      if (jitsiUrl == null || interactiveActions?.onOpenJitsiCall == null) return undefined;
-      return () => {
-        interactiveActions.onOpenJitsiCall?.(jitsiUrl, jitsiLocationName);
-      };
-    }, [interactiveActions, jitsiLocationName, jitsiUrl]);
     const peerAuthorLabel =
       owner === "peer" && isFirstInGroup
         ? resolvePeerAuthorLabel(
@@ -537,10 +515,6 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
           )
         : "";
     const normalizedTopicLabel = isFirstInGroup ? (topicLabel?.trim() ?? "") : "";
-    const authorLabel = resolvePeerAuthorLabel(
-      displayMessage.authorUuid,
-      resolveAuthorLabel?.(displayMessage.authorUuid),
-    );
     const isFailedOutgoing = outgoingMessage?.status === "failed";
     const pollBubbleBackground = isSelected ? "bg-card-bg-active" : "bg-bg-elevated";
     const bubbleClassName =
@@ -551,7 +525,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
           : resolveBubbleClassName(
               owner,
               isLastInGroup,
-              isJitsiCall || isNativeCall,
+              isNativeCall,
               isSelected,
               isFailedOutgoing,
             );
@@ -702,7 +676,6 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     const preferInlineMeta =
       bodyOverride == null &&
       stickerReference == null &&
-      !isJitsiCall &&
       !(serverMessage != null && hasWorkspaceReactions(serverMessage)) &&
       renderedBody.metadata.preferredMetaPlacement === "inline";
     const measuredInlineMeta = useWorkspaceMessageInlineMeta({
@@ -759,7 +732,6 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
 
     const containsInteractiveBody =
       isNativeCall ||
-      isJitsiCall ||
       (stickerReference == null &&
         (renderedBody.metadata.hasLinks ||
           (renderedBody.metadata.hasMentions && interactiveActions?.onOpenMentionUser != null) ||
@@ -835,7 +807,6 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     const smoothBookmark = showStarredMarker && bookmarkLayout === "smooth";
     const blockContent =
       pollBody ||
-      isJitsiCall ||
       bodyOverride != null ||
       renderedBody.metadata.hasAttachments ||
       renderedBody.metadata.hasMedia ||
@@ -973,23 +944,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
         ) : null}
         {!authorHeaderOutsideBubble ? authorHeader : null}
         {bodyOverride ??
-          (isJitsiCall ? (
-            <WorkspaceMessageBubbleJitsiCard
-              messageKey={message.key}
-              authorLabel={authorLabel}
-              jitsiUrl={jitsiUrl}
-              jitsiLinkOptions={jitsiLinkOptions}
-              locationName={jitsiLocationName}
-              isOwn={isOwn}
-              time={time}
-              createdAt={displayMessage.createdAt}
-              deliveryIndicator={deliveryIndicator}
-              onOpenJitsiCall={
-                handleOpenJitsiCall == null ? undefined : interactiveActions?.onOpenJitsiCall
-              }
-              interactive={!isPreview}
-            />
-          ) : stickerReference != null ? (
+          (stickerReference != null ? (
             <div ref={bodyRef} data-message-body="true" data-message-content-kind="sticker">
               <div
                 className="relative inline-flex max-w-full align-bottom"
@@ -1043,7 +998,6 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
           ) : null
         ) : (
           <WorkspaceMessageBubbleFooter
-            isJitsiCall={isJitsiCall}
             pollBody={pollBody}
             useInlineMeta={useInlineMeta}
             reserveStarredSpace={reserveStarredSpace}

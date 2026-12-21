@@ -17,10 +17,6 @@ interface ImportMetaEnv {
   readonly VITE_DEV_PROXY_DEBUG?: string;
   /** Enable vite-plugin-pwa dev service worker (default off in dev). */
   readonly VITE_PWA_DEV?: string;
-  /** Jitsi Meet domain without protocol (e.g. meet.example.com). Optional. */
-  readonly VITE_JITSI_MEET_DOMAIN?: string;
-  /** `large` | `compact` — incoming call modal layout. */
-  readonly VITE_CALL_INCOMING_MODAL_VARIANT?: string;
   /** Override for Workspace API base URL. Optional. */
   readonly VITE_WORKSPACE_API_BASE_URL?: string;
   /** CDN base URL for static assets (e.g. https://cdn.example.com/workspace). Optional. */
@@ -145,36 +141,6 @@ type ElectronDownloadCommandResult =
 type ElectronDownloadChangedEvent =
   { type: "upsert"; entry: ElectronDownloadEntry } | { type: "dismiss"; ids: string[] };
 
-interface JitsiCallWindowParticipant {
-  displayName: string;
-}
-
-interface JitsiCallWindowPayload {
-  callId: string;
-  meetingUrl: string;
-  locationName: string;
-  displayName: string;
-  startWithVideoMuted: boolean;
-  language: "ru" | "en";
-  theme?: { mode: "light" | "dark"; paletteId: string };
-}
-
-interface JitsiCallWindowHostBridge {
-  open(payload: JitsiCallWindowPayload): Promise<boolean>;
-  focus(callId: string): void;
-  close(callId: string): void;
-  onClosed(callback: (callId: string) => void): () => void;
-  onParticipants(
-    callback: (event: { callId: string; participants: JitsiCallWindowParticipant[] }) => void,
-  ): () => void;
-}
-
-interface JitsiCallWindowRendererBridge {
-  getPayload(): Promise<JitsiCallWindowPayload | null>;
-  close(callId: string): void;
-  updateParticipants(callId: string, participants: JitsiCallWindowParticipant[]): void;
-}
-
 interface ElectronAPI {
   /** Node `process.platform` from preload — used for macOS window chrome. Omitted in partial test mocks. */
   platform?: NodeJS.Platform;
@@ -237,12 +203,6 @@ interface ElectronAPI {
   deeplink: {
     onNavigate: (callback: (route: string) => void) => () => void;
   };
-  callWindow?: JitsiCallWindowHostBridge;
-  call: {
-    start: (data: { room: string; participants?: number }) => void;
-    end: () => void;
-    update: (data: { participants?: number }) => void;
-  };
   logs: {
     append: (line: string) => Promise<boolean>;
     getFilePath: () => Promise<string | null>;
@@ -276,7 +236,6 @@ interface NativeAppBridge {
 
 interface Window {
   electronAPI?: ElectronAPI;
-  jitsiCallWindow?: JitsiCallWindowRendererBridge;
   NativeApp?: NativeAppBridge;
   webkit?: {
     messageHandlers: {

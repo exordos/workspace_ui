@@ -1,5 +1,4 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import React from "react";
 import { t } from "~/i18n/i18n";
 import { Icon } from "~/shared/ui/icon";
 import { Spinner } from "~/shared/ui/loading";
@@ -8,8 +7,9 @@ import type {
   AppDialogProps,
   AppDialogShellProps,
 } from "./app-dialog.types";
+import type React from "react";
 
-export const APP_DIALOG_OVERLAY_CLASS =
+const APP_DIALOG_OVERLAY_CLASS =
   "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-overlay bg-black/50";
 
 /** Static backdrop (popovers, mention card) without enter/exit animation. */

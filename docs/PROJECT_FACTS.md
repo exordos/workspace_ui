@@ -169,7 +169,7 @@ and stops it in the previous one. Clicking the active camera turns it off. Ctrl
 has no effect on camera controls. These rules apply in the sidebar and the full
 call window. Hold pauses playback and stops both devices for that call,
 including delayed permission grants. Resume restores only playback. Leaving one
-room preserves the others. Legacy Jitsi calls remain exclusive.
+room preserves the others.
 
 The sidebar's **Call links** dialog creates standalone meetings through
 [the call links client](../packages/web/src/shared/api/workspace-calls.api.ts).
@@ -204,8 +204,7 @@ filter to external TLS proxies for both request URLs and referrers containing
 
 The client keeps the join response's `ETag` in the call closure and sends
 it in `If-Match` on leave. A delayed request from another tab cannot disconnect
-a newer admission. Incoming Jitsi invitations are suppressed while a native
-call is open, including when minimized.
+a newer admission.
 
 Leaving the conversation cancels a pending topic connection. Closing the dialog, leaving
 the call or changing sessions releases local media and requests leave for this device
@@ -237,17 +236,8 @@ The [room stories](../packages/web/src/applications/messenger/features/calls/wor
 use synthetic video. Check real microphone, camera, reconnection and timeout
 behavior against an isolated server with a configured LiveKit endpoint.
 
-## Jitsi call presentation
-
-In Electron, legacy Jitsi links open in a separate window by default. The desktop-only setting
-**Open calls in a separate window** is stored locally for the current Workspace
-profile and takes effect on the next call. Turning it off opens the in-app call
-dialog. Browser and PWA calls use that same dialog. Incoming invites appear in the
-main app, and each client permits one active call.
-
-[Active call host](../packages/web/src/features/jitsi-call/jitsi-call-shell.ui.tsx) ·
-[Application settings](../packages/web/src/features/settings/settings.model.ts) ·
-[Electron call window](../packages/electron/src/jitsi-call-window.ts)
+External meeting URLs in chat, including decrypted messages, behave like
+ordinary links. Only Workspace call events trigger incoming call prompts.
 
 ## Verification
 
@@ -283,7 +273,7 @@ Use the [component catalog](COMPONENT_CATALOG.md) to select UI before adding ano
 
 ### Unused files and deleted modules
 
-Run `npm run unused:report` for a non-blocking list of web files outside the production graph. The [Knip configuration](../packages/web/knip.json) includes the app, Electron call window and Vite entrypoints. Test and story imports do not keep a file in this report's production graph. Check dynamic loading, tooling and fixtures before removing a candidate. The existing `npm run knip` still reports on the broader project.
+Run `npm run unused:report` for a non-blocking list of web files outside the production graph. The [Knip configuration](../packages/web/knip.json) includes the app and Vite entrypoints. Test and story imports do not keep a file in this report's production graph. Check dynamic loading, tooling and fixtures before removing a candidate. The existing `npm run knip` still reports on the broader project.
 
 `npm run arch:check` compares imports with the checked-out exception list. For the PR check locally, run `ARCH_BASE_SHA=$(git rev-parse origin/master) npm run arch:check` using the relevant fetched base revision. Review pipelines require a readable base. Push and manual runs without a base use the local list.
 

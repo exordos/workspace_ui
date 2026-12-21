@@ -37,7 +37,6 @@ installWorkspaceSessionCleanup();
 setPluginDataProvider(createWorkspacePluginDataProvider());
 setPluginNotificationHandler(showDesktopNotification);
 
-/** Application bootstrap after vendored Jitsi external_api is loaded (see `main.tsx`). */
 export function mountApplication(): void {
   // ---------------------------------------------------------------------------
   // App initialization

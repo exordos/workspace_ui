@@ -16,7 +16,7 @@
     <key>com.apple.security.cs.disable-library-validation</key>
     <true/>
 
-    <!-- Network: outbound connections (Zulip API, FCM, Jitsi, auto-update) -->
+    <!-- Network: outbound connections (Workspace API, FCM, auto-update) -->
     <key>com.apple.security.network.client</key>
     <true/>
 
@@ -28,11 +28,11 @@
     <key>com.apple.security.files.downloads.read-write</key>
     <true/>
 
-    <!-- Camera: video calls via Jitsi -->
+    <!-- Camera: video calls -->
     <key>com.apple.security.device.camera</key>
     <true/>
 
-    <!-- Microphone: voice/video calls via Jitsi -->
+    <!-- Microphone: voice/video calls -->
     <key>com.apple.security.device.audio-input</key>
     <true/>
 

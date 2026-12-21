@@ -126,7 +126,6 @@ describe("Workspace call message", () => {
     expect(screen.getByText("Video call")).toBeVisible();
     expect(container.querySelector("[data-payload-kind=call]")).toHaveClass("bg-msg-call-bg");
     expect(container).not.toHaveTextContent(meetUuid);
-    expect(container.querySelector("[data-workspace-jitsi-card]")).toBeNull();
     expect(openWorkspaceCall).not.toHaveBeenCalled();
     fireEvent.click(join);
     expect(openWorkspaceCall).toHaveBeenCalledExactlyOnceWith(

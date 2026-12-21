@@ -35,7 +35,7 @@ describe("CallsPage", () => {
     expect(pageRoot).not.toHaveClass("max-w-narrow-page");
   });
 
-  it("renders calls title and empty state without loading legacy history", () => {
+  it("shows call links without an empty history section", () => {
     render(
       <MemoryRouter initialEntries={["/calls"]}>
         <Routes>
@@ -44,8 +44,8 @@ describe("CallsPage", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("heading", { name: /recent jitsi calls/i })).toBeInTheDocument();
-    expect(screen.getByText(/no recent jitsi calls yet/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Call links" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /recent/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
     expect(navigateSpy).not.toHaveBeenCalled();
   });

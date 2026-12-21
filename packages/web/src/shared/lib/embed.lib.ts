@@ -3,14 +3,13 @@
  *
  * Provides origin allowlist checks and CSP/sandbox helpers used by the embed
  * frame component. Allowed origins come from `VITE_EMBED_ALLOWED_ORIGINS`
- * plus trusted runtime origins (Jitsi + Workspace API).
+ * plus the app and Workspace API origins.
  */
 
 import { env } from "./env";
 
 function parseAllowedOrigins(): string[] {
   const raw = import.meta.env.VITE_EMBED_ALLOWED_ORIGINS ?? "";
-  const jitsi = env.JITSI_MEET_DOMAIN ? `https://${env.JITSI_MEET_DOMAIN}` : "";
   const workspace = env.WORKSPACE_API_ORIGIN;
   const appOrigin = (() => {
     if (typeof window === "undefined") {
@@ -33,7 +32,6 @@ function parseAllowedOrigins(): string[] {
     .filter(Boolean);
 
   const all = [...fromEnv];
-  if (jitsi) all.push(jitsi);
   if (workspace) all.push(workspace);
   if (appOrigin) all.push(appOrigin);
 

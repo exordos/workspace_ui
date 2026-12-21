@@ -3,19 +3,16 @@ import {
   reconcileMessengerSessionModels,
   releaseMessengerSessionProjections,
 } from "~/applications/messenger/runtime/sync/messenger-session-snapshot.lib";
-import { fetchWorkspaceServerSettingsForOrganization } from "~/entities/workspace-auth/workspace-auth.lib";
 import {
   useWorkspaceAuthStore,
   workspaceAuthSessionIncarnation,
   type WorkspaceAuthSession,
 } from "~/entities/workspace-auth/workspace-auth.model";
-import { useWorkspaceJitsiSettingsStore } from "~/features/jitsi-call/jitsi-call-settings.model";
 import { reconcileUsersSessions, useHasUserForOwner } from "~/modules/users/users-runtime";
 import { createWorkspaceRealtimeBrowserCursorStorage } from "~/platform/realtime/workspace-realtime-cursor.lib";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import { onPowerResume } from "~/shared/lib/power";
 import { reportUnexpectedError } from "~/shared/lib/unexpected-error.lib";
-import { readWorkspaceSession } from "./workspace-session-bootstrap.lib";
 import { registerWorkspaceColdStartStopper } from "./workspace-session-reset.lib";
 import {
   createWorkspaceSessionRuntimeManager,
@@ -111,34 +108,6 @@ export function useWorkspaceSessionRuntime(
     const unregister = registerWorkspaceColdStartStopper(stop);
     return stop;
   }, [activeSession, canReportPresence, enabled]);
-
-  useEffect(() => {
-    if (
-      !enabled ||
-      activeSession == null ||
-      activeOwnerKey == null ||
-      useWorkspaceAuthStore.getState().runtimeSuspended
-    )
-      return undefined;
-    const controller = new AbortController();
-    const unregister = registerWorkspaceColdStartStopper(() => controller.abort());
-    void fetchWorkspaceServerSettingsForOrganization(activeSession.organizationOrigin, {
-      signal: controller.signal,
-    })
-      .then(({ meet_url }) => {
-        if (controller.signal.aborted || readWorkspaceSession(activeSession, "active") == null)
-          return;
-        useWorkspaceJitsiSettingsStore.getState().setWorkspaceMeetUrl(activeOwnerKey, meet_url);
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted)
-          reportUnexpectedError("workspace-jitsi:server-settings", error);
-      });
-    return () => {
-      unregister();
-      controller.abort();
-    };
-  }, [activeOwnerKey, activeSession, enabled]);
 
   return useCallback(() => {
     const runtimeContext = useWorkspaceAuthStore.getState().getCurrentRuntimeContext();

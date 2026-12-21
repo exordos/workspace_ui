@@ -63,7 +63,6 @@ export interface DiagnosticsPageSnapshot {
     workspaceApiOrigin: string;
     workspaceApiBase: string;
     workspaceUploadsOrigin: string;
-    jitsiDomain: string;
     baseUrl: string;
     cdnUrl: string;
   };
@@ -249,7 +248,6 @@ export function collectDiagnosticsPageSnapshot(
       workspaceApiOrigin: env.WORKSPACE_API_ORIGIN,
       workspaceApiBase: env.WORKSPACE_API_BASE,
       workspaceUploadsOrigin: env.WORKSPACE_UPLOADS_ORIGIN,
-      jitsiDomain: env.JITSI_MEET_DOMAIN,
       baseUrl: env.BASE_URL,
       cdnUrl: env.CDN_URL,
     },
