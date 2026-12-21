@@ -76,7 +76,14 @@ function matchesWrite(write: EventWrite, current: CalendarEventRecord | null): b
   if (write.kind === "move") return write.calendarId === current.calendarId;
   return (
     (write.kind !== "create" || write.calendarId === current.calendarId) &&
-    calendarEventFieldsMatch(write.fields, current)
+    calendarEventFieldsMatch(
+      {
+        ...write.fields,
+        participantIds: write.fields.participantIds ?? current.participantIds,
+        participantsCanEdit: write.fields.participantsCanEdit ?? current.participantsCanEdit,
+      },
+      current,
+    )
   );
 }
 
@@ -90,12 +97,20 @@ async function sendWrite(
         await createEvent(options, {
           uuid: write.id,
           calendar_uuid: write.calendarId,
+          participant_uuids: write.fields.participantIds,
+          participants_can_edit: write.fields.participantsCanEdit,
           payload: calendarEventPayload(write.fields),
         }),
       );
     case "update":
       return calendarEventFromDto(
-        await updateEvent(options, write.id, calendarEventPayload(write.fields)),
+        await updateEvent(
+          options,
+          write.id,
+          calendarEventPayload(write.fields),
+          write.fields.participantIds,
+          write.fields.participantsCanEdit,
+        ),
       );
     case "move":
       return calendarEventFromDto(await moveEvent(options, write.id, write.calendarId));

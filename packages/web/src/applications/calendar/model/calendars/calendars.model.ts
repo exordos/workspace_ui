@@ -372,7 +372,10 @@ export function createCalendarCatalog(
     }
     const request = captureRequest(lifetime);
     if (request == null || request.isInvalidated()) return Promise.resolve({ status: "stale" });
-    if (command.kind !== "create" && !canWrite(command.id)) {
+    if (
+      command.kind !== "create" &&
+      (!canWrite(command.id) || store.getState().calendars.get(command.id)?.primary)
+    ) {
       return Promise.resolve({ status: "failed", error: new Error("Calendar is not writable") });
     }
     const attempt: WriteAttempt = { command, request, pending: null, error: null };

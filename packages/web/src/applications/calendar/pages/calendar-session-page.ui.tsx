@@ -50,7 +50,7 @@ function CalendarSessionDialogs({
       return (
         <CalendarCatalogDialog
           {...sharedProps}
-          calendars={catalog.writable}
+          calendars={catalog.manageable}
           onSubmit={actions.saveCalendar}
           onClearIssue={actions.clearIssue}
         />

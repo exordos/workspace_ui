@@ -13,13 +13,17 @@ import {
   revokeCallLink,
   type CallLink,
 } from "~/shared/api/workspace-calls.api";
+import { workspaceCallUrl } from "~/shared/lib/workspace-call-link.lib";
 import { AppDialog } from "~/shared/ui/app-dialog";
 import { Button } from "~/shared/ui/button";
 import { Checkbox } from "~/shared/ui/checkbox";
 import { Icon } from "~/shared/ui/icon";
 import { Spinner } from "~/shared/ui/loading";
 
-function LinkList({ runtime }: Readonly<{ runtime: WorkspaceRuntimeContext }>) {
+function LinkList({
+  runtime,
+  onJoin,
+}: Readonly<{ runtime: WorkspaceRuntimeContext; onJoin?: () => void }>) {
   const [links, setLinks] = useState<CallLink[]>();
   const [guests, setGuests] = useState(false);
   const [pending, setPending] = useState(false);
@@ -109,7 +113,7 @@ function LinkList({ runtime }: Readonly<{ runtime: WorkspaceRuntimeContext }>) {
       {!links && !failed && <Spinner />}
       <ul data-sentry-block="" className="divide-y divide-border-subtle">
         {links?.map((link) => {
-          const url = new URL("/public/calls/links/" + link.uuid, runtime.organizationOrigin).href;
+          const url = workspaceCallUrl(runtime.organizationOrigin, link.uuid);
           return (
             <li key={link.uuid} className="space-y-2 py-3">
               <div className="flex flex-wrap justify-between gap-1">
@@ -123,6 +127,9 @@ function LinkList({ runtime }: Readonly<{ runtime: WorkspaceRuntimeContext }>) {
               <a
                 className="block truncate text-accent hover:underline"
                 href={url}
+                onClick={(event) => {
+                  if (event.defaultPrevented) onJoin?.();
+                }}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -171,6 +178,9 @@ function LinkList({ runtime }: Readonly<{ runtime: WorkspaceRuntimeContext }>) {
                   <a
                     className="hover:bg-accent/10 rounded-lg px-3 py-2 text-xs font-medium text-accent"
                     href={url}
+                    onClick={(event) => {
+                      if (event.defaultPrevented) onJoin?.();
+                    }}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -196,9 +206,11 @@ function LinkList({ runtime }: Readonly<{ runtime: WorkspaceRuntimeContext }>) {
   );
 }
 
-export function CallLinks() {
+export function CallLinks({ onJoin }: Readonly<{ onJoin?: () => void }>) {
   const runtime = useWorkspaceAuthStore(selectCurrentWorkspaceRuntimeContext);
-  return runtime ? <LinkList key={workspaceRuntimeOwnerKey(runtime)} runtime={runtime} /> : null;
+  return runtime ? (
+    <LinkList key={workspaceRuntimeOwnerKey(runtime)} runtime={runtime} onJoin={onJoin} />
+  ) : null;
 }
 
 export function CallLinksButton() {
@@ -222,7 +234,7 @@ export function CallLinksButton() {
           scrollBody
           positionClassName="top-1/2 -translate-y-1/2"
         >
-          <CallLinks />
+          <CallLinks onJoin={() => setOpen(false)} />
         </AppDialog>
       )}
     </>

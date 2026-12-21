@@ -8,7 +8,8 @@ import { t } from "~/i18n/i18n";
 import { createSession, resetWorkspaceSessionScope } from "~/test/workspace-session.fixture";
 import { CallLinkPage } from "./call-link-page.ui";
 
-vi.mock("~/applications/messenger/model/calls/call-link.model", () => ({
+vi.mock("~/applications/messenger/model/calls/call-link.model", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   linkOptions: () => ({ accessToken: "fixture" }),
   connectCallLink: vi.fn(() => ({ close: vi.fn() })),
 }));

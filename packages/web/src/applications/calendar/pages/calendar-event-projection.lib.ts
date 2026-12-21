@@ -16,7 +16,7 @@ export function calendarColor(id: string): CalendarColor {
 function displayCalendarEnd(utc: string): Date {
   const end = new Date(utc);
   // Date truncates fractions beyond milliseconds. A nonzero remainder still overlaps that millisecond.
-  if (/\.\d{3}\d*[1-9]\d*Z$/.test(utc)) end.setTime(end.getTime() + 1);
+  if (/\.\d{3}\d{0,2}[1-9]\d{0,2}Z$/.test(utc)) end.setTime(end.getTime() + 1);
   return end;
 }
 
@@ -26,6 +26,8 @@ export function projectCalendarEvent(
 ): CalendarEvent {
   return {
     id: record.id,
+    authorId: record.authorId,
+    participantIds: record.participantIds,
     calendarId: record.calendarId,
     calendarName,
     color: calendarColor(record.calendarId),
@@ -39,6 +41,8 @@ export function projectCalendarEvent(
 export function createCalendarEventDraft(record: CalendarEventRecord): CalendarEventDraft {
   return {
     title: record.title,
+    participantIds: record.participantIds,
+    participantsCanEdit: record.participantsCanEdit,
     description: record.description ?? "",
     location: record.location ?? "",
     calendarId: record.calendarId,
@@ -54,6 +58,8 @@ export function calendarEventFieldsFromDraft(
   const unchanged = baseline == null ? null : createCalendarEventDraft(baseline);
   return {
     title: draft.title.trim(),
+    participantIds: draft.participantIds,
+    participantsCanEdit: draft.participantsCanEdit,
     description: draft.description === "" ? null : draft.description,
     location: draft.location.trim() || null,
     startsAtUtc:

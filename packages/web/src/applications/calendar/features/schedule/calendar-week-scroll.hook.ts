@@ -7,14 +7,10 @@ import {
 import { CALENDAR_WEEK_BUFFER } from "../../model/calendar-ranges.lib";
 import type { KeyboardEvent } from "react";
 
-interface HourRange {
-  firstHour: number;
-  lastHour: number;
-}
-
-interface WeekScrollProps extends HourRange {
+interface WeekScrollProps {
   date: Date;
   weekKey: string;
+  nowPosition: number;
   onWeekChange: (date: Date) => void;
 }
 
@@ -28,12 +24,6 @@ interface WeekViewport {
 interface WeekPosition {
   weekKey: string;
   offset: number;
-}
-
-interface HourGeometry {
-  firstHour: number;
-  hourHeight: number;
-  top: number;
 }
 
 const CURRENT_WEEK = CALENDAR_WEEK_BUFFER;
@@ -55,8 +45,7 @@ function clampOffset(offset: number, { weekWidth, visibleWidth }: Omit<WeekViewp
 export function useCalendarWeekScroll({
   date,
   weekKey,
-  firstHour,
-  lastHour,
+  nowPosition,
   onWeekChange,
 }: WeekScrollProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -65,13 +54,9 @@ export function useCalendarWeekScroll({
   const position = useRef<WeekViewport | null>(null);
   const nativeScroll = useRef(false);
   const requestedWeek = useRef<WeekPosition | null>(null);
-  const hourGeometry = useRef<HourGeometry | null>(null);
-  const positionedWeek = useRef<string | null>(null);
-  const keepVisibleHour = useRef(false);
+  const initialTimePercent = useRef(nowPosition);
   const shownMask = useRef(1 << CURRENT_WEEK);
   const [visibleWeeks, setVisibleWeeks] = useState(1 << CURRENT_WEEK);
-  const [frozenRange, setFrozenRange] = useState<(HourRange & { weekKey: string }) | null>(null);
-  const range = frozenRange?.weekKey === weekKey ? frozenRange : { firstHour, lastHour };
 
   const updateVisibleWeeks = useCallback((viewport: HTMLElement, view: WeekViewport) => {
     const { left, weekWidth, visibleWidth } = view;
@@ -111,38 +96,20 @@ export function useCalendarWeekScroll({
     const size = measureViewport(viewport, surface, activeWeekRef.current);
     if (!size) return;
 
-    if (positionedWeek.current !== null && positionedWeek.current !== weekKey) {
-      keepVisibleHour.current = true;
+    // Center now once. Scrolling, switching weeks and clock ticks keep the user's position.
+    const body = bodyRef.current;
+    if (!position.current && body) {
+      const visibleHeight = viewport.clientHeight - (surface.clientHeight - body.clientHeight);
+      viewport.scrollTop =
+        (body.offsetHeight * initialTimePercent.current) / 100 - visibleHeight / 2;
     }
-    positionedWeek.current = weekKey;
     const requested = requestedWeek.current;
     requestedWeek.current = null;
     nativeScroll.current = false;
     setPosition(viewport, size, requested?.weekKey === weekKey ? requested.offset : 0);
   }, [setPosition, weekKey]);
 
-  useLayoutEffect(() => {
-    const viewport = surfaceRef.current?.parentElement;
-    const body = bodyRef.current;
-    if (!viewport || !body) return;
-
-    const hourHeight = body.getBoundingClientRect().height / (range.lastHour - range.firstHour);
-    if (hourHeight <= 0) return;
-    const previous = hourGeometry.current;
-    if (previous && keepVisibleHour.current && !nativeScroll.current) {
-      // Initial data shows the complete range from its first hour. Once users browse, preserve their position.
-      const hour = previous.firstHour + previous.top / previous.hourHeight;
-      viewport.scrollTo({ top: (hour - range.firstHour) * hourHeight, behavior: "instant" });
-    }
-    hourGeometry.current = { firstHour: range.firstHour, hourHeight, top: viewport.scrollTop };
-  }, [range.firstHour, range.lastHour]);
-
   const recordScroll = useEffectEvent((viewport: HTMLElement) => {
-    const hours = hourGeometry.current;
-    if (hours && hours.top !== viewport.scrollTop) {
-      keepVisibleHour.current = true;
-      hours.top = viewport.scrollTop;
-    }
     const view = position.current;
     // Scroll snapping can move the offset after a resize before the observer updates our geometry.
     if (
@@ -153,12 +120,8 @@ export function useCalendarWeekScroll({
     }
 
     view.left = viewport.scrollLeft;
-    keepVisibleHour.current = true;
     updateVisibleWeeks(viewport, view);
-    if (!nativeScroll.current) {
-      nativeScroll.current = true;
-      setFrozenRange({ weekKey, firstHour: range.firstHour, lastHour: range.lastHour });
-    }
+    nativeScroll.current = true;
     return true;
   });
 
@@ -172,7 +135,6 @@ export function useCalendarWeekScroll({
       return;
     }
     nativeScroll.current = false;
-    setFrozenRange(null);
 
     const center = view.left + view.visibleWidth / 2;
     const index = Math.min(LAST_WEEK, Math.max(0, Math.floor(center / view.weekWidth)));
@@ -187,14 +149,6 @@ export function useCalendarWeekScroll({
   });
 
   const resizeViewport = useEffectEvent((viewport: HTMLElement, surface: HTMLDivElement) => {
-    const geometry = hourGeometry.current;
-    const body = bodyRef.current;
-    if (geometry && body) {
-      geometry.hourHeight =
-        body.getBoundingClientRect().height / (range.lastHour - range.firstHour);
-      geometry.top = viewport.scrollTop;
-    }
-
     const size = measureViewport(viewport, surface, activeWeekRef.current);
     const previous = position.current;
     if (
@@ -204,7 +158,6 @@ export function useCalendarWeekScroll({
       return;
 
     nativeScroll.current = false;
-    setFrozenRange(null);
     const fraction = previous ? previous.left / previous.weekWidth - CURRENT_WEEK : 0;
     setPosition(viewport, size, fraction * size.weekWidth);
   });
@@ -247,5 +200,5 @@ export function useCalendarWeekScroll({
     onWeekChange(moveCalendarDay(date, event.key === "ArrowRight" ? 7 : -7));
   }
 
-  return { activeWeekRef, bodyRef, surfaceRef, visibleWeeks, range, onKeyDown };
+  return { activeWeekRef, bodyRef, surfaceRef, visibleWeeks, onKeyDown };
 }

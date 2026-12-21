@@ -130,6 +130,7 @@
 }
 
 .calendar-week__body > .calendar-week__days {
+  position: relative;
   /* A longer gesture can pass intermediate weeks before snapping. */
   scroll-snap-align: start;
 }
@@ -166,33 +167,11 @@
 
 .calendar-week__day-heading[data-today],
 .calendar-week__column[data-today] {
-  border-inline-start: 1px solid var(--color-accent);
+  background: var(--calendar-grid-surface);
 }
 
 .calendar-week__day-heading[data-today] {
-  position: relative;
   color: var(--color-accent);
-}
-
-.calendar-week__day-heading[data-today]::before,
-.calendar-week__column[data-today]::after {
-  position: absolute;
-  z-index: 2;
-  inset-inline-start: -3px;
-  inline-size: 5px;
-  block-size: 5px;
-  border-radius: 50%;
-  background: var(--color-accent);
-  pointer-events: none;
-  content: "";
-}
-
-.calendar-week__day-heading[data-today]::before {
-  inset-block-start: 0;
-}
-
-.calendar-week__column[data-today]::after {
-  inset-block-end: 0;
 }
 
 .calendar-week__day-heading small {
@@ -225,6 +204,7 @@
 
 .calendar-week__hour-stripes {
   position: absolute;
+  z-index: 1;
   inset: 0;
 }
 
@@ -252,13 +232,7 @@
   border-block-start-color: transparent;
 }
 
-.calendar-week__hour[data-current],
-.calendar-week__hour-stripe[data-current] {
-  background: var(--calendar-grid-surface);
-}
-
 .calendar-week__column {
-  position: relative;
   display: flex;
   min-inline-size: 0;
   border-inline-end: 1px solid var(--calendar-grid-line);
@@ -282,6 +256,11 @@
 
 .calendar-week__now {
   position: absolute;
+  z-index: 1;
+  inset-inline: 3px;
+  block-size: 1px;
+  background: var(--color-accent);
+  pointer-events: none;
 }
 
 @container calendar-week-tile (max-width: 114px) {
@@ -297,6 +276,8 @@
   }
 }
 
+.calendar-week__now::before,
+.calendar-week__now::after,
 .calendar-agenda__now::before,
 .calendar-agenda__now::after {
   position: absolute;
@@ -308,8 +289,14 @@
   content: "";
 }
 
+.calendar-week__now::before,
 .calendar-agenda__now::before {
   inset-inline-start: -2px;
+}
+
+.calendar-week__now::after,
+.calendar-agenda__now::after {
+  inset-inline-end: -2px;
 }
 
 .calendar-month {
@@ -505,10 +492,6 @@
   block-size: 1px;
   margin: 0 2px 3px;
   background: var(--color-accent);
-}
-
-.calendar-agenda__now::after {
-  inset-inline-end: -2px;
 }
 
 .calendar-agenda__empty {

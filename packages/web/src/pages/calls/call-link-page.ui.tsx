@@ -7,6 +7,7 @@ import {
 } from "~/applications/messenger/features/calls/workspace-call.ui";
 import {
   connectCallLink,
+  findCallLinkSession,
   linkOptions,
   type GuestEntry,
   type LinkStatus,
@@ -255,15 +256,7 @@ function MemberLink({ id, selected }: Readonly<{ id: string; selected: Workspace
   }, [id, selected, project]);
 
   // Keep the main window's selection. Do not join under another identity.
-  const owner = useWorkspaceAuthStore((s) =>
-    s.sessions.find(
-      (session) =>
-        session.projectId === project &&
-        session.userUuid === selected.userUuid &&
-        session.organizationId === selected.organizationId &&
-        session.organizationOrigin === selected.organizationOrigin,
-    ),
-  );
+  const owner = useWorkspaceAuthStore((s) => findCallLinkSession(s.sessions, selected, project));
   if (project === undefined) return <Spinner />;
   if (project === null) return <p role="alert">{t("workspaceCall.linkUnavailable")}</p>;
   return (

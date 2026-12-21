@@ -11,6 +11,7 @@ import {
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
 import { t } from "~/i18n/i18n";
+import { ToastHost } from "~/shared/ui/toast/toast-host.ui";
 import { createSession, resetWorkspaceSessionScope } from "~/test/workspace-session.fixture";
 import { WorkspaceCallInvitesHost } from "./workspace-call-incoming.ui";
 import { WorkspaceCallHost, WorkspaceCallSidebar } from "./workspace-call.ui";
@@ -1105,4 +1106,159 @@ describe("native topic calls", () => {
     expect(audio.detach).toHaveBeenCalledOnce();
     expect(video.detach).toHaveBeenCalledOnce();
   });
+});
+
+it("offers the requested link again after a pending call is closed", async () => {
+  const id = "12000000-0000-4000-8000-000000000002";
+  const path = "/api/workspace/v1/public/calls/links/" + id + "/actions/join/invoke";
+  http.mockImplementation(async (url) => {
+    if (url === path.replace("/join/", "/preview/"))
+      return Response.json({ allow_guests: false, project_id: session.projectId });
+    if (url === path) return new Response(null, { status: 404 });
+    return new Promise<Response>(() => {});
+  });
+  const href = session.organizationOrigin + "/public/calls/links/" + id;
+  render(
+    <>
+      <WorkspaceCallHost />
+      <ToastHost />
+      <a href={href}>Next call</a>
+    </>,
+  );
+  act(() => {
+    openWorkspaceCall(session, { topicUuid: meet.topic_uuid, meetUuid: meet.uuid });
+  });
+  expect(fireEvent.click(screen.getByText("Next call"))).toBe(false);
+  expect(screen.getByText(t("workspaceCall.incomingBusy"))).toBeVisible();
+  expect(http.mock.calls.some(([url]) => url === path)).toBe(false);
+  act(closeWorkspaceCall);
+  fireEvent.click(
+    within(screen.getByTestId("toast-host")).getByRole("button", { name: t("app.retry") }),
+  );
+  await waitFor(() => expect(http.mock.calls.filter(([url]) => url === path)).toHaveLength(1));
+});
+
+it("offers to restore an existing linked call while another call is connecting", async () => {
+  const linkId = "12000000-0000-4000-8000-000000000001";
+  const admission = "/api/workspace/v1/public/calls/links/" + linkId + "/actions/join/invoke";
+  const generation = crypto.randomUUID();
+  const pending = Promise.withResolvers<Response>();
+  rtc.identity = "member:" + generation;
+  http.mockImplementation(async (url, init) => {
+    if (url === admission.replace("/join/", "/preview/"))
+      return Response.json({ allow_guests: false, project_id: session.projectId });
+    if (url === admission)
+      return Response.json(
+        { ...access, meet_uuid: meet.uuid, identity: rtc.identity, can_end: true },
+        { headers: { ETag: '"' + generation + '"' } },
+      );
+    if (url === collection + second.uuid) return pending.promise;
+    if (url === secondJoin) return successfulJoin(url, init);
+    return new Response(null, { status: 204 });
+  });
+  render(
+    <>
+      <WorkspaceCallHost />
+      <ToastHost />
+      <a href={session.organizationOrigin + "/public/calls/links/" + linkId}>First call</a>
+    </>,
+  );
+  const link = screen.getByText("First call");
+  fireEvent.click(link);
+  await waitFor(() => expect(useWorkspaceCall.getState().call?.room).toBeDefined());
+  const firstRoom = useWorkspaceCall.getState().call?.room;
+  act(() => {
+    openWorkspaceCall(session, { topicUuid: second.topic_uuid, meetUuid: second.uuid });
+  });
+  expect(fireEvent.click(link)).toBe(false);
+  expect(screen.getByText(t("workspaceCall.incomingBusy"))).toBeVisible();
+  expect(useWorkspaceCall.getState().call?.meetUuid).toBe(second.uuid);
+  pending.resolve(Response.json(second));
+  await waitFor(() => expect(useWorkspaceCall.getState().call?.room).toBeDefined());
+  fireEvent.click(
+    within(screen.getByTestId("toast-host")).getByRole("button", { name: t("app.retry") }),
+  );
+  expect(useWorkspaceCall.getState().call?.room).toBe(firstRoom);
+  expect(useWorkspaceCall.getState().background[0]?.meetUuid).toBe(second.uuid);
+  expect(http.mock.calls.filter(([url]) => url === admission)).toHaveLength(1);
+});
+
+it("refuses a link when the target project only has another user's session", async () => {
+  const other = createSession("other", {
+    organizationId: session.organizationId,
+    organizationOrigin: session.organizationOrigin,
+    projectId: second.uuid,
+  });
+  useWorkspaceAuthStore.setState({ sessions: [session, other] });
+  http.mockImplementation(() =>
+    Promise.resolve(Response.json({ allow_guests: true, project_id: other.projectId })),
+  );
+  render(
+    <>
+      <WorkspaceCallHost />
+      <a href={session.organizationOrigin + "/public/calls/links/" + meet.uuid}>Call</a>
+    </>,
+  );
+  fireEvent.click(screen.getByText("Call"));
+  await waitFor(() => expect(useWorkspaceCall.getState().call?.error).toBe("access"));
+  expect(http).toHaveBeenCalledOnce();
+  expect(http.mock.calls[0]?.[0]).toContain("/actions/preview/invoke");
+  expect(rtc.connect).not.toHaveBeenCalled();
+});
+
+it("uses the matching project for a linked call without switching the active project", async () => {
+  const target = createSession("b", {
+    userUuid: session.userUuid,
+    organizationId: session.organizationId,
+    organizationOrigin: session.organizationOrigin,
+    projectId: second.uuid,
+  });
+  useWorkspaceAuthStore.setState({ sessions: [session, target] });
+  const linkId = "12000000-0000-4000-8000-000000000001";
+  const href = session.organizationOrigin + "/public/calls/links/" + linkId;
+  const admission = "/api/workspace/v1/public/calls/links/" + linkId + "/actions/join/invoke";
+  const release = "/api/workspace/v1/public/calls/meets/" + meet.uuid + "/actions/leave/invoke";
+  const generation = crypto.randomUUID();
+  rtc.identity = "member:" + generation;
+  http.mockImplementation((url) => {
+    if (url === admission.replace("/join/", "/preview/"))
+      return Promise.resolve(Response.json({ allow_guests: true, project_id: target.projectId }));
+    if (url === admission)
+      return Promise.resolve(
+        Response.json(
+          { ...access, meet_uuid: meet.uuid, identity: rtc.identity, can_end: true },
+          { headers: { ETag: '"' + generation + '"' } },
+        ),
+      );
+    if (url === release) return Promise.resolve(new Response(null, { status: 204 }));
+    throw new Error("Unexpected request");
+  });
+  render(
+    <>
+      <WorkspaceCallHost />
+      <a href={href} target="_blank" rel="noreferrer">
+        Call in chat
+      </a>
+    </>,
+  );
+  const link = screen.getByText("Call in chat");
+  expect(fireEvent.click(link)).toBe(false);
+  await waitFor(() => expect(useWorkspaceCall.getState().call?.room).toBeDefined());
+  expect(useWorkspaceCall.getState().call?.meetUuid).toBe(meet.uuid);
+  const auth = (index: number) =>
+    new Headers(http.mock.calls[index]?.[1]?.headers).get("Authorization");
+  expect(auth(0)).toBe("Bearer " + session.accessToken);
+  expect(http.mock.calls[1]?.[0]).toBe(admission);
+  expect(auth(1)).toBe("Bearer " + target.accessToken);
+  expect(jsonBody(http.mock.calls[1]?.[1]).join_order).toBeGreaterThan(0);
+  expect(useWorkspaceAuthStore.getState().currentAccountId).toBe(session.accountId);
+  expect(screen.getByText(t("workspaceCall.end"))).toBeVisible();
+  expect(fireEvent.click(link)).toBe(false);
+  expect(http).toHaveBeenCalledTimes(2);
+  act(() => closeWorkspaceCall());
+  await waitFor(() => expect(http.mock.calls[2]?.[0]).toBe(release));
+  expect(auth(2)).toBe("Bearer " + target.accessToken);
+  expect(new Headers(http.mock.calls[2]?.[1]?.headers).get("If-Match")).toBe(
+    '"' + generation + '"',
+  );
 });

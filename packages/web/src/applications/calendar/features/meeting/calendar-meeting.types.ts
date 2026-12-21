@@ -8,6 +8,8 @@ export interface CalendarEventDraft {
   calendarId: string;
   startsAt: Date;
   endsAt: Date;
+  participantsCanEdit?: boolean;
+  participantIds?: readonly string[];
   location: string;
 }
 
@@ -38,6 +40,7 @@ export interface CalendarEventDialogProps
   onSubmit: () => void;
   onDelete?: () => void;
   /** The current calendar no longer permits writes or the event was removed. */
+  participantEdit?: boolean;
   readOnly?: boolean;
   accessDenied?: boolean;
   changedRemotely?: boolean;

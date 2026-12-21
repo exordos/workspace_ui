@@ -1,7 +1,12 @@
 import { create } from "zustand";
 import { buildWorkspaceRequestOptions } from "~/entities/workspace-auth/workspace-auth.lib";
-import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
+import {
+  useWorkspaceAuthStore,
+  workspaceAuthLoginId,
+  type WorkspaceAuthSession,
+} from "~/entities/workspace-auth/workspace-auth.model";
 import { useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
+import { t } from "~/i18n/i18n";
 import {
   isWorkspaceRuntimeRequestInvalidated,
   workspaceRuntimeOwnerKey,
@@ -14,10 +19,14 @@ import {
   getMeet,
   joinMeet,
   leaveMeet,
+  previewCallLink,
 } from "~/shared/api/workspace-calls.api";
 import type { WorkspaceClientOptions } from "~/shared/api/workspace-client";
+import { toast } from "~/shared/lib/toast/toast";
+import { workspaceCallLinkId } from "~/shared/lib/workspace-call-link.lib";
 import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
 import { ensureChatDeviceIdentity } from "../crypto/chat-crypto-resources.lib";
+import type { connectCallLink as linkConnector } from "./call-link.model";
 import type { CallMedia, CallRoomState, WorkspaceCallRoom } from "./workspace-call-room.lib";
 
 interface CallRequest {
@@ -32,6 +41,8 @@ export type CallError = "ended" | "access" | "unavailable" | "disconnected" | "b
 export interface WorkspaceCallView extends CallRequest {
   ownerKey: string;
   canInvite?: boolean;
+  canEnd?: boolean;
+  endFailed?: boolean;
   error?: CallError;
   room?: CallRoomState;
   connectedAt?: number;
@@ -135,9 +146,12 @@ const pendingGrants = new Map<string, Promise<unknown>>();
 function createSession(
   runtime: WorkspaceRuntimeContext,
   request: CallRequest,
-  id: string,
+  initialId: string,
   startMicrophone: boolean,
+  linkId?: string,
 ) {
+  let id = initialId;
+  let linked: ReturnType<typeof linkConnector> | undefined;
   const controller = new AbortController();
   const { signal } = controller;
   const ownerKey = workspaceRuntimeOwnerKey(runtime);
@@ -155,12 +169,21 @@ function createSession(
 
   function show(view: Partial<WorkspaceCallView>) {
     if (!current()) return;
+    const previousId = id;
+    if (view.meetUuid && view.meetUuid !== id) {
+      // The public admission resolves a reusable link to a concrete meeting.
+      const session = sessions.get(id);
+      if (!session) return;
+      sessions.delete(id);
+      id = view.meetUuid;
+      sessions.set(id, session);
+    }
     const next = { ...selected, meetUuid: id, createdAt, ownerKey, canInvite, ...view };
     useWorkspaceCall.setState(({ call, background, minimized }) => {
-      if (call?.meetUuid === id) {
+      if (call?.meetUuid === previousId) {
         return { call: next, minimized: view.room != null && minimized };
       }
-      return { background: background.map((item) => (item.meetUuid === id ? next : item)) };
+      return { background: background.map((item) => (item.meetUuid === previousId ? next : item)) };
     });
   }
 
@@ -185,6 +208,7 @@ function createSession(
     controller.abort();
     window.clearTimeout(visibilityRetry);
     unsubscribe();
+    linked?.close();
     window.removeEventListener("pagehide", close);
     room?.close();
     room = undefined;
@@ -218,8 +242,13 @@ function createSession(
     pendingGrants.set(key, done);
   }
 
-  const unsubscribe = useWorkspaceAuthStore.subscribe(() => {
-    if (!current()) close();
+  let linkOwner: WorkspaceAuthSession | undefined;
+  const unsubscribe = useWorkspaceAuthStore.subscribe((state) => {
+    if (!current()) return close();
+    if (linkOwner) {
+      const owner = state.getRuntimeContextForOwner(linkOwner);
+      if (!owner || workspaceAuthLoginId(owner) !== workspaceAuthLoginId(linkOwner)) close();
+    }
   });
   window.addEventListener("pagehide", close);
 
@@ -257,6 +286,24 @@ function createSession(
     }
   }
 
+  async function startLink(targetId: string) {
+    const { connectCallLink, findCallLinkSession, linkOptions } = await import("./call-link.model");
+    const login = useWorkspaceAuthStore.getState().getCurrentSession();
+    if (!current() || !login) return close();
+    const { projectId } = await previewCallLink(
+      targetId,
+      linkOptions(login, AbortSignal.any([signal, AbortSignal.timeout(15000)])),
+    );
+    if (!current()) return;
+    linkOwner = findCallLinkSession(useWorkspaceAuthStore.getState().sessions, login, projectId);
+    if (!linkOwner) return fail("access");
+    linked = connectCallLink(targetId, linkOwner, undefined, show, (status) => {
+      linked = undefined;
+      if (status === "failed") fail("failed");
+      else close();
+    });
+  }
+
   async function start() {
     if (!current()) return;
     if (useJitsiCallStore.getState().activeCall) {
@@ -265,6 +312,10 @@ function createSession(
     }
     show({});
     try {
+      if (linkId) {
+        await startLink(linkId);
+        return;
+      }
       const options = callOptions(runtime, AbortSignal.any([signal, AbortSignal.timeout(30000)]));
       const meet = await resolveMeet(options, selected, id);
       if (!current()) return;
@@ -324,8 +375,10 @@ function createSession(
   return {
     close,
     start,
-    getRoom: () => room,
-    resumeAudio: () => room?.resumeAudio(),
+    linkId,
+    end: () => linked?.end(),
+    getRoom: () => linked?.room ?? room,
+    resumeAudio: () => (linked?.room ?? room)?.resumeAudio(),
   };
 }
 
@@ -348,42 +401,71 @@ function selectCall(next: WorkspaceCallView, minimized: boolean) {
 export function openWorkspaceCall(
   runtime: WorkspaceRuntimeContext,
   request: CallRequest,
+  linkId?: string,
 ): "busy" | undefined {
   if (isWorkspaceRuntimeRequestInvalidated(runtime, getRuntime)) return;
+  if (linkId) {
+    for (const [id, session] of sessions) {
+      if (session.linkId === linkId) return restoreWorkspaceCall(id);
+    }
+  }
   const id = request.meetUuid ?? crypto.randomUUID();
   const previous = useWorkspaceCall.getState().call;
   // A failed attempt retains its original invite. Rejoin with the selected one.
   if (request.inviteUuid && previous?.error && previous.meetUuid === id) closeWorkspaceCall();
-  if (sessions.has(id)) {
-    restoreWorkspaceCall(id);
-    return;
-  }
+  if (sessions.has(id)) return restoreWorkspaceCall(id);
   const { call } = useWorkspaceCall.getState();
   if (call && !call.room) return "busy";
-  const session = createSession(runtime, request, id, !call);
+  const session = createSession(runtime, request, id, !call, linkId);
   sessions.set(id, session);
   selectCall({ ...request, meetUuid: id, ownerKey: workspaceRuntimeOwnerKey(runtime) }, false);
   void session.start();
+}
+
+export function openWorkspaceCallLink(href: string): boolean {
+  const runtime = getRuntime();
+  if (!runtime) return false;
+  const linkId = workspaceCallLinkId(href, runtime.organizationOrigin);
+  if (!linkId) return false;
+  if (openWorkspaceCall(runtime, { topicUuid: null }, linkId) === "busy") {
+    toast.info(t("workspaceCall.incomingBusy"), {
+      deduplicate: false,
+      action: {
+        label: t("app.retry"),
+        onSelect: () => {
+          if (!isWorkspaceRuntimeRequestInvalidated(runtime, getRuntime))
+            openWorkspaceCallLink(href);
+        },
+      },
+    });
+  }
+  return true;
+}
+
+export function endWorkspaceLinkedCall() {
+  void selectedSession()?.end();
 }
 
 export function minimizeWorkspaceCall() {
   if (useWorkspaceCall.getState().call?.room) useWorkspaceCall.setState({ minimized: true });
 }
 
-export function restoreWorkspaceCall(id: string) {
+export function restoreWorkspaceCall(id: string): "busy" | undefined {
   const { call, background, minimized } = useWorkspaceCall.getState();
   if (call?.meetUuid === id) {
     if (minimized) useWorkspaceCall.setState({ minimized: false });
     return;
   }
   const next = background.find((item) => item.meetUuid === id);
-  if (next && call?.room) selectCall(next, false);
+  if (!next) return;
+  if (!call?.room) return "busy";
+  selectCall(next, false);
 }
 
 export function cancelPendingWorkspaceCall() {
   const { call } = useWorkspaceCall.getState();
   // Only a topic-initiated join belongs to the conversation being unmounted.
-  if (call && !call.inviteUuid && !call.room && !call.error) closeWorkspaceCall();
+  if (call?.topicUuid && !call.room && !call.error) closeWorkspaceCall();
 }
 
 export function retryWorkspaceCall() {

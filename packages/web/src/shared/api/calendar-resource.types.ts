@@ -5,6 +5,7 @@ const UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,6}))?Z$/;
 export interface WorkspaceCalendarDto {
   uuid: string;
   name: string;
+  owner_user_uuid?: string | null;
   primary: boolean;
   read_only: boolean;
   external_account_uuid?: string | null;
@@ -22,6 +23,9 @@ export interface WorkspaceCalendarEventPayloadDto {
 export interface WorkspaceCalendarEventDto {
   uuid: string;
   calendar_uuid: string;
+  owner_user_uuid?: string;
+  participants_can_edit?: boolean;
+  participant_uuids?: readonly string[];
   payload: WorkspaceCalendarEventPayloadDto;
 }
 
@@ -74,6 +78,7 @@ export function isCalendar(value: unknown): value is WorkspaceCalendarDto {
     isRecord(value) &&
     isWorkspaceUuid(value.uuid) &&
     isBoundedText(value.name, 1, 256) &&
+    (value.owner_user_uuid == null || isWorkspaceUuid(value.owner_user_uuid)) &&
     typeof value.primary === "boolean" &&
     typeof value.read_only === "boolean" &&
     (value.external_account_uuid == null || isWorkspaceUuid(value.external_account_uuid))
@@ -85,6 +90,11 @@ export function isCalendarEvent(value: unknown): value is WorkspaceCalendarEvent
     isRecord(value) &&
     isWorkspaceUuid(value.uuid) &&
     isWorkspaceUuid(value.calendar_uuid) &&
+    (value.owner_user_uuid === undefined || isWorkspaceUuid(value.owner_user_uuid)) &&
+    (value.participants_can_edit === undefined ||
+      typeof value.participants_can_edit === "boolean") &&
+    (value.participant_uuids === undefined ||
+      (Array.isArray(value.participant_uuids) && value.participant_uuids.every(isWorkspaceUuid))) &&
     isEventPayload(value.payload)
   );
 }

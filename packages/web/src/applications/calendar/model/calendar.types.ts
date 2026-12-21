@@ -10,5 +10,7 @@ export interface CalendarEvent {
   color: CalendarColor;
   calendarId: string;
   location?: string;
+  participantIds?: readonly string[];
+  authorId?: string;
   calendarName?: string;
 }

@@ -33,7 +33,8 @@ export interface CalendarWeekColumn {
   tiles: readonly CalendarWeekTile[];
 }
 
-const MINUTES_IN_DAY = 24 * 60;
+export const HOURS_IN_DAY = 24;
+const MINUTES_IN_DAY = HOURS_IN_DAY * 60;
 const SHORTEST_TIMELINE_TILE_MINUTES = 22;
 
 function isValidEvent(event: CalendarEvent): boolean {
@@ -119,26 +120,16 @@ function layoutTimelineIntervals(intervals: CalendarInterval[]): CalendarWeekTil
 export function calendarWeekLayout(
   days: readonly Date[],
   events: readonly CalendarEvent[],
-): { columns: CalendarWeekColumn[]; firstHour: number; lastHour: number } {
+): CalendarWeekColumn[] {
   const byDay = calendarEventsByDay(days, events);
-  let firstHour = 9;
-  let lastHour = 21;
 
-  const columns = days.map((day) => {
+  return days.map((day) => {
     const nextDay = startOfCalendarDay(moveCalendarDay(day, 1));
-    const timed: CalendarInterval[] = [];
-
-    for (const event of byDay.get(calendarDayKey(day)) ?? []) {
-      const interval = timelineInterval(event, day, nextDay);
-      timed.push(interval);
-      firstHour = Math.min(firstHour, Math.floor(interval.start / 60));
-      lastHour = Math.max(lastHour, Math.ceil(interval.end / 60));
-    }
-
+    const timed = (byDay.get(calendarDayKey(day)) ?? []).map((event) =>
+      timelineInterval(event, day, nextDay),
+    );
     return { day, tiles: layoutTimelineIntervals(timed) };
   });
-
-  return { columns, firstHour, lastHour };
 }
 
 export function formatCalendarEventTime(

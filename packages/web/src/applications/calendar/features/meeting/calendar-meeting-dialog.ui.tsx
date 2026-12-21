@@ -1,15 +1,24 @@
 import { Title } from "@radix-ui/react-dialog";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { buildWorkspaceRequestOptions } from "~/entities/workspace-auth/workspace-auth.lib";
+import {
+  selectCurrentWorkspaceRuntimeContext,
+  useWorkspaceAuthStore,
+} from "~/entities/workspace-auth/workspace-auth.model";
 import { useTranslation } from "~/i18n/i18n";
+import { isWorkspaceRuntimeRequestInvalidated } from "~/platform/sessions/workspace-runtime.lib";
+import { createCallLink } from "~/shared/api/workspace-calls.api";
 import CollapseIcon from "~/shared/assets/icons/composer-collapse-content.svg?react";
 import ExpandIcon from "~/shared/assets/icons/composer-expand-content.svg?react";
 import MinimizeIcon from "~/shared/assets/icons/composer-minimize.svg?react";
+import { workspaceCallUrl } from "~/shared/lib/workspace-call-link.lib";
 import { AppDialogShell, DialogCloseIconButton } from "~/shared/ui/app-dialog";
 import { Button } from "~/shared/ui/button";
 import { CompactTextField, CompactTextFieldInput } from "~/shared/ui/compact-text-field";
 import { Icon } from "~/shared/ui/icon";
 import { CalendarEventWriteNotice } from "./calendar-event-write-notice.ui";
 import { CalendarEventFields } from "./calendar-meeting-fields.ui";
+import { CalendarMeetingParticipants } from "./calendar-people.ui";
 import type { CalendarMeetingSchedulePicker } from "./calendar-meeting-schedule.ui";
 import type { CalendarEventDialogProps } from "./calendar-meeting.types";
 import "../../model/calendar-colors.css";
@@ -17,6 +26,50 @@ import "./calendar-meeting.css";
 
 export function CalendarMeetingDialog(props: Readonly<CalendarEventDialogProps>) {
   return props.open ? <OpenCalendarMeetingDialog {...props} /> : null;
+}
+
+function useMeetingCallLink(props: Readonly<CalendarEventDialogProps>) {
+  const { draft } = props;
+  const runtime = useWorkspaceAuthStore(selectCurrentWorkspaceRuntimeContext);
+  const [creatingLink, setCreatingLink] = useState(false);
+  const [linkFailed, setLinkFailed] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function createLink() {
+    if (!runtime || request.current || draft.location.trim()) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setCreatingLink(true);
+    setLinkFailed(false);
+    try {
+      const options = buildWorkspaceRequestOptions(
+        runtime,
+        undefined,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]),
+      );
+      const link = await createCallLink(options, false);
+      if (
+        !isWorkspaceRuntimeRequestInvalidated(
+          runtime,
+          () => useWorkspaceAuthStore.getState().getCurrentRuntimeContext(),
+          controller.signal,
+        )
+      ) {
+        props.onDraftChange({
+          ...draft,
+          location: workspaceCallUrl(runtime.organizationOrigin, link.uuid),
+        });
+      }
+    } catch {
+      if (!controller.signal.aborted) setLinkFailed(true);
+    } finally {
+      if (request.current === controller) request.current = null;
+      if (!controller.signal.aborted) setCreatingLink(false);
+    }
+  }
+
+  return { creatingLink, linkFailed, onCreateLink: runtime ? () => void createLink() : undefined };
 }
 
 function OpenCalendarMeetingDialog(props: Readonly<CalendarEventDialogProps>) {
@@ -40,7 +93,8 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarEventDialogProps>) {
     startsAt >= endsAt ||
     !Number.isFinite(startsAt.getTime()) ||
     !Number.isFinite(endsAt.getTime());
-  const mutationBlocked = props.pending === true || props.issue === "unknown";
+  const { creatingLink, linkFailed, onCreateLink } = useMeetingCallLink(props);
+  const mutationBlocked = creatingLink || props.pending === true || props.issue === "unknown";
   const fieldsDisabled = mutationBlocked || props.accessDenied === true || props.readOnly === true;
   const hasCalendar =
     editing ||
@@ -59,7 +113,7 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarEventDialogProps>) {
   }
 
   function changeOpen(nextOpen: boolean) {
-    if (!props.pending) onOpenChange(nextOpen);
+    if (!props.pending && !creatingLink) onOpenChange(nextOpen);
   }
 
   return (
@@ -96,7 +150,12 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarEventDialogProps>) {
           restoreTrigger();
         }}
         onEscapeKeyDown={(event) => {
-          if (event.isComposing) event.preventDefault();
+          if (
+            event.isComposing ||
+            (event.target instanceof HTMLElement &&
+              event.target.matches('[role="combobox"][aria-expanded="true"]'))
+          )
+            event.preventDefault();
         }}
         onPointerDownOutside={(event) => {
           if (dateEndpoint != null && !fieldsDisabled) event.preventDefault();
@@ -143,7 +202,7 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarEventDialogProps>) {
                 <ExpandIcon width={20} height={20} aria-hidden="true" />
               )}
             </Button>
-            <DialogCloseIconButton disabled={props.pending} />
+            <DialogCloseIconButton disabled={creatingLink || props.pending} />
           </div>
           {props.accessDenied ? (
             <p role="status">{t("calendarUi.meeting.detailsStatus.missing")}</p>
@@ -169,7 +228,15 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarEventDialogProps>) {
                   />
                 </CompactTextField>
               </div>
+              <CalendarMeetingParticipants
+                draft={draft}
+                onDraftChange={props.onDraftChange}
+                participantEdit={props.participantEdit}
+                disabled={fieldsDisabled}
+              />
               <CalendarEventFields
+                onCreateLink={onCreateLink}
+                linkFailed={linkFailed}
                 {...props}
                 invalidRange={wrongOrder}
                 schedulePicker={schedulePicker}
@@ -186,7 +253,15 @@ function OpenCalendarMeetingDialog(props: Readonly<CalendarEventDialogProps>) {
               )}
             </p>
           ) : null}
-          {confirmDelete ? <p>{t("calendarUi.meeting.confirmDelete")}</p> : null}
+          {confirmDelete ? (
+            <p>
+              {t(
+                draft.participantIds?.length
+                  ? "calendarUi.meeting.deleteForEveryone"
+                  : "calendarUi.meeting.confirmDelete",
+              )}
+            </p>
+          ) : null}
           <CalendarEventWriteNotice {...props} />
           {calendarUnavailable ? (
             <p role="status">{t("calendarUi.meeting.calendarUnavailable")}</p>

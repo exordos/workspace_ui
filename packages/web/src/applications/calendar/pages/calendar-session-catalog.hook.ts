@@ -10,13 +10,13 @@ function preferredCalendarId(
   writable: readonly CalendarCatalogEntry[],
   lastCreated: string | null,
 ) {
+  const primary = writable.find((calendar) => calendar.primary);
+  if (primary) return primary.id;
   if (lastCreated != null && writable.some(({ id }) => id === lastCreated)) return lastCreated;
-  if (writable.length === 1) return writable[0]?.id ?? null;
-  const primary = writable.filter((calendar) => calendar.primary);
-  return primary.length === 1 ? (primary[0]?.id ?? null) : null;
+  return writable.length === 1 ? (writable[0]?.id ?? null) : null;
 }
 
-export function useCalendarSessionCatalog({ calendars }: CalendarRuntime) {
+export function useCalendarSessionCatalog({ calendars, owner }: CalendarRuntime) {
   const { t } = useTranslation();
   const catalog = useSyncExternalStore(calendars.subscribe, calendars.getSnapshot);
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -45,12 +45,26 @@ export function useCalendarSessionCatalog({ calendars }: CalendarRuntime) {
   const options = writable.map(({ id, name }) => ({ value: id, label: name }));
   const unavailable = !catalog.isComplete && catalog.status === "error";
 
+  const user = owner.userUuid.toLowerCase();
+  function organizer(record: CalendarEventRecord) {
+    return record.authorId == null || record.authorId === user;
+  }
+
+  function canView(record: CalendarEventRecord) {
+    return (
+      catalog.calendars.has(record.calendarId) &&
+      (organizer(record) || record.participantIds?.includes(user) === true)
+    );
+  }
+
   function projectRecord(record: CalendarEventRecord) {
     return projectCalendarEvent(record, catalog.calendars.get(record.calendarId)?.name);
   }
 
   function projectRecords(records: readonly CalendarEventRecord[]) {
-    return records.filter(({ calendarId }) => enabled.has(calendarId)).map(projectRecord);
+    return records
+      .filter((record) => enabled.has(record.calendarId) && canView(record))
+      .map(projectRecord);
   }
 
   function toggleCalendar(id: string) {
@@ -65,14 +79,18 @@ export function useCalendarSessionCatalog({ calendars }: CalendarRuntime) {
   return {
     groups,
     enabled,
-    writable,
+    manageable: writable.filter((calendar) => !calendar.primary),
     options,
     status: catalog.status === "idle" ? ("loading" as const) : catalog.status,
     loading: !catalog.isComplete && !unavailable,
     unavailable,
-    canWrite: calendars.canWrite,
     preferred: preferredCalendarId(writable, catalog.preferredCalendarId),
-    hasCalendar: (id: string) => catalog.calendars.has(id),
+    canView,
+    organizer,
+    canEdit: (record: CalendarEventRecord) =>
+      canView(record) &&
+      calendars.canWrite(record.calendarId) &&
+      (organizer(record) || record.participantsCanEdit === true),
     calendarName: (id: string) => catalog.calendars.get(id)?.name,
     projectRecord,
     projectRecords,

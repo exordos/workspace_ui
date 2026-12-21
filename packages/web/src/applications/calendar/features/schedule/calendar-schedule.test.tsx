@@ -11,6 +11,7 @@ import {
 import { CalendarAgenda, CalendarDayAgenda } from "./calendar-agenda.ui";
 import { CalendarMonth } from "./calendar-month.ui";
 import { calendarEventsByDay, calendarWeekLayout } from "./calendar-schedule.lib";
+import { CalendarWeek } from "./calendar-week.ui";
 import type { CalendarEvent } from "../../model/calendar.types";
 
 const at = (day: number, hours = 0, minutes = 0) => new Date(2026, 9, day, hours, minutes);
@@ -40,8 +41,7 @@ describe("calendar period layout", () => {
     expect(byDay.get(calendarDayKey(at(15)))).toEqual([fullNight]);
     expect(byDay.get(calendarDayKey(at(16)))).toEqual([]);
 
-    const { columns, firstHour, lastHour } = calendarWeekLayout(days, [halfNight, fullNight]);
-    expect([firstHour, lastHour]).toEqual([0, 24]);
+    const columns = calendarWeekLayout(days, [halfNight, fullNight]);
     expect(columns[2]).toMatchObject({
       tiles: [{ event: fullNight, start: 1380, end: 1440 }],
     });
@@ -57,7 +57,7 @@ describe("calendar period layout", () => {
       event("Transitive", at(14, 11), at(14, 12)),
       event("Adjacent", at(14, 12), at(14, 13)),
     ];
-    const { columns } = calendarWeekLayout(calendarWeekDays(at(14)), events);
+    const columns = calendarWeekLayout(calendarWeekDays(at(14)), events);
 
     expect(
       columns[2]?.tiles.map(({ event: meeting, lane, laneCount }) => [meeting.id, lane, laneCount]),
@@ -74,6 +74,42 @@ describe("calendar schedule interactions", () => {
   const originalLocale = getLocale();
   beforeEach(() => setLocale("en"));
   afterEach(() => setLocale(originalLocale));
+
+  it("places one minute-accurate time marker across the week that contains today", () => {
+    const props = { date: at(14), events: [], onSelectEvent: vi.fn(), onWeekChange: vi.fn() };
+    const { container, rerender } = render(<CalendarWeek {...props} today={at(14, 12, 30)} />);
+    const today = screen.getByRole("region", { name: /Wednesday, October 14/ });
+    expect(today).toHaveAttribute("data-today");
+    const marker = screen.getByText("Current time: 12:30").parentElement;
+    if (!marker) throw new Error("Missing current time marker");
+    expect(marker.parentElement).toBe(today.parentElement);
+    expect(parseFloat(marker.style.insetBlockStart)).toBeCloseTo((12.5 / 24) * 100);
+    expect(container.querySelector(".calendar-week [data-current]")).toBeNull();
+
+    rerender(<CalendarWeek {...props} today={at(14)} />);
+    expect(screen.getByText("Current time: 00:00")).toBeInTheDocument();
+    rerender(<CalendarWeek {...props} today={at(14, 23, 59)} />);
+    expect(screen.getByText("Current time: 23:59")).toBeInTheDocument();
+  });
+
+  it("shows all 24 hours on empty weeks and keeps the same scale for late meetings", () => {
+    const props = { today: at(14, 12), onSelectEvent: vi.fn(), onWeekChange: vi.fn() };
+    const { container, rerender } = render(<CalendarWeek {...props} date={at(14)} events={[]} />);
+    const hours = () => container.querySelectorAll(".calendar-week__hour");
+    expect(hours()).toHaveLength(24);
+    expect(hours()[0]).toHaveTextContent("00:00");
+    expect(hours()[23]).toHaveTextContent("23:00");
+
+    const late = event("Late", at(21, 23), at(22));
+    rerender(<CalendarWeek {...props} date={at(21)} events={[late]} />);
+    expect(hours()).toHaveLength(24);
+    const tile = screen
+      .getByRole("button", { name: /^Late,/ })
+      .closest<HTMLElement>(".calendar-week__event");
+    if (!tile) throw new Error("Missing meeting position");
+    expect(parseFloat(tile.style.insetBlockStart)).toBeCloseTo((23 / 24) * 100);
+    expect(parseFloat(tile.style.blockSize)).toBeCloseTo(100 / 24);
+  });
 
   it("exposes overflow meetings in a keyboard-accessible month menu", async () => {
     const user = userEvent.setup();

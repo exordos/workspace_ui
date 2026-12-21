@@ -10,11 +10,17 @@ import {
 } from "../../model/calendar-dates.lib";
 import { CALENDAR_WEEK_BUFFER } from "../../model/calendar-ranges.lib";
 import { CalendarEventTile } from "./calendar-event-tile.ui";
-import { calendarClockMinutes, calendarWeekLayout } from "./calendar-schedule.lib";
+import { HOURS_IN_DAY, calendarClockMinutes, calendarWeekLayout } from "./calendar-schedule.lib";
 import { useCalendarWeekScroll } from "./calendar-week-scroll.hook";
 import "./calendar-schedule.css";
 import type { CalendarGridProps, CalendarWeekColumn } from "./calendar-schedule.lib";
 import type { CSSProperties } from "react";
+
+const hours = Array.from({ length: HOURS_IN_DAY }, (_, hour) => hour);
+
+function percentInTimeline(minutes: number) {
+  return (minutes / (HOURS_IN_DAY * 60)) * 100;
+}
 
 interface CalendarWeekProps extends CalendarGridProps {
   onWeekChange: (date: Date) => void;
@@ -33,34 +39,31 @@ export function CalendarWeek({
   const weekStart = startOfCalendarWeek(date);
   const weekKey = calendarDayKey(weekStart);
   const weekStartTime = weekStart.getTime();
-  const { current, weeks } = useMemo(() => {
+  const weeks = useMemo(() => {
     const monday = new Date(weekStartTime);
-    const layout = (start: Date) => ({
-      key: calendarDayKey(start),
-      ...calendarWeekLayout(calendarWeekDays(start), events),
+    return Array.from({ length: 2 * CALENDAR_WEEK_BUFFER + 1 }, (_, index) => {
+      const start = moveCalendarDay(monday, (index - CALENDAR_WEEK_BUFFER) * 7);
+      return {
+        key: calendarDayKey(start),
+        columns: calendarWeekLayout(calendarWeekDays(start), events),
+      };
     });
-    const current = layout(monday);
-    const weeks = Array.from({ length: 2 * CALENDAR_WEEK_BUFFER + 1 }, (_, index) => {
-      const offset = index - CALENDAR_WEEK_BUFFER;
-      return offset === 0 ? current : layout(moveCalendarDay(monday, offset * 7));
-    });
-    return { current, weeks };
   }, [weekStartTime, events]);
 
-  const { activeWeekRef, bodyRef, surfaceRef, visibleWeeks, range, onKeyDown } =
-    useCalendarWeekScroll({
-      date,
-      weekKey,
-      firstHour: current.firstHour,
-      lastHour: current.lastHour,
-      onWeekChange,
-    });
+  const todayWeekKey = calendarDayKey(startOfCalendarWeek(today));
+  const nowPosition = percentInTimeline(calendarClockMinutes(today));
+  const { activeWeekRef, bodyRef, surfaceRef, visibleWeeks, onKeyDown } = useCalendarWeekScroll({
+    date,
+    weekKey,
+    nowPosition,
+    onWeekChange,
+  });
   const formatters = useMemo(
     () => ({
       fullDay: new Intl.DateTimeFormat(locale, { dateStyle: "full" }),
       shortDay: new Intl.DateTimeFormat(locale, { weekday: "short" }),
       clock: new Intl.DateTimeFormat(locale, {
-        hour: "numeric",
+        hour: "2-digit",
         minute: "2-digit",
         hourCycle: "h23",
         timeZone: "UTC",
@@ -69,24 +72,11 @@ export function CalendarWeek({
     [locale],
   );
   const todayKey = calendarDayKey(today);
-  const hourCount = range.lastHour - range.firstHour;
-  const hours = Array.from({ length: hourCount }, (_, index) => range.firstHour + index);
-  const nowMinutes = calendarClockMinutes(today);
-  const percentInTimeline = (minutes: number) =>
-    ((minutes - range.firstHour * 60) / (hourCount * 60)) * 100;
-  const nowPosition = percentInTimeline(nowMinutes);
-  const hasNow = nowPosition >= 0 && nowPosition < 100;
-  const currentHour =
-    hasNow && current.columns.some(({ day }) => calendarDayKey(day) === todayKey)
-      ? today.getHours()
-      : undefined;
-  const currentTime = hasNow
-    ? t("calendarUi.schedule.currentTime", {
-        time: formatters.clock.format(
-          new Date(Date.UTC(2024, 0, 1, today.getHours(), today.getMinutes())),
-        ),
-      })
-    : undefined;
+  const currentTime = t("calendarUi.schedule.currentTime", {
+    time: formatters.clock.format(
+      new Date(Date.UTC(2024, 0, 1, today.getHours(), today.getMinutes())),
+    ),
+  });
 
   return (
     <ScrollArea
@@ -129,24 +119,16 @@ export function CalendarWeek({
         <div
           ref={bodyRef}
           className="calendar-week__body"
-          style={{ "--calendar-hour-count": hourCount } as CSSProperties}
+          style={{ "--calendar-hour-count": HOURS_IN_DAY } as CSSProperties}
         >
           <div className="calendar-week__hour-stripes" aria-hidden="true">
             {hours.map((hour) => (
-              <div
-                key={hour}
-                className="calendar-week__hour-stripe"
-                data-current={hour === currentHour || undefined}
-              />
+              <div key={hour} className="calendar-week__hour-stripe" />
             ))}
           </div>
           <div className="calendar-week__hours" aria-hidden="true">
             {hours.map((hour) => (
-              <div
-                key={hour}
-                className="calendar-week__hour"
-                data-current={hour === currentHour || undefined}
-              >
+              <div key={hour} className="calendar-week__hour">
                 {formatters.clock.format(new Date(Date.UTC(2024, 0, 1, hour)))}
               </div>
             ))}
@@ -160,15 +142,17 @@ export function CalendarWeek({
               data-week-index={index}
               inert={!(visibleWeeks & (1 << index))}
             >
+              {key === todayWeekKey ? (
+                <div className="calendar-week__now" style={{ insetBlockStart: `${nowPosition}%` }}>
+                  <span className="sr-only">{currentTime}</span>
+                </div>
+              ) : null}
               {columns.map(({ day, tiles }) => (
                 <WeekDayColumn
                   key={calendarDayKey(day)}
                   tiles={tiles}
                   today={calendarDayKey(day) === todayKey}
                   fullDay={formatters.fullDay.format(day)}
-                  currentTime={currentTime}
-                  nowPosition={nowPosition}
-                  percentInTimeline={percentInTimeline}
                   selectedEventId={selectedEventId}
                   onSelectEvent={onSelectEvent}
                 />
@@ -228,9 +212,6 @@ interface WeekDayColumnProps {
   tiles: CalendarWeekColumn["tiles"];
   today: boolean;
   fullDay: string;
-  currentTime: string | undefined;
-  nowPosition: number;
-  percentInTimeline: (minutes: number) => number;
   selectedEventId?: string;
   onSelectEvent: CalendarGridProps["onSelectEvent"];
 }
@@ -239,24 +220,15 @@ function WeekDayColumn({
   tiles,
   today,
   fullDay,
-  currentTime,
-  nowPosition,
-  percentInTimeline,
   selectedEventId,
   onSelectEvent,
 }: Readonly<WeekDayColumnProps>) {
   return (
     <section className="calendar-week__column" aria-label={fullDay} data-today={today || undefined}>
       <div className="calendar-week__timeline">
-        {today && currentTime ? (
-          <div className="calendar-week__now" style={{ insetBlockStart: `${nowPosition}%` }}>
-            <span className="sr-only">{currentTime}</span>
-          </div>
-        ) : null}
         {tiles.map(({ event, start, end, lane, laneCount }) => {
-          const top = Math.max(0, percentInTimeline(start));
-          const bottom = Math.min(100, percentInTimeline(end));
-          if (bottom <= top) return null;
+          const top = percentInTimeline(start);
+          const bottom = percentInTimeline(end);
 
           return (
             <div

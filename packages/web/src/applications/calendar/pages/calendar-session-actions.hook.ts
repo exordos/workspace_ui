@@ -129,6 +129,11 @@ export function useCalendarSessionActions({
     if (dialog?.kind !== "event") return;
     const { id, baseline, draft } = dialog;
     const fields = calendarEventFieldsFromDraft(draft, baseline);
+    if (baseline?.authorId && baseline.authorId !== runtime.owner.userUuid.toLowerCase()) {
+      // Only the organizer can change membership and permissions.
+      delete fields.participantIds;
+      delete fields.participantsCanEdit;
+    }
     const events = runtime.events;
     beginWrite({
       execute:

@@ -10,12 +10,15 @@ export interface CalendarEventFields {
   startsAtUtc: string;
   endsAtUtc: string;
   description: string | null;
+  participantsCanEdit?: boolean;
+  participantIds?: readonly string[];
   location: string | null;
 }
 
 export interface CalendarEventRecord extends CalendarEventFields {
   id: string;
   calendarId: string;
+  authorId?: string;
 }
 
 interface CalendarEventTimes {
@@ -26,11 +29,17 @@ interface CalendarEventTimes {
 export function calendarEventFromDto({
   uuid,
   calendar_uuid,
+  owner_user_uuid,
+  participant_uuids,
+  participants_can_edit,
   payload,
 }: WorkspaceCalendarEventDto): CalendarEventRecord {
   return {
     id: uuid.toLowerCase(),
     calendarId: calendar_uuid.toLowerCase(),
+    authorId: owner_user_uuid?.toLowerCase(),
+    participantsCanEdit: participants_can_edit,
+    participantIds: participant_uuids?.map((id) => id.toLowerCase()),
     title: payload.title,
     startsAtUtc: payload.starts_at,
     endsAtUtc: payload.ends_at,
@@ -97,6 +106,8 @@ export function calendarEventFieldsMatch(a: CalendarEventFields, b: CalendarEven
     a.title === b.title &&
     a.description === b.description &&
     a.location === b.location &&
+    (a.participantsCanEdit ?? false) === (b.participantsCanEdit ?? false) &&
+    (a.participantIds ?? []).join() === (b.participantIds ?? []).join() &&
     compareUtc(a.startsAtUtc, b.startsAtUtc) === 0 &&
     compareUtc(a.endsAtUtc, b.endsAtUtc) === 0
   );

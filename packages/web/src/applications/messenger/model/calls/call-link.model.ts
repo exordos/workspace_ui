@@ -29,6 +29,20 @@ export interface LinkView extends WorkspaceCallView {
   endFailed?: boolean;
 }
 
+export function findCallLinkSession(
+  sessions: readonly WorkspaceAuthSession[],
+  selected: WorkspaceAuthSession,
+  projectId: string | null | undefined,
+) {
+  return sessions.find(
+    (session) =>
+      session.projectId === projectId &&
+      session.userUuid === selected.userUuid &&
+      session.organizationId === selected.organizationId &&
+      session.organizationOrigin === selected.organizationOrigin,
+  );
+}
+
 // A link may use a background project. Token refresh is allowed within the
 // same login, but a delayed request must never use a replacement login.
 export function linkOptions(session: WorkspaceAuthSession, signal?: AbortSignal) {

@@ -80,6 +80,27 @@ function accountEnvelope(
 }
 
 describe("Workspace Calendar realtime", () => {
+  it("accepts a participant snapshot only for its intended project and audience", () => {
+    const snapshot = { ...event, owner_user_uuid: anotherOwnerId, participant_uuids: [userId] };
+    const raw = envelope("event", "updated", snapshot);
+    expect(normalizeWorkspaceRestEvent(raw)).toEqual({
+      type: "calendar",
+      ...owner,
+      kind: "calendar.event.updated",
+      snapshot,
+    });
+    expect(isWorkspaceRealtimeEvent(viaWebSocket(raw))).toBe(true);
+    for (const override of [
+      { participant_uuids: [] },
+      { project_id: anotherOwnerId },
+      { user_uuid: anotherOwnerId },
+    ]) {
+      expect(
+        normalizeWorkspaceRestEvent(envelope("event", "updated", { ...snapshot, ...override })),
+      ).toBeNull();
+    }
+  });
+
   it.each([
     { resource: "calendar", action: "created", snapshot: calendar },
     { resource: "calendar", action: "updated", snapshot: calendar },
