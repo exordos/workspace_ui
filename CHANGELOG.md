@@ -6,6 +6,32 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.0] — 2026-12-21
+
+### Added
+
+- Start calls from a topic, invite people, answer on multiple devices and
+  rejoin a missed call. Keep several calls open and control each one from
+  the sidebar in Messenger, Mail or Calendar.
+- Share reusable call links with project members or allow guests. Open links
+  inside Workspace using the matching project without switching accounts.
+- Invite people to meetings in their personal calendars, choose who can edit
+  the meeting and add a call link.
+
+### Changed
+
+- Calendar displays all 24 hours, highlights today and marks the current time
+  with a horizontal line.
+- The left sidebars in Messenger, Mail and Calendar open at their minimum
+  width and remember your adjustments on this device.
+
+### Compatibility
+
+- Use [Workspace Backend 5.1.0](https://github.com/exordos/workspace_backend/releases/tag/5.1.0)
+  or later for [meeting participants](https://github.com/exordos/workspace_backend/blob/5.1.0/docs/en/calendar_api.md)
+  and [calls](https://github.com/exordos/workspace_backend/blob/5.1.0/docs/calls_api.md).
+  Calling and reusable links require media configuration on the server.
+
 ## [0.14.0] — 2026-12-20
 
 ### Changed
