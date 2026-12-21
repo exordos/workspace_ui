@@ -90,7 +90,7 @@
     "lerna": "9.0.7",
     "lint-staged": "17.7.0",
     "simple-git-hooks": "2.14.0",
-    "tinyexec": "1.2.4",
+    "tinyexec": "1.5.1",
     "typescript": "6.0.3",
     "yaml": "2.9.1"
   },
