@@ -4,6 +4,8 @@
 import type { Locator } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { e2eOrgBasePath } from "./helpers/navigate-messenger";
+import { realtimeCursorStorageKey } from "./helpers/seed-auth";
+import { installWorkspaceReadyRealtime } from "./helpers/workspace-ready-realtime";
 import {
   E2E_STREAM_UUID,
   E2E_TOPIC_UUID,
@@ -47,6 +49,64 @@ async function expectConversationFocusStyle(item: Locator) {
 }
 
 test.describe("Sidebar", () => {
+  test("refreshes a previous release's chat list even with a resumable cursor @mock", async ({
+    authenticatedPage: page,
+  }) => {
+    await installWorkspaceReadyRealtime(page);
+    const sidebar = page.getByRole("navigation", { name: "Chat list" });
+    await page.goto(`${e2eOrgBasePath()}/messenger`);
+    await expect(sidebar.getByRole("link", { name: "General", exact: true })).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (key) => JSON.parse(localStorage.getItem(key) ?? "null")?.epochVersion,
+          realtimeCursorStorageKey(),
+        ),
+      )
+      .toBe(1);
+
+    // The cursor can advance before the full catalog reaches IndexedDB.
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const { openWorkspaceMessengerCacheDb } =
+            await import("/src/shared/lib/workspace-messenger-cache-db.ts");
+          const db = await openWorkspaceMessengerCacheDb();
+          return new Promise<boolean>((resolve, reject) => {
+            const tx = db.transaction("ownerMeta", "readwrite");
+            const request = tx.objectStore("ownerMeta").openCursor();
+            let updated = false;
+            request.onsuccess = () => {
+              const cursor = request.result;
+              if (!cursor?.value.hasCompleteCatalog) return;
+              cursor.update({ ...cursor.value, catalogAppVersion: "previous-release" });
+              updated = true;
+            };
+            tx.oncomplete = () => resolve(updated);
+            tx.onabort = () => reject(tx.error);
+          });
+        }),
+      )
+      .toBe(true);
+
+    await page.route(/\/messenger\/streams\/?(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        json: [
+          ...streamsSuccess(),
+          {
+            ...streamsSuccess()[0]!,
+            uuid: "77777777-7777-4777-8777-777777777777",
+            name: "Project news",
+            last_message_uuid: null,
+          },
+        ],
+      }),
+    );
+    await page.reload();
+    await expect(sidebar.getByRole("link", { name: "Project news", exact: true })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: "General", exact: true })).toBeVisible();
+  });
+
   test("remembers a custom folder and an explicit return to All chats after reload @mock", async ({
     authenticatedPage: page,
   }) => {

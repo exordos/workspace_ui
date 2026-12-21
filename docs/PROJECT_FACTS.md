@@ -58,6 +58,11 @@ Global message times use the bare URN `urn:time:2026-10-13T10:02:00Z` as an expl
 
 ## Backend contracts
 
+The sidebar can show cached chats from an earlier app version while the client
+refreshes streams, topics and folders. Only a complete snapshot saved by the
+current version can resume from the saved event cursor without that refresh.
+Partial cache writes preserve the version of the last complete snapshot.
+
 A topic lookup can return a different canonical UUID and stream after a rename,
 merge or move. `workspace-conversation-opening` shares one request lifecycle for
 missing topic routes and clicked topic URNs; known topics use their current catalog

@@ -192,6 +192,51 @@ afterEach(async () => {
 });
 
 describe("messenger cache", () => {
+  async function setCachedCatalogVersion(catalogAppVersion?: string) {
+    const db = await openWorkspaceMessengerCacheDb();
+    const { ownerMeta } = await readMessengerCatalogCache(OWNER_KEY);
+    const tx = db.transaction("ownerMeta", "readwrite");
+    tx.objectStore("ownerMeta").put({ ...ownerMeta, catalogAppVersion });
+  }
+
+  it("refreshes an empty legacy catalog but can resume from a fresh empty snapshot", async () => {
+    const payload = createEmptyPayload();
+    await writeMessengerCatalogPayloadCache(OWNER_KEY, payload, { completeCatalog: true });
+    await setCachedCatalogVersion();
+    await expect(readMessengerCatalogPayloadCache(OWNER_KEY)).resolves.toBeNull();
+
+    await writeMessengerCatalogPayloadCache(OWNER_KEY, payload, { completeCatalog: true });
+    await expect(readMessengerCatalogPayloadCache(OWNER_KEY)).resolves.toMatchObject({
+      hasCompleteCatalog: true,
+      payload,
+    });
+  });
+
+  it.each([undefined, "previous-release"])(
+    "keeps catalog %s visible but refreshes it before resuming",
+    async (catalogAppVersion) => {
+      const payload = { ...createEmptyPayload(), streams: [createStream()] };
+      await writeMessengerCatalogPayloadCache(OWNER_KEY, payload, { completeCatalog: true });
+      await writeMessengerCatalogPayloadCache(OTHER_OWNER_KEY, payload, { completeCatalog: true });
+      await setCachedCatalogVersion(catalogAppVersion);
+
+      await writeMessengerCatalogPayloadCache(OWNER_KEY, payload);
+      expect(await readMessengerCatalogPayloadCache(OWNER_KEY)).toMatchObject({
+        hasCompleteCatalog: false,
+        payload: { streams: [{ uuid: STREAM_UUID }] },
+      });
+      await expect(readMessengerCatalogPayloadCache(OTHER_OWNER_KEY)).resolves.toMatchObject({
+        hasCompleteCatalog: true,
+      });
+
+      await writeMessengerCatalogPayloadCache(OWNER_KEY, payload, { completeCatalog: true });
+      await writeMessengerCatalogPayloadCache(OWNER_KEY, payload);
+      await expect(readMessengerCatalogPayloadCache(OWNER_KEY)).resolves.toMatchObject({
+        hasCompleteCatalog: true,
+      });
+    },
+  );
+
   it("restores stream color from the catalog cache", async () => {
     await writeMessengerCatalogPayloadCache(OWNER_KEY, {
       ...createEmptyPayload(),
