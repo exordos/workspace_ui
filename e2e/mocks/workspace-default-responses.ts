@@ -37,7 +37,6 @@ export function serverSettingsSuccess() {
     realm_icon: "",
     realm_description: "",
     realm_web_public_access_enabled: false,
-    meet_url: "",
     external_authentication_methods: [],
     realm_uri: E2E_ORGANIZATION_ORIGIN,
   };

@@ -11,7 +11,6 @@
 import { useSidebarConfigStore } from "~/applications/messenger/features/sidebar/sidebar-config.model";
 import { readChatCatalogDiagnostics } from "~/applications/messenger/model/chats/chats";
 import { readActiveMessageIndex } from "~/applications/messenger/model/messages/messages-consumers";
-import { useCallParticipantsStore } from "~/entities/call/call.model";
 import { useThemeStore } from "~/entities/theme/theme.model";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { t, setLocale, getLocale, getSupportedLocales } from "~/i18n/i18n";
@@ -40,7 +39,6 @@ interface DevTools {
     workspaceAuth: typeof useWorkspaceAuthStore;
     theme: typeof useThemeStore;
     sidebar: typeof useSidebarConfigStore;
-    callParticipants: typeof useCallParticipantsStore;
   };
   env: typeof env;
   perf: typeof perf;
@@ -102,7 +100,6 @@ export function installDevTools(): void {
       workspaceAuth: useWorkspaceAuthStore,
       theme: useThemeStore,
       sidebar: useSidebarConfigStore,
-      callParticipants: useCallParticipantsStore,
     },
 
     env,
@@ -152,7 +149,7 @@ Log scopes: app, api, realtime, connection-health, action, store:<name>, trace:*
   __dev__.i18n.setLocale("en")
   __dev__.perf.startTimer("label")
 
-Stores: messenger, messages, users, workspaceAuth, theme, sidebar, callParticipants
+Stores: messenger, messages, users, workspaceAuth, theme, sidebar
       `);
       /* eslint-enable no-console */
     },

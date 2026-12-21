@@ -16,7 +16,7 @@ import {
 } from "~/features/theme-picker/theme-picker.model";
 import type { AvailablePalette } from "~/features/theme-picker/theme-picker.types";
 import { useTranslation } from "~/i18n/i18n";
-import { isElectron, isElectronDarwin } from "~/shared/lib/electron";
+import { isElectronDarwin } from "~/shared/lib/electron";
 import { playNotificationSound } from "~/shared/lib/notification-sound";
 import type { ThemeMode } from "~/shared/lib/themes/tokens";
 import type { IconName } from "~/shared/ui/icon";
@@ -179,8 +179,6 @@ export function RightPanelUserSettings({
   const setNotificationSound = useSettingsStore((s) => s.setNotificationSound);
   const dockBounceEnabled = useSettingsStore((s) => s.dockBounceEnabled);
   const setDockBounceEnabled = useSettingsStore((s) => s.setDockBounceEnabled);
-  const openCallsInSeparateWindow = useSettingsStore((s) => s.openCallsInSeparateWindow);
-  const setOpenCallsInSeparateWindow = useSettingsStore((s) => s.setOpenCallsInSeparateWindow);
   const setLanguage = useSettingsStore((s) => s.setLanguage);
   const authIdleTimeout = useSettingsStore((s) => s.authIdleTimeout);
   const setAuthIdleTimeout = useSettingsStore((s) => s.setAuthIdleTimeout);
@@ -313,15 +311,6 @@ export function RightPanelUserSettings({
               checked={dockBounceEnabled}
               onChange={setDockBounceEnabled}
               testId="right-panel-settings-dock-bounce"
-            />
-          ) : null}
-
-          {isElectron() ? (
-            <SettingsSwitchRow
-              label={t("settings.openCallsInSeparateWindow")}
-              icon="phone"
-              checked={openCallsInSeparateWindow}
-              onChange={setOpenCallsInSeparateWindow}
             />
           ) : null}
 

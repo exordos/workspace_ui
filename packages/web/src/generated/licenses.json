@@ -1428,34 +1428,6 @@
     "publisher": ""
   },
   {
-    "name": "@jitsi/electron-sdk",
-    "version": "10.0.8",
-    "license": "Apache-2.0",
-    "repository": "https://github.com/jitsi/jitsi-meet-electron-sdk",
-    "publisher": ""
-  },
-  {
-    "name": "@jitsi/logger",
-    "version": "2.1.1",
-    "license": "Apache-2.0",
-    "repository": "https://github.com/jitsi/jitsi-meet-logger",
-    "publisher": "Hristo Terezov"
-  },
-  {
-    "name": "@jitsi/react-sdk",
-    "version": "1.4.4",
-    "license": "Apache-2.0",
-    "repository": "https://github.com/jitsi/jitsi-meet-web-sdk",
-    "publisher": ""
-  },
-  {
-    "name": "@jitsi/robotjs",
-    "version": "0.6.24",
-    "license": "MIT",
-    "repository": "https://github.com/jitsi/robotjs",
-    "publisher": "Jason Stallings"
-  },
-  {
     "name": "@joshwooding/vite-plugin-react-docgen-typescript",
     "version": "0.7.0",
     "license": "MIT",
@@ -6790,13 +6762,6 @@
     "publisher": "Tim Perry"
   },
   {
-    "name": "loose-envify",
-    "version": "1.4.0",
-    "license": "MIT",
-    "repository": "https://github.com/zertosh/loose-envify",
-    "publisher": "Andres Suarez"
-  },
-  {
     "name": "loupe",
     "version": "3.2.1",
     "license": "MIT",
@@ -7406,13 +7371,6 @@
     "publisher": "Lukas Geiger"
   },
   {
-    "name": "node-addon-api",
-    "version": "8.9.2",
-    "license": "MIT",
-    "repository": "https://github.com/nodejs/node-addon-api",
-    "publisher": ""
-  },
-  {
     "name": "node-api-version",
     "version": "0.2.1",
     "license": "MIT",
@@ -7425,13 +7383,6 @@
     "license": "MIT",
     "repository": "https://github.com/nodejs/node-gyp",
     "publisher": "Nathan Rajlich"
-  },
-  {
-    "name": "node-gyp-build",
-    "version": "4.8.4",
-    "license": "MIT",
-    "repository": "https://github.com/prebuild/node-gyp-build",
-    "publisher": "Mathias Buus"
   },
   {
     "name": "node-int64",
@@ -7579,13 +7530,6 @@
     "license": "MIT",
     "repository": "https://github.com/nrwl/nx",
     "publisher": "Victor Savkin"
-  },
-  {
-    "name": "object-assign",
-    "version": "4.1.1",
-    "license": "MIT",
-    "repository": "https://github.com/sindresorhus/object-assign",
-    "publisher": "Sindre Sorhus"
   },
   {
     "name": "object-inspect",
@@ -8113,13 +8057,6 @@
     "publisher": ""
   },
   {
-    "name": "postis",
-    "version": "2.2.0",
-    "license": "MIT",
-    "repository": "https://github.com/adtile/postis",
-    "publisher": "Adtile Technologies Inc."
-  },
-  {
     "name": "postject",
     "version": "1.0.0-alpha.6",
     "license": "MIT",
@@ -8246,13 +8183,6 @@
     "publisher": "GitHub Inc."
   },
   {
-    "name": "prop-types",
-    "version": "15.8.1",
-    "license": "MIT",
-    "repository": "https://github.com/facebook/prop-types",
-    "publisher": ""
-  },
-  {
     "name": "proper-lockfile",
     "version": "4.1.2",
     "license": "MIT",
@@ -8330,13 +8260,6 @@
     "publisher": "Alex Reardon"
   },
   {
-    "name": "re-resizable",
-    "version": "6.11.3",
-    "license": "MIT",
-    "repository": "https://github.com/bokuweb/react-resizable-box",
-    "publisher": "bokuweb"
-  },
-  {
     "name": "react",
     "version": "19.3.1",
     "license": "MIT",
@@ -8366,13 +8289,6 @@
   },
   {
     "name": "react-is",
-    "version": "16.13.1",
-    "license": "MIT",
-    "repository": "https://github.com/facebook/react",
-    "publisher": ""
-  },
-  {
-    "name": "react-is",
     "version": "17.0.2",
     "license": "MIT",
     "repository": "https://github.com/facebook/react",
@@ -8398,13 +8314,6 @@
     "license": "MIT",
     "repository": "https://github.com/theKashey/react-remove-scroll-bar",
     "publisher": "Anton Korzunov"
-  },
-  {
-    "name": "react-rnd",
-    "version": "10.5.6",
-    "license": "MIT",
-    "repository": "https://github.com/bokuweb/react-rnd",
-    "publisher": "bokuweb"
   },
   {
     "name": "react-router",
@@ -9683,13 +9592,6 @@
   {
     "name": "tslib",
     "version": "2.8.1",
-    "license": "0BSD",
-    "repository": "https://github.com/Microsoft/tslib",
-    "publisher": "Microsoft Corp."
-  },
-  {
-    "name": "tslib",
-    "version": "2.9.1",
     "license": "0BSD",
     "repository": "https://github.com/Microsoft/tslib",
     "publisher": "Microsoft Corp."

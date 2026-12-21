@@ -183,7 +183,7 @@ export function WorkspaceCallDialog({
       : [];
   const count = (room?.participants.length ?? 0) + ringing.length;
   const opener = useRef<HTMLElement | null>(null);
-  const canRetry = error !== "ended" && error !== "access" && error !== "busy";
+  const canRetry = error !== "ended" && error !== "access";
   return (
     <AppDialogShell
       open

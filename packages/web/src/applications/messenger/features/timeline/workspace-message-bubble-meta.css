@@ -33,7 +33,6 @@
 
   &[data-bookmark-position="block"] {
     & [data-workspace-call-card] > :first-child,
-    & > [data-workspace-jitsi-card] > :first-child,
     & > [data-encrypted-message-placeholder],
     & .workspace-poll-container > :first-child > .workspace-poll-question-title,
     & > [data-message-body] > :first-child {

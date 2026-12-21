@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   restartOwner: vi.fn(() => Promise.resolve()),
   startPresence: vi.fn(),
   stopPresence: vi.fn(),
-  fetchSettings: vi.fn(() => Promise.resolve({ meet_url: null })),
+  fetchSettings: vi.fn(() => Promise.resolve({})),
   useHasUserForOwner: vi.fn(),
 }));
 
@@ -65,7 +65,7 @@ it("stops established session hosts and rejects new work while keeping IAM sessi
   );
   expect(mocks.update).toHaveBeenCalledOnce();
   expect(mocks.startPresence).toHaveBeenCalledOnce();
-  expect(mocks.fetchSettings).toHaveBeenCalledOnce();
+  expect(mocks.fetchSettings).not.toHaveBeenCalled();
 
   act(() => prepareWorkspaceColdStart());
   expect(useWorkspaceAuthStore.getState().getCurrentRuntimeContext()).toBeNull();
@@ -78,6 +78,6 @@ it("stops established session hosts and rejects new work while keeping IAM sessi
   result.current();
   expect(mocks.update).toHaveBeenCalledOnce();
   expect(mocks.startPresence).toHaveBeenCalledOnce();
-  expect(mocks.fetchSettings).toHaveBeenCalledOnce();
+  expect(mocks.fetchSettings).not.toHaveBeenCalled();
   expect(mocks.restartOwner).not.toHaveBeenCalled();
 });

@@ -47,8 +47,6 @@ export interface WorkspaceMessageMediaGalleryOpenRequest {
 }
 
 export interface WorkspaceMessageListActions {
-  jitsiServerBaseUrl?: string | null;
-  jitsiLocationName?: string | null;
   getKeyRequestActions?: (
     message: MessengerMessage,
   ) => readonly { label: string; onClick: () => void; disabled?: boolean }[];
@@ -70,7 +68,6 @@ export interface WorkspaceMessageListActions {
   onOpenWorkspaceReference?: (reference: WorkspaceMessageConversationReference) => void;
   onOpenAuthorProfile?: (userUuid: MessengerUuid) => void;
   onMentionAuthor?: (userUuid: MessengerUuid) => void;
-  onOpenJitsiCall?: (url: string, locationName?: string) => void;
   onToggleMessageSelection?: (messageUuid: MessengerUuid) => void;
   onEditMessage?: (messageUuid: MessengerUuid) => void;
   onRequestDeleteMessage?: (messageUuid: MessengerUuid) => void;

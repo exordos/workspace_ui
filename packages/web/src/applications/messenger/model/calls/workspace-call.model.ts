@@ -5,7 +5,6 @@ import {
   workspaceAuthLoginId,
   type WorkspaceAuthSession,
 } from "~/entities/workspace-auth/workspace-auth.model";
-import { useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
 import { t } from "~/i18n/i18n";
 import {
   isWorkspaceRuntimeRequestInvalidated,
@@ -36,7 +35,7 @@ interface CallRequest {
   readonly title?: string;
 }
 
-export type CallError = "ended" | "access" | "unavailable" | "disconnected" | "busy" | "failed";
+export type CallError = "ended" | "access" | "unavailable" | "disconnected" | "failed";
 
 export interface WorkspaceCallView extends CallRequest {
   ownerKey: string;
@@ -54,13 +53,6 @@ export const useWorkspaceCall = create<{
   background: readonly WorkspaceCallView[];
   minimized: boolean;
 }>(() => ({ call: null, background: [], minimized: false }));
-
-// Incoming legacy calls bypass the chat header. Cover pending and minimized
-// native rooms, including invites already visible when the first one opens.
-useWorkspaceCall.subscribe(({ call }, previous) => {
-  if (Boolean(call) === Boolean(previous.call)) return;
-  useJitsiCallStore.setState({ nativeCallActive: Boolean(call), incomingInvite: null });
-});
 
 const getRuntime = () => useWorkspaceAuthStore.getState().getCurrentRuntimeContext();
 
@@ -306,10 +298,6 @@ function createSession(
 
   async function start() {
     if (!current()) return;
-    if (useJitsiCallStore.getState().activeCall) {
-      fail("busy");
-      return;
-    }
     show({});
     try {
       if (linkId) {

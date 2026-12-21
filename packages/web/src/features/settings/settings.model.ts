@@ -47,7 +47,6 @@ function createDefaultSettings(): AppSettings {
     messengerSidebarSortMode: "last_message",
     notificationSound: "default",
     dockBounceEnabled: true,
-    openCallsInSeparateWindow: true,
     language: resolveBrowserLanguage(),
     folderRailLayout: "vertical",
     showSystemFolders: true,
@@ -68,7 +67,6 @@ const FALLBACK_SETTINGS: Omit<AppSettings, "language"> = {
   messengerSidebarSortMode: "last_message",
   notificationSound: "default",
   dockBounceEnabled: true,
-  openCallsInSeparateWindow: DEFAULT_SETTINGS.openCallsInSeparateWindow,
   folderRailLayout: "horizontal",
   showSystemFolders: true,
   chatListDensity: "standard",
@@ -138,10 +136,6 @@ function parseSettings(value: unknown): AppSettings {
       typeof parsed.dockBounceEnabled === "boolean"
         ? parsed.dockBounceEnabled
         : DEFAULT_SETTINGS.dockBounceEnabled,
-    openCallsInSeparateWindow:
-      typeof parsed.openCallsInSeparateWindow === "boolean"
-        ? parsed.openCallsInSeparateWindow
-        : DEFAULT_SETTINGS.openCallsInSeparateWindow,
     language,
     folderRailLayout: resolveFolderRailLayout(parsed.folderRailLayout),
     showSystemFolders: resolveShowSystemFolders(parsed.showSystemFolders),
@@ -168,7 +162,6 @@ interface SettingsState extends AppSettings {
   setMessengerSidebarSortMode: (sortMode: MessengerSidebarSortMode) => void;
   setNotificationSound: (sound: NotificationSound) => void;
   setDockBounceEnabled: (enabled: boolean) => void;
-  setOpenCallsInSeparateWindow: (enabled: boolean) => void;
   setLanguage: (language: AppLanguage) => void;
   setFolderRailLayout: (layout: FolderRailLayout) => void;
   setShowSystemFolders: (enabled: boolean) => void;
@@ -211,11 +204,6 @@ export const useSettingsStore = create<SettingsState>(() => ({
   setDockBounceEnabled(dockBounceEnabled) {
     logStoreAction("settings", "setDockBounceEnabled", { dockBounceEnabled });
     updateSettings({ dockBounceEnabled });
-  },
-
-  setOpenCallsInSeparateWindow(openCallsInSeparateWindow) {
-    logStoreAction("settings", "setOpenCallsInSeparateWindow", { openCallsInSeparateWindow });
-    updateSettings({ openCallsInSeparateWindow });
   },
 
   setLanguage(language) {

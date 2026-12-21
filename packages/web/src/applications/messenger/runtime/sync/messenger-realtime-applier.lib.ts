@@ -152,12 +152,6 @@ export interface MessengerRealtimeApplierOptions {
   getModel?: (ownerKey: string) => MessengerRealtimeOwnerModel | null;
   requireOwnerCatalog?: boolean; // Reject Messenger mutations until this owner has its mandatory catalog.
   cache?: MessengerRealtimeCacheWriter;
-  onMessageCreated?: (
-    ownerKey: string,
-    message: MessengerMessage,
-    stream: MessengerStream | null,
-    context: WorkspaceRealtimeEventContext,
-  ) => void | Promise<void>;
   onMessageDeleted?: (
     ownerKey: string,
     message: MessengerDeletedMessage,
@@ -476,7 +470,6 @@ function applyMessageRealtimeEvent(
 
   const store = model.catalog.getState();
   const message = applyMessengerReadBoundary(adaptMessengerMessage(event.message), ownerKey);
-  const stream = store.streamsById[message.streamUuid] ?? null;
   if (event.kind === "message.updated") {
     const accepted = acceptMessageUpdate({
       source: "realtime",
@@ -520,15 +513,6 @@ function applyMessageRealtimeEvent(
   if (!shouldProject()) return { cacheWrite: undefined, shouldProject };
 
   const cacheWrite = writeRealtimeMessagePageCache(cache, ownerKey, message, shouldProject);
-  if (
-    shouldProject() &&
-    context.notificationsEnabled === true &&
-    options.onMessageCreated != null
-  ) {
-    void writeRealtimeCacheBestEffort(() =>
-      options.onMessageCreated?.(ownerKey, message, stream, context),
-    );
-  }
   return { cacheWrite, shouldProject };
 }
 

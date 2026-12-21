@@ -1,5 +1,4 @@
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import {
   app,
   autoUpdater as nativeAutoUpdater,
@@ -16,7 +15,6 @@ import {
   ipcMain,
   powerMonitor,
 } from "electron";
-import { setupScreenSharingMain } from "@jitsi/electron-sdk/main";
 import { autoUpdater, DebUpdater, RpmUpdater } from "electron-updater";
 import {
   APP_DISPLAY_NAME,
@@ -33,7 +31,6 @@ import {
   isSafeDeeplinkRoute,
   resolveNotificationClickRoute,
 } from "./deeplink-route.lib";
-import { registerJitsiCallWindow } from "./jitsi-call-window";
 import { relaunchAfterLinuxPackageUpdate } from "./linux-package-update-relaunch.lib";
 import { getShellContentSecurityPolicy } from "./security-policy.lib";
 import { createUnreadDotOverlaySvg } from "./unread-indicator.lib";
@@ -114,10 +111,6 @@ let trayIconNormal: Electron.NativeImage | null = null;
 let trayIconUnread: Electron.NativeImage | null = null;
 let dockIconNormal: Electron.NativeImage | null = null;
 let dockIconUnread: Electron.NativeImage | null = null;
-let callPowerSaveBlockerId: number | null = null;
-let activeCallRoom: string | null = null;
-let activeCallSource: Electron.WebContents | null = null;
-let jitsiCallWindow: ReturnType<typeof registerJitsiCallWindow> | null = null;
 
 const LOG_DIR_NAME = "workspace_logs";
 const LOG_FILE_NAME = "workspace.log";
@@ -371,11 +364,6 @@ function createWindow(): void {
     }),
   });
 
-  // The SDK owns the desktop source picker and the getDisplayMedia response.
-  // Install it before loading the renderer so Jitsi can use the bridge from its
-  // first iframe API session.
-  setupScreenSharingMain(mainWindow, APP_DISPLAY_NAME, APP_ID);
-
   if (process.platform !== "darwin") {
     // The menu bar only repeats the tray menu and the window controls, so keep it
     // out of the frame. The menu itself stays registered — that is what binds the
@@ -388,17 +376,11 @@ function createWindow(): void {
   }
 
   const contents = mainWindow.webContents;
-  const endRendererCall = () => {
-    jitsiCallWindow?.close();
-    endCallOsState(contents);
-  };
   deepLinkDelivery.setReady(false);
   contents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
     if (!isMainFrame || isInPlace) return;
     deepLinkDelivery.setReady(false);
-    endRendererCall();
   });
-  contents.on("render-process-gone", endRendererCall);
 
   mainWindow.once("ready-to-show", () => {
     mainWindow?.show();
@@ -476,7 +458,6 @@ function createWindow(): void {
   }
 
   mainWindow.on("closed", () => {
-    endRendererCall();
     mainWindow = null;
   });
 }
@@ -683,9 +664,9 @@ function ensureDarwinDockIcons(): void {
   dockIconUnread = loadDockIconFromFile(resolveDockIconFileName(true));
 }
 
-/** macOS Dock: small dot on app icon; no text in the system badge (except during calls). */
+/** macOS Dock: small dot on app icon; no text in the system badge. */
 function updateDarwinDockUnread(hasUnread: boolean): void {
-  if (process.platform !== "darwin" || activeCallRoom != null) return;
+  if (process.platform !== "darwin") return;
 
   ensureDarwinDockIcons();
   app.dock?.setBadge("");
@@ -819,7 +800,6 @@ function quitApplication(): void {
 app.on("before-quit", () => {
   isQuitting = true;
   updateInstallPending = false;
-  jitsiCallWindow?.close();
 });
 
 app.on("activate", () => {
@@ -956,9 +936,7 @@ function buildNativeMenu(): void {
 
 /**
  * Shell CSP must apply only to our SPA (Vite dev server or packaged `file:` assets).
- * If we set it on every response, cross-origin documents (e.g. Jitsi Meet in an iframe)
- * inherit `script-src 'self'` where `'self'` is the app origin — inline scripts on the
- * Meet page break. Third-party pages keep their own CSP from the network response.
+ * Third-party documents keep their own CSP from the network response.
  */
 function shouldApplyShellContentSecurityPolicy(requestUrl: string): boolean {
   if (IS_DEV) {
@@ -1004,59 +982,13 @@ function configureSecurityPolicy(): void {
     });
   });
 
-  session.defaultSession.setPermissionRequestHandler(
-    (webContents, permission, callback, details) => {
-      if (permission === "display-capture") {
-        callback(isAllowedJitsiDisplayCaptureRequest(webContents, details));
-        return;
-      }
-
-      callback(allowedPermissions.has(permission));
-    },
-  );
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    callback(allowedPermissions.has(permission));
+  });
 
   session.defaultSession.setPermissionCheckHandler((_webContents, permission) =>
     allowedPermissions.has(permission),
   );
-}
-
-/**
- * Display capture is requested by the Jitsi child frame, never by our shell.
- * Keep this scoped to the current window and an active secure child frame so
- * arbitrary web content cannot inherit desktop capture access.
- */
-function isAllowedJitsiDisplayCaptureRequest(
-  webContents: Electron.WebContents | null,
-  details: {
-    isMainFrame: boolean;
-    requestingUrl: string;
-  },
-): boolean {
-  if (mainWindow == null || webContents !== mainWindow.webContents || details.isMainFrame) {
-    return false;
-  }
-
-  try {
-    const requestingUrl = new URL(details.requestingUrl);
-    if (requestingUrl.protocol !== "https:") return false;
-
-    return webContents.mainFrame.framesInSubtree.some(
-      (frame) =>
-        frame !== webContents.mainFrame &&
-        !frame.detached &&
-        getUrlOrigin(frame.url) === requestingUrl.origin,
-    );
-  } catch {
-    return false;
-  }
-}
-
-function getUrlOrigin(value: string): string | null {
-  try {
-    return new URL(value).origin;
-  } catch {
-    return null;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1064,22 +996,6 @@ function getUrlOrigin(value: string): string | null {
 // ---------------------------------------------------------------------------
 
 function registerIpcHandlers(): void {
-  jitsiCallWindow = registerJitsiCallWindow({
-    getMainWebContents: () => (isQuitting ? null : (mainWindow?.webContents ?? null)),
-    pageUrl: IS_DEV
-      ? new URL("/jitsi-call.html", DEV_SERVER_URL).href
-      : pathToFileURL(path.join(getWebRoot(), "jitsi-call.html")).href,
-    mainPageUrl: IS_DEV
-      ? new URL(DEV_SERVER_URL).href
-      : pathToFileURL(path.join(getWebRoot(), "index.html")).href,
-    preloadPath: path.join(__dirname, "jitsi-call-window-preload.js"),
-    appName: APP_DISPLAY_NAME,
-    isDev: IS_DEV,
-    icon: process.platform === "linux" ? getIconPath("icon.png") : undefined,
-    isSafeExternalUrl,
-    onWindowDestroyed: endCallOsState,
-  });
-
   ipcMain.on("deeplink:ready", (event, ready: unknown) => {
     if (event.sender !== mainWindow?.webContents) return;
     deepLinkDelivery.setReady(ready === true);
@@ -1312,8 +1228,6 @@ function registerIpcHandlers(): void {
     };
   });
 
-  registerCallOsStateHandlers();
-
   // Updater (skipped when built with ELECTRON_DISABLE_AUTO_UPDATE=1)
   ipcMain.on("updater:check", () => {
     if (!APP_UPDATES_ENABLED || isQuitting) return;
@@ -1324,77 +1238,6 @@ function registerIpcHandlers(): void {
     if (!APP_UPDATES_ENABLED || isQuitting) return;
     appUpdateDialogFlow.installFromRenderer();
   });
-}
-
-// ---------------------------------------------------------------------------
-// Call state — OS awareness
-// ---------------------------------------------------------------------------
-
-function registerCallOsStateHandlers(): void {
-  ipcMain.on("call:start", (event, data?: { room?: string; participants?: number }) => {
-    if (isQuitting || !jitsiCallWindow) return;
-    if (!jitsiCallWindow.isMainSender(event) && !jitsiCallWindow.isCallSender(event)) return;
-
-    const room =
-      typeof data?.room === "string"
-        ? data.room.replace(/[\x00-\x1f\x7f]/g, "").slice(0, 128) || "Call"
-        : "Call";
-    activeCallRoom = room;
-    activeCallSource = event.sender;
-
-    if (callPowerSaveBlockerId == null) {
-      const { powerSaveBlocker } = require("electron") as typeof import("electron");
-      callPowerSaveBlockerId = powerSaveBlocker.start("prevent-display-sleep");
-    }
-
-    tray?.setToolTip(`${app.getName()} — In call: ${activeCallRoom}`);
-
-    if (process.platform === "darwin") {
-      if (dockIconNormal != null) {
-        app.dock?.setIcon(dockIconNormal);
-      }
-      app.dock?.setBadge("📞");
-    }
-  });
-
-  ipcMain.on("call:end", (event) => {
-    if (event.senderFrame === event.sender.mainFrame) endCallOsState(event.sender);
-  });
-
-  ipcMain.on("call:update", (event, data?: { participants?: number }) => {
-    if (
-      event.sender !== activeCallSource ||
-      event.senderFrame !== event.sender.mainFrame ||
-      activeCallRoom == null
-    ) {
-      return;
-    }
-    const participants =
-      typeof data?.participants === "number" && Number.isFinite(data.participants)
-        ? Math.max(0, Math.floor(data.participants))
-        : 0;
-    tray?.setToolTip(
-      `${app.getName()} — In call: ${activeCallRoom} (${participants} participants)`,
-    );
-  });
-}
-
-function endCallOsState(source: Electron.WebContents): void {
-  if (source !== activeCallSource) return;
-  activeCallSource = null;
-  activeCallRoom = null;
-
-  if (callPowerSaveBlockerId != null) {
-    const { powerSaveBlocker } = require("electron") as typeof import("electron");
-    powerSaveBlocker.stop(callPowerSaveBlockerId);
-    callPowerSaveBlockerId = null;
-  }
-
-  tray?.setToolTip(app.getName());
-
-  if (process.platform === "darwin") {
-    updateDarwinDockUnread(currentBadgeCount > 0);
-  }
 }
 
 // ---------------------------------------------------------------------------

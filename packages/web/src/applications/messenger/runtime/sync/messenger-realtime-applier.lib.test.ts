@@ -512,10 +512,8 @@ describe("messenger realtime owner applier", () => {
       useWorkspaceMessageStore.getState().setOwner(context.ownerKey, false);
       const writeCreatedMessages = vi.fn();
       const writeRealtimeCursor = vi.fn();
-      const onMessageCreated = vi.fn();
       const applier = createSelectedModelApplier({
         cache: { writeCreatedMessages, writeRealtimeCursor },
-        onMessageCreated,
       });
       await applyStreamAndTopicSnapshot(applier, context);
       writeRealtimeCursor.mockClear();
@@ -584,7 +582,6 @@ describe("messenger realtime owner applier", () => {
         useMessengerOutboxStore.getState().outgoingMessagesByPlacementUuid[receipt.uuid],
       ).toBeUndefined();
       expect(readProjection()).toBe(previousProjection);
-      expect(onMessageCreated).not.toHaveBeenCalled();
       expect(useMessengerStore.getState().lastEpochVersion).toBe(event.epoch_version);
     },
   );
@@ -657,8 +654,7 @@ describe("messenger realtime owner applier", () => {
       patchCachedMessage: vi.fn(),
       writeRealtimeCursor: vi.fn(),
     };
-    const onMessageCreated = vi.fn();
-    const applier = createSelectedModelApplier({ cache, onMessageCreated });
+    const applier = createSelectedModelApplier({ cache });
     useMessengerStore.getState().startBootstrap(context.ownerKey);
 
     for (const [uuid, createdAt] of [
@@ -692,7 +688,6 @@ describe("messenger realtime owner applier", () => {
       messages: [messageState.messagesById[MESSAGE_A]!, messageState.messagesById[MESSAGE_B]!],
       markers: { beforePageMarker: null, afterPageMarker: null },
     });
-    onMessageCreated.mockClear();
 
     applier.applyEvent(
       {
@@ -721,7 +716,6 @@ describe("messenger realtime owner applier", () => {
       expect.objectContaining({ messageUuid: MESSAGE_B, epochVersion: 12 }),
       expect.any(Function),
     );
-    expect(onMessageCreated).not.toHaveBeenCalled();
   });
 
   it("waits for message cache writes and the durable cursor before completing an event", async () => {
@@ -2038,76 +2032,9 @@ describe("messenger realtime owner applier", () => {
     },
   );
 
-  it("emits message created callback with stream context for incoming DM call detection", async () => {
-    const context = createContext();
-    const ownerKey = context.ownerKey;
-    const onMessageCreated = vi.fn();
-    const applier = createSelectedModelApplier({ onMessageCreated });
-    useMessengerStore.getState().startBootstrap(ownerKey);
-    await applyStreamAndTopicSnapshot(applier, context, {
-      stream: {
-        private: true,
-        invite_only: true,
-        direct_user_uuid: USER_B,
-      },
-    });
-
-    applier.applyEvent(
-      {
-        epoch_version: 11,
-        type: "message",
-        message: createMessageDto({
-          author_uuid: USER_B,
-          is_own: false,
-          payload: {
-            kind: "markdown",
-            content: "https://meet.workspace.example.com/workspace-room-1",
-          },
-        }),
-      },
-      context,
-    );
-    applier.applyEvent(
-      {
-        epoch_version: 12,
-        type: "message",
-        kind: "message.updated",
-        message: createMessageDto({
-          author_uuid: USER_B,
-          is_own: false,
-          payload: {
-            kind: "markdown",
-            content: "https://meet.workspace.example.com/workspace-room-2",
-          },
-        }),
-      },
-      context,
-    );
-
-    expect(onMessageCreated).toHaveBeenCalledTimes(1);
-    expect(onMessageCreated).toHaveBeenCalledWith(
-      ownerKey,
-      expect.objectContaining({
-        uuid: MESSAGE_A,
-        authorUuid: USER_B,
-        payload: {
-          kind: "markdown",
-          content: "https://meet.workspace.example.com/workspace-room-1",
-        },
-      }),
-      expect.objectContaining({
-        uuid: STREAM_A,
-        isPrivate: true,
-        directUserUuid: USER_B,
-      }),
-      context,
-    );
-  });
-
-  it("does not run message-created side effects before realtime is ready", () => {
+  it("stores incoming messages before notifications are enabled", () => {
     const context = createContext(createOwner(), { notificationsEnabled: false });
-    const onMessageCreated = vi.fn();
-    const applier = createSelectedModelApplier({ onMessageCreated });
+    const applier = createSelectedModelApplier();
     useMessengerStore.getState().startBootstrap(context.ownerKey);
 
     applier.applyEvent(
@@ -2120,7 +2047,6 @@ describe("messenger realtime owner applier", () => {
     );
 
     expect(useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]).toBeDefined();
-    expect(onMessageCreated).not.toHaveBeenCalled();
   });
 
   it("stores delayed live message bodies without extending an unloaded window", async () => {

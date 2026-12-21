@@ -21,17 +21,12 @@ import {
   workspaceAuthSessionIncarnation,
   type WorkspaceAuthSession,
 } from "~/entities/workspace-auth/workspace-auth.model";
-import { useWorkspaceJitsiSettingsStore } from "~/features/jitsi-call/jitsi-call-settings.model";
-import { useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
-import { buildWorkspaceIncomingDmCallInvite } from "~/features/jitsi-call/workspace-jitsi-incoming-call.lib";
-import { readActiveUser, readActiveUsers } from "~/modules/users/users";
+import { readActiveUser } from "~/modules/users/users";
 import {
   createUserRealtimeApplier,
   startWorkspacePresenceReporter,
   workspaceStatusDecoration,
 } from "~/modules/users/users-runtime";
-import { selectUserDisplayName } from "~/modules/users/users-selectors";
-import type { UsersById } from "~/modules/users/users-types";
 import { publishWorkspaceConnection } from "~/platform/realtime/workspace-connection.model";
 import { composeWorkspaceRealtimeAppliers } from "~/platform/realtime/workspace-realtime-applier.lib";
 import type { WorkspaceRealtimeDurableCursorStorage } from "~/platform/realtime/workspace-realtime-cursor.lib";
@@ -95,32 +90,6 @@ const repairRealtimeDeletedMessagePointers: NonNullable<
   });
 };
 
-const EMPTY_CALL_INVITE_USERS: Readonly<UsersById> = {};
-
-// The applier calls this only for live frames, outside recovery and catch-up.
-const ingestRealtimeCallInvite: NonNullable<MessengerRealtimeApplierOptions["onMessageCreated"]> = (
-  ownerKey,
-  message,
-  stream,
-  context,
-) => {
-  if (readWorkspaceSession(context.owner, "active") == null) return;
-  const users = readActiveUsers();
-  const usersById = users.ownerKey === ownerKey ? users.usersById : EMPTY_CALL_INVITE_USERS;
-  const currentUserUuid = context.owner.userUuid;
-  const currentUserDisplayName = selectUserDisplayName(usersById[currentUserUuid], currentUserUuid);
-  const invite = buildWorkspaceIncomingDmCallInvite({
-    ownerKey,
-    message,
-    stream,
-    usersById,
-    currentUserUuid,
-    currentUserDisplayName,
-    meetUrl: useWorkspaceJitsiSettingsStore.getState().getWorkspaceMeetUrl(ownerKey),
-  });
-  if (invite != null) useJitsiCallStore.getState().ingestIncomingInvite(invite);
-};
-
 // Refresh own reactions in the model that received the event, even when it is off-screen.
 const revalidateRealtimeOwnReactions: NonNullable<
   MessengerRealtimeApplierOptions["onMessageReactionAggregateUpdated"]
@@ -145,7 +114,6 @@ function currentSurface(owner: WorkspaceRealtimeRuntimeOwner): "active" | "backg
 function createOwnerApplier(isOwnerCurrent: (owner: WorkspaceRealtimeRuntimeOwner) => boolean) {
   return createMessengerRealtimeApplier({
     isOwnerCurrent,
-    onMessageCreated: ingestRealtimeCallInvite,
     onMessageDeleted: repairRealtimeDeletedMessagePointers,
     onMessageReactionAggregateUpdated: revalidateRealtimeOwnReactions,
   });

@@ -33,9 +33,6 @@ async function buildElectron() {
   await Promise.all([
     build({
       ...commonOptions,
-      // Keep the SDK main entry external so its __dirname continues to point
-      // at the package directory containing the tracker assets.
-      external: [...commonOptions.external, "@jitsi/electron-sdk/main"],
       entryPoints: [resolve(root, "src", "main.ts")],
       outfile: resolve(root, "dist", "main.js"),
       format: "cjs",
@@ -43,10 +40,7 @@ async function buildElectron() {
     }),
     build({
       ...commonOptions,
-      entryPoints: [
-        resolve(root, "src", "preload.ts"),
-        resolve(root, "src", "jitsi-call-window-preload.ts"),
-      ],
+      entryPoints: [resolve(root, "src", "preload.ts")],
       outdir: resolve(root, "dist"),
       format: "cjs",
     }),

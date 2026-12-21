@@ -8,7 +8,6 @@
  * Usage:
  *   import { env } from "~/lib/env";
  *   console.log(env.WORKSPACE_API_ORIGIN);
- *   console.log(env.JITSI_MEET_DOMAIN);
  */
 
 import { devWorkspaceBrowserMountPath } from "~/shared/config/dev-workspace-org-proxy";
@@ -83,29 +82,6 @@ export const env = {
   WORKSPACE_UPLOADS_ORIGIN: (() => {
     const origin = cleanOrigin(WORKSPACE_API_ORIGIN_RAW);
     return origin ? `${origin}${WORKSPACE_API_PATH}` : "";
-  })(),
-
-  /**
-   * Jitsi Meet domain without protocol (e.g. `meet.example.com`).
-   * Build-time fallback when Workspace `server_settings.meet_url` is unavailable.
-   * Runtime calls should prefer Workspace server settings.
-   */
-  JITSI_MEET_DOMAIN: optional("VITE_JITSI_MEET_DOMAIN"),
-
-  /** `https://` + {@link JITSI_MEET_DOMAIN}, or empty when the env domain is unset. */
-  JITSI_MEET_BASE_URL: (() => {
-    const domain = optional("VITE_JITSI_MEET_DOMAIN");
-    return domain ? `https://${domain}` : "";
-  })(),
-
-  /**
-   * Incoming call modal visual variant.
-   * `large` renders centered modal, `compact` keeps top-right toast-like popup.
-   * Invalid values fallback to `large`.
-   */
-  CALL_INCOMING_MODAL_VARIANT: (() => {
-    const raw = optional("VITE_CALL_INCOMING_MODAL_VARIANT", "large").toLowerCase();
-    return raw === "compact" ? "compact" : "large";
   })(),
 
   /**

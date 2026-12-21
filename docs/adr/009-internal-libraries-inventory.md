@@ -41,7 +41,7 @@ Large orchestrator files and duplicated UI patterns increase cognitive load. We 
 | Spinner markup            | 6+ pages/widgets                 | `shared/ui/spinner.ui` (done)                            |
 | Dismiss outside/Escape    | download center, composer        | `use-dismiss-on-outside-escape.hook` (done)              |
 | Composer popover shell    | 4 composer popovers              | `shared/ui/anchored-popover.ui` (done)                   |
-| Radix Dialog overlay      | jitsi, chat forward, add-members | `AppDialogShell` (migrated); chat-page other dialogs TBD |
+| Radix Dialog overlay      | chat forward, add-members        | `AppDialogShell` (migrated); chat-page other dialogs TBD |
 | Section micro-labels      | settings, right-panel, mentions  | `shared/ui/section-label.ui` (done)                      |
 | List row hover            | search-modal results             | `shared/ui/selectable-row.ui` (partial)                  |
 | Link preview skeleton     | message-link-preview             | `shared/ui/skeleton.ui` (done)                           |

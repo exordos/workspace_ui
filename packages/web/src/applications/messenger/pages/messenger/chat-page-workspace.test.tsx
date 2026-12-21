@@ -46,8 +46,6 @@ import { createMessengerRealtimeApplier } from "~/applications/messenger/runtime
 import { useDownloadStore } from "~/entities/download/download.model";
 import type { WorkspaceAuthSession } from "~/entities/workspace-auth/workspace-auth.model";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
-import { useWorkspaceJitsiSettingsStore } from "~/features/jitsi-call/jitsi-call-settings.model";
-import { useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
 import { useMediaViewerStore } from "~/features/media-viewer/media-viewer.model";
 import { t } from "~/i18n/i18n";
 import { useUsersStore } from "~/modules/users/user.model";
@@ -1075,7 +1073,6 @@ describe("ChatPage Workspace route", () => {
     useMessengerStore.getState().startBootstrap(ownerKey);
     useMessengerStore.getState().replaceBootstrapState(ownerKey, createBootstrapPayload());
     useWorkspaceMessageStore.getState().setOwner(ownerKey, false);
-    useWorkspaceJitsiSettingsStore.getState().clear();
     useUsersStore.getState().replaceUsers([
       createUser({
         uuid: USER_UUID,
@@ -1093,7 +1090,6 @@ describe("ChatPage Workspace route", () => {
     replaceTestConversationWindow(`topic:${STREAM_UUID}:${TOPIC_UUID}`, [createMessage()]);
     useMessengerOutboxStore.getState().clear();
     await useWorkspaceComposerDraftStore.getState().clear();
-    useJitsiCallStore.getState().clear();
     captured.composerProps = null;
     captured.channelHeaderProps = null;
     captured.directHeaderProps = null;
@@ -1232,13 +1228,11 @@ describe("ChatPage Workspace route", () => {
     useWorkspaceForwardMessageStore.getState().reset();
     useWorkspaceAuthStore.setState({ sessions: [], currentAccountId: null, runtimeGeneration: 0 });
     useMessengerStore.getState().clear();
-    useWorkspaceJitsiSettingsStore.getState().clear();
     useUsersStore.getState().clear();
     useWorkspaceMessageStore.getState().clear();
     useMessengerOutboxStore.getState().clear();
     resetWorkspaceComposerDraftStoreForTests();
     await useWorkspaceComposerDraftStore.getState().clear();
-    useJitsiCallStore.getState().clear();
     useDownloadStore.setState({ entries: [], duplicateRequestTick: 0 });
     useMediaViewerStore.getState().close();
     try {
@@ -5821,7 +5815,6 @@ describe("ChatPage Workspace route", () => {
       expect(createMeet).toHaveBeenCalledTimes(1);
       expect(createMeet).toHaveBeenCalledWith(expect.anything(), TOPIC_UUID, expect.any(String));
       expect(captured.sendMessengerMessage).not.toHaveBeenCalled();
-      expect(useJitsiCallStore.getState().activeCall).toBeNull();
     },
   );
 
@@ -5849,7 +5842,6 @@ describe("ChatPage Workspace route", () => {
       await waitFor(() => expect(createMeet).toHaveBeenCalledTimes(1));
       expect(send).not.toHaveBeenCalled();
       expect(captured.sendMessengerMessage).not.toHaveBeenCalled();
-      expect(useJitsiCallStore.getState().activeCall).toBeNull();
       view.unmount();
       expect(useChatDmCallBridgeStore.getState().activeChatCall).toBeNull();
       act(() => sidebarCall?.invoke());
@@ -5962,42 +5954,6 @@ describe("ChatPage Workspace route", () => {
       expect.any(String),
     );
     expect(captured.sendMessengerMessage).not.toHaveBeenCalled();
-  });
-
-  it("preserves an existing legacy call instead of starting another room", async () => {
-    const session = createSession();
-    const ownerKey = workspaceRuntimeOwnerKey(session);
-    useMessengerStore.getState().clear();
-    useMessengerStore.getState().startBootstrap(ownerKey);
-    useMessengerStore
-      .getState()
-      .replaceBootstrapState(ownerKey, createDirectPrivateBootstrapPayload());
-    useWorkspaceJitsiSettingsStore
-      .getState()
-      .setWorkspaceMeetUrl(ownerKey, "https://meet.workspace.example.com/jitsi/");
-    const existingResult = useJitsiCallStore.getState().requestOpenCall({
-      meetingUrl: "https://meet.workspace.example.com/existing-room",
-      locationName: "Existing call",
-      ownerKey,
-      meetUrl: "https://meet.workspace.example.com",
-      displayName: "Alice Stone",
-    });
-
-    renderWorkspaceChatPageWithShellContexts(
-      `/org/org-a/project/project-a/stream/${DIRECT_STREAM_UUID}`,
-    );
-
-    await waitFor(() =>
-      expect(captured.directHeaderProps?.onCallClick).toEqual(expect.any(Function)),
-    );
-    act(() => {
-      captured.directHeaderProps?.onCallClick?.();
-    });
-
-    expect(screen.getByText(t("workspaceCall.busy"))).toBeInTheDocument();
-    expect(createMeet).not.toHaveBeenCalled();
-    expect(captured.sendMessengerMessage).not.toHaveBeenCalled();
-    expect(useJitsiCallStore.getState().activeCall).toBe(existingResult.activeCall);
   });
 
   it.each(["unmount", "navigation", "runtime"])(

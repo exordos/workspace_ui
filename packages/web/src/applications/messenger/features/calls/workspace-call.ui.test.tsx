@@ -11,7 +11,6 @@ import {
   useWorkspaceCall,
 } from "~/applications/messenger/model/calls/workspace-call.model";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
-import { useJitsiCallStore } from "~/features/jitsi-call/jitsi-call.model";
 import { t } from "~/i18n/i18n";
 import { ToastHost } from "~/shared/ui/toast/toast-host.ui";
 import { createSession, resetWorkspaceSessionScope } from "~/test/workspace-session.fixture";
@@ -864,31 +863,6 @@ describe("native topic calls", () => {
     expect(rtc.audio).toHaveBeenCalledOnce();
     expect(rtc.dispose).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: t("workspaceCall.mute") })).toBeEnabled();
-  });
-
-  it("blocks incoming Jitsi invites until the last native call closes", async () => {
-    const invite = {
-      messageId: 1,
-      meetingUrl: "https://meet.example.org/incoming",
-      callerName: "Peer",
-      locationName: "Team",
-      timestamp: 1,
-    };
-    const legacy = useJitsiCallStore.getState();
-    legacy.ingestIncomingInvite(invite);
-    renderCall();
-    await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
-    act(() => {
-      legacy.acceptIncomingInvite();
-      legacy.ingestIncomingInvite({ ...invite, messageId: 2 });
-      legacy.acceptIncomingInvite();
-    });
-    expect(useJitsiCallStore.getState().activeCall).toBeNull();
-    expect(useJitsiCallStore.getState().incomingInvite).toBeNull();
-    click("workspaceCall.leave");
-    legacy.ingestIncomingInvite({ ...invite, messageId: 3 });
-    expect(useJitsiCallStore.getState().incomingInvite?.messageId).toBe(3);
-    legacy.clear();
   });
 
   it.each(["leave", "close", "pagehide", "logout"])(

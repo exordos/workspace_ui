@@ -570,7 +570,6 @@ export interface WorkspaceMessengerServerSettingsDto {
   realm_icon: string;
   realm_description: string;
   realm_web_public_access_enabled: boolean;
-  meet_url: string;
   external_authentication_methods: unknown[];
   realm_uri: string;
   registration_url?: string;
@@ -1464,7 +1463,6 @@ export function isWorkspaceMessengerServerSettingsDto(
     typeof value.realm_icon === "string" &&
     typeof value.realm_description === "string" &&
     typeof value.realm_web_public_access_enabled === "boolean" &&
-    typeof value.meet_url === "string" &&
     Array.isArray(value.external_authentication_methods) &&
     typeof value.realm_uri === "string" &&
     (value.registration_url === undefined || typeof value.registration_url === "string") &&
