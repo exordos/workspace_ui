@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatCommands } from "~/applications/messenger/model/chats/chat-commands";
 import { useMessengerStore } from "~/applications/messenger/model/chats/messenger.model";
@@ -3949,6 +3949,34 @@ describe("MessageComposer draft session", () => {
     );
 
     expect(textbox).toHaveValue("saved draft for chat B");
+  });
+
+  it("sends input entered as the hydrated draft becomes available", async () => {
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    function Chat({ hydrated }: { readonly hydrated: boolean }) {
+      // Type after the new session commits, before passive effects run.
+      useLayoutEffect(() => {
+        if (hydrated) {
+          fireEvent.change(screen.getByRole("textbox"), { target: { value: "First draft" } });
+        }
+      }, [hydrated]);
+      return (
+        <MessageComposer
+          onSend={onSend}
+          draftSessionKey={hydrated ? "chat:hydrated:text" : "chat:initial:text"}
+          initialValue=""
+        />
+      );
+    }
+
+    const { rerender } = renderWithProviders(<Chat hydrated={false} />);
+    rerender(<Chat hydrated />);
+
+    expect(screen.getByRole("textbox")).toHaveValue("First draft");
+    fireEvent.click(screen.getByRole("button", { name: /write a message/i }));
+    await waitFor(() =>
+      expect(onSend).toHaveBeenCalledExactlyOnceWith("First draft", "", undefined),
+    );
   });
 
   it("does not overwrite local input when initialValue arrives late in the same draft session", () => {

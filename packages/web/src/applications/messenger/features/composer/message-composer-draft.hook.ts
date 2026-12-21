@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { MessageComposerProps } from "./message-composer.types";
 
 interface UseComposerDraftParams {
@@ -35,7 +35,8 @@ export function useComposerDraft({
   const initialValueRef = useRef(initialValue);
   const draftSessionKeyRef = useRef(draftSessionKey);
 
-  useEffect(() => {
+  // Restore edit and draft sessions in order before new input can reach the editor.
+  useLayoutEffect(() => {
     if (!isEditing || editSession == null) {
       if (activeEditSessionKeyRef.current == null) return;
       activeEditSessionKeyRef.current = null;
@@ -69,7 +70,7 @@ export function useComposerDraft({
     setMode,
   ]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (isEditing) return;
 
     const previousDraftSessionKey = draftSessionKeyRef.current;
