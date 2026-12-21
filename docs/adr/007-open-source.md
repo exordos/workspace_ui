@@ -11,7 +11,7 @@ Project is developed as open source. Need governance, contribution guidelines, s
 
 ## Decision
 
-Apache License 2.0. Standard GitHub/GitLab community files:
+The project uses the Apache License 2.0 and maintains standard GitHub community files.
 
 - `LICENSE` — Apache 2.0
 - `SECURITY.md` — vulnerability reporting process

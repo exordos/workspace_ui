@@ -416,9 +416,7 @@ export function compareArchitectureBaseline(violations, baseline, base) {
 
 export function readReviewBaseline(env) {
   const sha = env.ARCH_BASE_SHA;
-  const review =
-    env.GITHUB_EVENT_NAME === "pull_request" || env.CI_PIPELINE_SOURCE === "merge_request_event";
-  if (!review && !sha) return;
+  if (env.GITHUB_EVENT_NAME !== "pull_request" && !sha) return;
   if (!/^[a-f0-9]{40}$/i.test(sha ?? ""))
     throw new Error("Expected a full review base commit SHA in ARCH_BASE_SHA.");
   try {

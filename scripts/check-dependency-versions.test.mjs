@@ -31,10 +31,13 @@ test("the web ESLint parser and type helpers use the same TypeScript API", () =>
   assert.equal(typeHelpers.resolve("typescript"), webRequire.resolve("typescript"));
 });
 
-test("the licenses page lists the pinned versions of direct dependencies", () => {
+test("the licenses page lists direct dependency versions and browser links", () => {
   const licenses = JSON.parse(
     readFileSync(new URL("../packages/web/src/generated/licenses.json", import.meta.url)),
   );
+  for (const { name, repository } of licenses) {
+    if (repository) assert.match(repository, /^https?:\/\//i, `Invalid license link for ${name}`);
+  }
   const listed = new Set(licenses.map(({ name, version }) => `${name}@${version}`));
 
   for (const workspace of [".", "packages/web", "packages/electron"]) {

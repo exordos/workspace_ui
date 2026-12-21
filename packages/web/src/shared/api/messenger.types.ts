@@ -552,7 +552,6 @@ export interface WorkspaceMessengerAuthenticationMethodsDto {
   remoteuser: boolean;
   github: boolean;
   azuread: boolean;
-  gitlab: boolean;
   google: boolean;
   apple: boolean;
   saml: boolean;
@@ -1442,7 +1441,6 @@ export function isWorkspaceMessengerAuthenticationMethodsDto(
     typeof value.remoteuser === "boolean" &&
     typeof value.github === "boolean" &&
     typeof value.azuread === "boolean" &&
-    typeof value.gitlab === "boolean" &&
     typeof value.google === "boolean" &&
     typeof value.apple === "boolean" &&
     typeof value.saml === "boolean" &&

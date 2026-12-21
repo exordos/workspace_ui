@@ -24,7 +24,6 @@ export function serverSettingsSuccess() {
       google: false,
       github: false,
       azuread: false,
-      gitlab: false,
       apple: false,
       ldap: false,
       saml: false,

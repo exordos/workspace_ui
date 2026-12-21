@@ -278,7 +278,6 @@ describe("messenger-realtime.api", () => {
         remoteuser: false,
         github: false,
         azuread: false,
-        gitlab: false,
         google: false,
         apple: false,
         saml: false,

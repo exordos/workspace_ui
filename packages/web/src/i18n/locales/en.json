@@ -138,7 +138,6 @@
     "invalidServerUrl": "Server address must be a valid HTTPS URL",
     "loginWithGoogle": "Login with Google",
     "loginWithGithub": "Login with GitHub",
-    "loginWithGitlab": "Login with GitLab",
     "organizationStepHint": "Enter your organization address first.",
     "loginLinkWrongOrganization": "Sign in to the organization in this link.",
     "organizationStepLoading": "Loading organization settings…",

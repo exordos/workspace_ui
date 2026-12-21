@@ -1221,7 +1221,7 @@
     "name": "@hutson/parse-repository-url",
     "version": "3.0.2",
     "license": "Apache-2.0",
-    "repository": "git+https://gitlab.com/hyper-expanse/open-source/parse-repository-url",
+    "repository": "https://www.npmjs.com/package/@hutson/parse-repository-url",
     "publisher": "Hutson Betts"
   },
   {

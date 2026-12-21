@@ -266,9 +266,9 @@ Run commands from the repository root unless stated otherwise.
 | Electron scripts              | `npm run test --workspace=exordos-workspace`                                                     |
 | User flow or route regression | Focused Playwright spec, e.g. `npm run e2e -- e2e/workspace-realtime.spec.ts --project=chromium` |
 
-`npm run check` is not a substitute for Electron tests/typecheck, E2E, or visual QA. [GitHub CI](../.github/workflows/ci.yml) and [GitLab CI](../.gitlab-ci.yml) define what automation currently executes; not every local gate is enabled in CI.
+`npm run check` is not a substitute for Electron tests/typecheck, E2E, or visual QA. [GitHub Actions](../.github/workflows/ci.yml) defines which checks run in CI.
 
-Both CI pipelines run `npm run docs:check` before installing dependencies. This Node script checks local Markdown links (including skill references), fragments on ATX headings (`#` through `######`), and Cursor rule globs written as YAML block lists. In agent instructions it also checks explicit paths in backticks under known repository and web source directories. Use Markdown links for other paths. Fenced examples are excluded from link and path checks. Review the meaning of the instructions during development. Run `node --test scripts/check-docs.test.mjs` when changing the checker.
+The CI workflow runs `npm run docs:check` before installing dependencies. This Node script checks local Markdown links (including skill references), fragments on ATX headings (`#` through `######`), and Cursor rule globs written as YAML block lists. In agent instructions it also checks explicit paths in backticks under known repository and web source directories. Use Markdown links for other paths. Fenced examples are excluded from link and path checks. Review the meaning of the instructions during development. Run `node --test scripts/check-docs.test.mjs` when changing the checker.
 
 After changing dependencies, run `npm ci` from the root, then run `npm run licenses` and commit the updated inventory for the licenses page. The React renderer and its dependencies share one installation of React, React DOM, and their type packages. The root and web workspace share TypeScript 6 for tools that use the compiler API. The Electron workspace uses TypeScript 7 for its CLI type check.
 
@@ -283,7 +283,7 @@ Use the [component catalog](COMPONENT_CATALOG.md) to select UI before adding ano
 
 Run `npm run unused:report` for a non-blocking list of web files outside the production graph. The [Knip configuration](../packages/web/knip.json) includes the app, Electron call window and Vite entrypoints. Test and story imports do not keep a file in this report's production graph. Check dynamic loading, tooling and fixtures before removing a candidate. The existing `npm run knip` still reports on the broader project.
 
-`npm run arch:check` compares imports with the checked-out exception list. For the PR or MR check locally, run `ARCH_BASE_SHA=$(git rev-parse origin/master) npm run arch:check` using the relevant fetched base revision. Review pipelines require a readable base. Push and manual runs without a base use the local list.
+`npm run arch:check` compares imports with the checked-out exception list. For the PR check locally, run `ARCH_BASE_SHA=$(git rev-parse origin/master) npm run arch:check` using the relevant fetched base revision. Review pipelines require a readable base. Push and manual runs without a base use the local list.
 
 When web sources are deleted, the same command warns about remaining web unit tests with the same filename stem or a direct relative or `~/` import. It scans deletions against the supplied revision or HEAD for local edits. Check indirect coverage and E2E tests separately. Port useful cases before deleting a module and its obsolete tests. Neither script deletes files.
 
