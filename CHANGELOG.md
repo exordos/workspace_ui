@@ -6,6 +6,34 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-12-21
+
+### Added
+
+- Share a window or screen in a Workspace call. The camera and microphone
+  stay independent. Viewers can switch between presenters and see the
+  entire image. Stop sharing from the call or its minimized card.
+- On Linux with Wayland, select a window or display through the PipeWire
+  desktop portal. Under XWayland, confirm the selection in the app.
+
+### Changed
+
+- External meeting links open as ordinary links. Workspace no longer
+  includes the embedded Jitsi client or its separate call window.
+
+### Fixed
+
+- Messenger refreshes the chat list after an upgrade while keeping cached
+  conversations visible.
+
+### Compatibility
+
+- Install [Workspace Backend 5.2.0](https://github.com/exordos/workspace_backend/releases/tag/5.2.0)
+  or later with [calls enabled](https://github.com/exordos/workspace_backend/blob/5.2.0/docs/calls_api.md#deployment)
+  to present. Rejoin ongoing calls to refresh permissions.
+  Clients without screen capture support can still view presentations.
+  Screen sharing sends video only. Holding, leaving or switching calls stops it.
+
 ## [0.15.0] — 2026-12-21
 
 ### Added
