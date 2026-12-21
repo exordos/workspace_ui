@@ -312,8 +312,15 @@ for (const encryptedChat of [true, false]) {
 
     const feed = page.locator("[data-workspace-scroll-controller='true']");
     await feed.hover();
-    await page.mouse.wheel(0, -300);
+    const initialTop = await feed.evaluate((root) => root.scrollTop);
+    const distance = 300;
+    expect(initialTop).toBeGreaterThan(0);
+    await page.mouse.wheel(0, -distance);
     await expect(feed).toHaveAttribute("data-scroll-at-bottom", "false");
+    // Wheel intent changes the flag before Chromium moves the rows.
+    await expect
+      .poll(() => feed.evaluate((root) => root.scrollTop))
+      .toBeCloseTo(Math.max(0, initialTop - distance), 0);
     const anchor = await feed.evaluate((root) => {
       const top = root.getBoundingClientRect().top;
       const row = [...root.querySelectorAll<HTMLElement>("article[data-message-uuid]")].find(
