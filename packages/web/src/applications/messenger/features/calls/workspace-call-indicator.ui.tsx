@@ -109,6 +109,18 @@ function MediaControls({
   }`;
   return (
     <div className={mobile ? "mr-1 flex shrink-0" : "absolute bottom-1 right-2 flex gap-0.5"}>
+      {local?.screen && (
+        <button
+          type="button"
+          className={`${control} bg-[#15558a] text-white hover:brightness-110`}
+          aria-label={t("workspaceCall.stopSharing")}
+          title={t("workspaceCall.stopSharing")}
+          data-icon-hover="custom"
+          onClick={() => onToggle("screen", false)}
+        >
+          <MediaIcon media="screen" enabled small />
+        </button>
+      )}
       {(["microphone", "camera"] as const).map((media) => {
         const enabled = !held && Boolean(media === "camera" ? local?.video : local?.microphone);
         const pending = room?.pending.includes(media);
@@ -181,6 +193,10 @@ export function WorkspaceCallIndicator({
   const durationId = useId();
   const statusId = useId();
   const label = t("workspaceCall.restore", { title });
+  const sharing = call.room?.participants.some((person) => person.local && person.screen);
+  const controlSpace = sharing
+    ? "@min-[288px]:pr-[152px] pr-[140px]"
+    : "@min-[288px]:pr-[114px] pr-[104px]";
   return (
     <div
       role="group"
@@ -217,7 +233,7 @@ export function WorkspaceCallIndicator({
           className={
             mobile
               ? "flex shrink-0 items-center gap-[3px] text-xs"
-              : "@min-[288px]:pr-[114px] flex h-[34px] w-full items-center gap-1.5 overflow-hidden pr-[104px] text-sm"
+              : `flex h-[34px] w-full items-center gap-1.5 overflow-hidden text-sm ${controlSpace}`
           }
         >
           <SoundIcon held={held} mobile={mobile} />
@@ -226,7 +242,7 @@ export function WorkspaceCallIndicator({
               <CallDuration connectedAt={call.connectedAt} mobile />
             </span>
           )}
-          {!mobile && <ParticipantStack call={call} held={held} />}
+          {!mobile && !sharing && <ParticipantStack call={call} held={held} />}
         </span>
       </button>
       <MediaControls

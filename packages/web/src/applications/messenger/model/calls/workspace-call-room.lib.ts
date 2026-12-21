@@ -1,5 +1,6 @@
 import {
   createLocalAudioTrack,
+  createLocalScreenTracks,
   createLocalVideoTrack,
   LocalAudioTrack,
   LocalVideoTrack,
@@ -12,7 +13,7 @@ import {
 import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
 import type { LocalTrack, Participant } from "livekit-client";
 
-export type CallMedia = "microphone" | "camera";
+export type CallMedia = "microphone" | "camera" | "screen";
 export interface CallTrack {
   attach(element: HTMLMediaElement): void;
   detach(element: HTMLMediaElement): void;
@@ -41,6 +42,7 @@ export interface CallParticipant {
   microphone: boolean;
   audio?: CallTrack;
   video?: CallTrack;
+  screen?: CallTrack;
 }
 
 export interface CallRoomState {
@@ -48,6 +50,7 @@ export interface CallRoomState {
   held?: boolean;
   reconnecting: boolean;
   audioBlocked: boolean;
+  canShareScreen?: boolean;
   pending: readonly CallMedia[];
   unavailable: readonly CallMedia[];
 }
@@ -56,6 +59,7 @@ function readParticipant(participant: Participant, local: boolean): CallParticip
   const [userUuid, deviceUuid] = participant.identity.split(":");
   const mic = participant.getTrackPublication(Track.Source.Microphone);
   const camera = participant.getTrackPublication(Track.Source.Camera);
+  const screen = local ? undefined : participant.getTrackPublication(Track.Source.ScreenShare);
   return {
     identity: participant.identity,
     name: participant.name,
@@ -65,6 +69,7 @@ function readParticipant(participant: Participant, local: boolean): CallParticip
     microphone: participant.isMicrophoneEnabled,
     audio: local ? undefined : binding(mic?.track),
     video: participant.isCameraEnabled ? binding(camera?.track) : undefined,
+    screen: screen && !screen.isMuted ? binding(screen.track) : undefined,
   };
 }
 
@@ -79,10 +84,17 @@ export function createWorkspaceCallRoom(
   let connected = false;
   let reconnecting = false;
   let held = false;
-  const captureGeneration: Record<CallMedia, number> = { microphone: 0, camera: 0 };
+  const captureGeneration: Record<CallMedia, number> = { microphone: 0, camera: 0, screen: 0 };
   const pending = new Set<CallMedia>();
   const unavailable = new Set<CallMedia>();
   const tracks = new Map<CallMedia, LocalTrack>();
+
+  function canShareScreen() {
+    const permissions = room.localParticipant.permissions;
+    if (!permissions?.canPublish) return false;
+    const sources = permissions.canPublishSources;
+    return sources.length === 0 || sources.includes(Track.sourceToProto(Track.Source.ScreenShare));
+  }
 
   function publish() {
     if (!active || !connected) return;
@@ -90,6 +102,8 @@ export function createWorkspaceCallRoom(
     // The SDK's unpublish event can trail a synchronous capture stop.
     if (!tracks.has("microphone")) local.microphone = false;
     if (!tracks.has("camera")) local.video = undefined;
+    // Let the user stop capture while publication is still in flight.
+    local.screen = binding(tracks.get("screen"));
     update({
       participants: [
         local,
@@ -100,6 +114,7 @@ export function createWorkspaceCallRoom(
       held,
       reconnecting,
       audioBlocked: !room.canPlaybackAudio,
+      canShareScreen: canShareScreen(),
       pending: [...pending],
       unavailable: [...unavailable],
     });
@@ -112,6 +127,7 @@ export function createWorkspaceCallRoom(
 
   room
     .on(RoomEvent.ParticipantConnected, publish)
+    .on(RoomEvent.ParticipantPermissionsChanged, publish)
     .on(RoomEvent.ParticipantDisconnected, publish)
     .on(RoomEvent.TrackSubscribed, publish)
     .on(RoomEvent.TrackUnsubscribed, publish)
@@ -121,7 +137,11 @@ export function createWorkspaceCallRoom(
     .on(RoomEvent.LocalTrackPublished, publish)
     .on(RoomEvent.LocalTrackUnpublished, (publication) => {
       for (const [media, track] of tracks) {
-        if (track.sid === publication.trackSid) tracks.delete(media);
+        if (track.sid !== publication.trackSid) continue;
+        // LiveKit can temporarily unpublish a live screen during reconnection.
+        if (media === "screen" && reconnecting && track.mediaStreamTrack.readyState === "live")
+          continue;
+        tracks.delete(media);
       }
       publish();
     })
@@ -137,7 +157,7 @@ export function createWorkspaceCallRoom(
       if (active && connected) disconnected();
     });
 
-  function cloneTrack(media: CallMedia, source: MediaStreamTrack) {
+  function cloneTrack(media: "camera" | "microphone", source: MediaStreamTrack) {
     const track =
       media === "camera"
         ? new LocalVideoTrack(source.clone(), undefined, true)
@@ -146,8 +166,47 @@ export function createWorkspaceCallRoom(
     return track;
   }
 
+  async function captureScreen() {
+    const [video] = await createLocalScreenTracks({
+      audio: false,
+      selfBrowserSurface: "exclude",
+      systemAudio: "exclude",
+    });
+    if (!video) throw new Error("Missing screen video");
+    return video;
+  }
+
+  function capture(media: CallMedia) {
+    if (media === "screen") return captureScreen();
+    return media === "camera" ? createLocalVideoTrack() : createLocalAudioTrack();
+  }
+
+  async function startTrack(media: CallMedia, generation: number, shared?: MediaStreamTrack) {
+    // Clone devices synchronously before the other room releases them.
+    const track = shared && media !== "screen" ? cloneTrack(media, shared) : await capture(media);
+    if (!active || generation !== captureGeneration[media]) {
+      track.stop();
+      return;
+    }
+    tracks.set(media, track);
+    if (media === "screen") publish();
+    await room.localParticipant.publishTrack(track);
+    // LiveKit handles the browser's stop button after publication. Also cover
+    // a source that closed before the SDK attached its ended listener.
+    const ended = media === "screen" && track.mediaStreamTrack.readyState === "ended";
+    if (active && (generation !== captureGeneration[media] || ended)) {
+      tracks.delete(media);
+      await room.localParticipant.unpublishTrack(track);
+    }
+  }
+
   async function toggle(media: CallMedia, shared?: MediaStreamTrack) {
-    if (!active || !connected || pending.has(media) || held) return;
+    if (!active || !connected || held) return;
+    if (media === "screen" && !tracks.has(media) && !canShareScreen()) return;
+    if (pending.has(media)) {
+      if (media === "screen" && tracks.has(media)) stop(media);
+      return;
+    }
     const generation = captureGeneration[media];
     pending.add(media);
     unavailable.delete(media);
@@ -157,26 +216,20 @@ export function createWorkspaceCallRoom(
       if (current) {
         tracks.delete(media);
         current.stop();
+        if (media === "screen") publish();
         await room.localParticipant.unpublishTrack(current);
       } else {
-        // A separate track per room keeps stop / hold local to that room.
-        const capture = media === "camera" ? createLocalVideoTrack : createLocalAudioTrack;
-        const track = shared ? cloneTrack(media, shared) : await capture();
-        // A permission prompt can outlive a call or a hold.
-        if (!active || generation !== captureGeneration[media]) {
-          track.stop();
-          return;
-        }
-        tracks.set(media, track);
-        await room.localParticipant.publishTrack(track);
-        if (active && generation !== captureGeneration[media]) {
-          await room.localParticipant.unpublishTrack(track);
-        }
+        await startTrack(media, generation, shared);
       }
-    } catch {
+    } catch (error) {
+      const dismissed =
+        media === "screen" &&
+        !tracks.has(media) &&
+        error instanceof DOMException &&
+        (error.name === "AbortError" || error.name === "NotAllowedError");
       tracks.get(media)?.stop();
       tracks.delete(media);
-      if (active && generation === captureGeneration[media]) unavailable.add(media);
+      if (!dismissed && active && generation === captureGeneration[media]) unavailable.add(media);
     } finally {
       pending.delete(media);
       publish();
@@ -225,6 +278,7 @@ export function createWorkspaceCallRoom(
       }
       stop("microphone");
       stop("camera");
+      stop("screen");
       held = true;
       publish();
     },

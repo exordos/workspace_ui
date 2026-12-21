@@ -1,4 +1,5 @@
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   app,
   autoUpdater as nativeAutoUpdater,
@@ -31,8 +32,9 @@ import {
   isSafeDeeplinkRoute,
   resolveNotificationClickRoute,
 } from "./deeplink-route.lib";
+import { registerDisplayCapture } from "./display-capture";
 import { relaunchAfterLinuxPackageUpdate } from "./linux-package-update-relaunch.lib";
-import { getShellContentSecurityPolicy } from "./security-policy.lib";
+import { getShellContentSecurityPolicy, isTrustedMainFrameUrl } from "./security-policy.lib";
 import { createUnreadDotOverlaySvg } from "./unread-indicator.lib";
 import { createMacTrayIcon } from "./mac-tray-icon";
 import {
@@ -320,6 +322,12 @@ function getWebRoot(): string {
   return path.join(__dirname, "..", "renderer");
 }
 
+function getMainPageUrl() {
+  return IS_DEV
+    ? new URL(DEV_SERVER_URL).href
+    : pathToFileURL(path.join(getWebRoot(), "index.html")).href;
+}
+
 function getIconPath(name: string): string {
   if (app.isPackaged) {
     const fs = require("node:fs") as typeof import("node:fs");
@@ -363,6 +371,8 @@ function createWindow(): void {
       icon: getIconPath("icon.png"),
     }),
   });
+
+  registerDisplayCapture(mainWindow, getMainPageUrl());
 
   if (process.platform !== "darwin") {
     // The menu bar only repeats the tray menu and the window controls, so keep it
@@ -982,9 +992,19 @@ function configureSecurityPolicy(): void {
     });
   });
 
-  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    callback(allowedPermissions.has(permission));
-  });
+  session.defaultSession.setPermissionRequestHandler(
+    (webContents, permission, callback, details) => {
+      if (permission === "display-capture") {
+        callback(
+          details.isMainFrame &&
+            webContents === mainWindow?.webContents &&
+            isTrustedMainFrameUrl(details.requestingUrl, getMainPageUrl()),
+        );
+        return;
+      }
+      callback(allowedPermissions.has(permission));
+    },
+  );
 
   session.defaultSession.setPermissionCheckHandler((_webContents, permission) =>
     allowedPermissions.has(permission),

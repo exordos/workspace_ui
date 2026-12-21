@@ -36,6 +36,28 @@ export function MediaIcon({
   small?: boolean;
 }>) {
   const maskId = useId();
+  if (media === "screen") {
+    return (
+      <svg
+        aria-hidden="true"
+        className={small ? "size-5 shrink-0" : "size-8"}
+        viewBox="0 0 32 32"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <rect x="2.5" y="4.5" width="27" height="19" rx="2.5" />
+        <path d="M16 24v4m-6 0h12" />
+        {enabled ? (
+          <rect x="12" y="10" width="8" height="8" rx="1" fill="currentColor" />
+        ) : (
+          <path d="M16 19V9m-5 5 5-5 5 5" />
+        )}
+      </svg>
+    );
+  }
   return (
     <svg
       aria-hidden="true"
@@ -70,6 +92,8 @@ export function MediaIcon({
 
 // eslint-disable-next-line react-refresh/only-export-components -- Both call surfaces share the icon and its accessible action.
 export function mediaAction(media: CallMedia, enabled: boolean, sharedMic = false) {
+  if (media === "screen")
+    return t(enabled ? "workspaceCall.stopSharing" : "workspaceCall.shareScreen");
   if (media === "camera")
     return t(enabled ? "workspaceCall.disableCamera" : "workspaceCall.enableCamera");
   if (enabled && sharedMic) return t("workspaceCall.onlyMic");

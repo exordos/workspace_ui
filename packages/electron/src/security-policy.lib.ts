@@ -1,3 +1,13 @@
+export function isTrustedMainFrameUrl(url: string, mainPageUrl: string): boolean {
+  try {
+    const parsed = new URL(url);
+    parsed.hash = "";
+    return parsed.href === mainPageUrl;
+  } catch {
+    return false;
+  }
+}
+
 export function getShellContentSecurityPolicy(
   isDev: boolean,
   { allowWasm = false }: { allowWasm?: boolean } = {},

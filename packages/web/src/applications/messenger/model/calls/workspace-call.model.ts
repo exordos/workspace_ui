@@ -376,6 +376,8 @@ function selectedSession() {
 }
 
 function selectCall(next: WorkspaceCallView, minimized: boolean) {
+  // Never show the next conversation to the previous room, even if a picker is still open.
+  selectedSession()?.getRoom()?.stop("screen");
   useWorkspaceCall.setState(({ call, background }) => ({
     call: next,
     minimized,
@@ -480,7 +482,12 @@ export function toggleWorkspaceCallMedia(
 ) {
   if (!id) return;
   const room = sessions.get(id)?.getRoom();
-  if (!room || room.held || room.pending(media)) return;
+  if (!room || room.held) return;
+  if (media === "screen") {
+    if (id === useWorkspaceCall.getState().call?.meetUuid) void room.toggle(media);
+    return;
+  }
+  if (room.pending(media)) return;
   const independent = media === "microphone" && ctrlKey;
   const others: WorkspaceCallRoom[] = [];
   let source: MediaStreamTrack | undefined;

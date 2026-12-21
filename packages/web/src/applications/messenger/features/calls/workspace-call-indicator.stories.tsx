@@ -12,6 +12,7 @@ interface PreviewProps {
   longTitle?: boolean;
   held?: boolean;
   permissions?: boolean;
+  sharing?: boolean;
   stack?: boolean;
   width?: number;
   onRestore: () => void;
@@ -24,13 +25,18 @@ function Row({
   longTitle,
   held = false,
   permissions,
+  sharing,
   onHold,
   onToggle,
   onRestore,
 }: Readonly<PreviewProps>) {
   const { locale } = useTranslation();
   const [connectedAt] = useState(() => Date.now() - (held ? 138000 : 522000));
-  const [media, setMedia] = useState({ microphone: !held && !permissions, camera: false });
+  const [media, setMedia] = useState({
+    microphone: !held && !permissions,
+    camera: false,
+    screen: !held && !!sharing,
+  });
   const [paused, setPaused] = useState(held);
   const title = locale === "ru" ? "Планирование" : "Planning";
   const design = locale === "ru" ? "Дизайн звонков" : "Call design";
@@ -48,7 +54,7 @@ function Row({
       onRestore={onRestore}
       onHold={() => {
         setPaused((previous) => !previous);
-        setMedia({ microphone: false, camera: false });
+        setMedia({ microphone: false, camera: false, screen: false });
         onHold();
       }}
       onToggle={(device) => {
@@ -72,6 +78,7 @@ function Row({
             speaking: false,
             microphone: index !== 0 || media.microphone,
             video: index === 0 && media.camera ? video : undefined,
+            screen: index === 0 && media.screen ? video : undefined,
           })),
         },
       }}
@@ -105,6 +112,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Desktop: Story = {};
+export const ScreenShare: Story = { args: { sharing: true, width: 240 } };
 export const Mobile: Story = { args: { mobile: true } };
 export const LongTitle: Story = { args: { longTitle: true } };
 export const OnHold: Story = { args: { held: true } };

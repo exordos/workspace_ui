@@ -62,6 +62,45 @@
   width: min(116px, 55cqh, 50cqw);
   font-size: min(44px, 22cqh, 20cqw);
 }
+
+.workspace-call-stage[data-sharing="true"] {
+  flex-direction: column;
+  gap: 12px;
+}
+
+.workspace-call-stage[data-sharing="true"] .workspace-call-tiles {
+  display: flex;
+  flex: none;
+  align-self: center;
+  width: fit-content;
+  max-width: 100%;
+  height: clamp(72px, 18cqh, 140px);
+  aspect-ratio: auto;
+  margin: 0;
+  padding: 2px;
+  overflow-x: auto;
+}
+
+.workspace-call-stage[data-sharing="true"] .workspace-call-tile {
+  flex: none;
+  height: 100%;
+  aspect-ratio: 1.6;
+}
+
+.workspace-call-stage[data-sharing="true"] .workspace-call-name {
+  bottom: 0;
+  left: 0;
+  gap: 4px;
+  padding: 2px 6px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.workspace-call-stage[data-sharing="true"] .workspace-call-name svg {
+  width: 16px;
+  height: 16px;
+}
+
 .workspace-call-tiles[data-layout="solo"] .workspace-call-avatar {
   height: min(200px, 65cqh, 68cqw);
   width: min(200px, 65cqh, 68cqw);
