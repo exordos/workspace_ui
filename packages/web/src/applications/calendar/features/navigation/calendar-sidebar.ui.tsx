@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { WorkspaceCallCards } from "~/applications/messenger/features/calls/workspace-call.ui";
 import { useTranslation } from "~/i18n/i18n";
 import { Badge } from "~/shared/ui/badge";
 import { Button } from "~/shared/ui/button";
@@ -196,6 +197,7 @@ export function CalendarSidebar({
           ))}
         </ul>
       </ScrollArea>
+      <WorkspaceCallCards />
     </aside>
   );
 }

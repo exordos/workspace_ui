@@ -76,6 +76,21 @@ describe("CalendarPage", () => {
     },
   );
 
+  it("uses chat width limits for the left panel and keeps the agenda independent", async () => {
+    vi.stubGlobal("innerWidth", 2100);
+    installCalendarApi();
+    renderWithProviders(<CalendarPage />, { route: "/calendar" });
+    const slider = await screen.findByRole("slider", { name: "Resize calendars panel" });
+    expect(slider).toHaveAttribute("aria-valuenow", "252");
+    expect(slider).toHaveAttribute("aria-valuemin", "252");
+    expect(slider).toHaveAttribute("aria-valuemax", "720");
+    fireEvent.keyDown(slider, { key: "End" });
+    expect(localStorage.getItem("workspace-calendar-sidebar-left-width")).toBe("720");
+    const right = screen.getByRole("slider", { name: "Resize events panel", hidden: true });
+    expect(right).toHaveAttribute("aria-valuemin", "208");
+    expect(right).toHaveAttribute("aria-valuemax", "600");
+  });
+
   it("releases only the week that leaves the data window when navigating", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const activeWeek = startOfLocalWeek(new Date());
@@ -131,7 +146,7 @@ describe("CalendarPage", () => {
     await screen.findByRole("checkbox", { name: "My calendar" });
     const left = screen.getByRole("slider", { name: "Resize calendars panel" });
     const right = screen.getByRole("slider", { name: "Resize events panel" });
-    expect(left).toHaveAttribute("aria-valuenow", "208");
+    expect(left).toHaveAttribute("aria-valuenow", "240");
     expect(right).toHaveAttribute("aria-valuenow", "315");
     const initialLeft = Number(left.getAttribute("aria-valuenow"));
     const initialRight = Number(right.getAttribute("aria-valuenow"));

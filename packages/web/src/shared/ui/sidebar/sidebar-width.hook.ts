@@ -9,24 +9,25 @@ export interface SidebarWidthBounds {
 export interface SidebarWidthOptions {
   /** Stable key for this panel; use a different key for each independent width. */
   storageKey: string;
-  defaultWidth: number;
+  defaultWidth?: number;
   getBounds: () => SidebarWidthBounds;
 }
 
 export function useSidebarWidth({ storageKey, defaultWidth, getBounds }: SidebarWidthOptions) {
+  // Keep the absence of a user preference distinct from a saved pixel width.
   const widths = useMemo(
     () =>
       localStore.define({
         key: storageKey,
         scope: "global",
-        defaults: { width: defaultWidth },
+        defaults: { width: defaultWidth ?? null },
         format: "text",
         serialize: ({ width }) => String(width),
         parse: (raw) => ({
           width:
             typeof raw === "string" && raw.trim() && Number.isFinite(Number(raw))
               ? Number(raw)
-              : defaultWidth,
+              : (defaultWidth ?? null),
         }),
       }),
     [storageKey, defaultWidth],
@@ -49,5 +50,5 @@ export function useSidebarWidth({ storageKey, defaultWidth, getBounds }: Sidebar
     setStored({ key: storageKey, value });
     widths.set({ width: value });
   };
-  return { width: clamp(preferred), min: bounds.min, max: bounds.max, onWidthChange };
+  return { width: clamp(preferred ?? bounds.min), min: bounds.min, max: bounds.max, onWidthChange };
 }

@@ -8,6 +8,7 @@ export interface SidebarResize {
   name: string;
   label: string;
   side?: "left" | "right";
+  /** Without an explicit default, follow the current minimum until resized. */
   defaultWidth?: number;
   getBounds?: () => SidebarWidthBounds;
   handleClassName?: string;
@@ -21,7 +22,9 @@ export interface SidebarProps extends HTMLAttributes<HTMLElement> {
 
 function defaultBounds(): SidebarWidthBounds {
   const viewport = typeof window === "undefined" ? 1800 : window.innerWidth;
-  return { min: 240, max: Math.max(240, Math.min(720, Math.round(viewport * 0.4))) };
+  const max = Math.max(240, Math.min(720, Math.round(viewport * 0.4)));
+  const min = Math.min(max, Math.max(240, Math.round(viewport * 0.12)));
+  return { min, max };
 }
 
 function ResizableSidebar({
@@ -36,7 +39,7 @@ function ResizableSidebar({
     side = "left",
     label,
     name,
-    defaultWidth = 299,
+    defaultWidth,
     getBounds = defaultBounds,
     handleClassName,
   } = resize;

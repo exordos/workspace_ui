@@ -104,7 +104,7 @@ export const LayoutAppShell = React.memo<LayoutAppShellProps>(function LayoutApp
         }}
       >
         <div
-          className="flex min-h-0 w-full flex-1 flex-col items-stretch overflow-hidden bg-bg text-text-primary"
+          className="group/call-layout flex min-h-0 w-full flex-1 flex-col items-stretch overflow-hidden bg-bg text-text-primary"
           role="application"
           aria-label={brand.appName}
         >
@@ -112,9 +112,7 @@ export const LayoutAppShell = React.memo<LayoutAppShellProps>(function LayoutApp
           {reauthAccount == null && <JitsiIncomingInviteHost />}
           {reauthAccount == null && <WorkspaceCallInvitesHost />}
           <TopBar reauthRequired={reauthAccount != null} />
-          {reauthAccount == null && (
-            <WorkspaceCallHost hasSidebar={shouldShowChatShell && sidebarOpen} />
-          )}
+          {reauthAccount == null && <WorkspaceCallHost />}
           {reauthAccount != null ? (
             <main
               id="main-content"

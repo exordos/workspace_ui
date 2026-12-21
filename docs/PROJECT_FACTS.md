@@ -133,9 +133,12 @@ Minimize keeps the microphone and camera in their current states. The [call indi
 controls that room's microphone and camera. Selecting its title, timer or message restores it.
 
 Minimize the current call to start or join another, including one in the same topic.
-Minimized calls stay together below the chat list, even when each call has only
-its initiator. Desktop calls always stay on the left. When the chat sidebar is
-hidden, compact controls sit at the bottom left, including with a drawer open.
+On desktop, minimized calls stay together below the chat list, calendar list or
+mail folders. Until resized, each left sidebar follows the minimum for the current
+window. Manual changes persist separately in local storage on the client.
+The minimum is the larger of 240 px and 12% of the window, capped at the
+maximum. The maximum is 40% of the window, clamped to 240–720 px.
+With no sidebar, compact controls sit at the bottom left, including with a drawer open.
 Small touch browsers retain their compact controls above the conversation.
 Calls from one topic also show the start time. All active calls play remote
 audio. Opening another call preserves existing senders. A normal microphone click
