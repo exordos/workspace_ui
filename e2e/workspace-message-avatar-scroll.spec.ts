@@ -1,18 +1,16 @@
 import { expect, test } from "./fixtures";
 import { openStreamChatWithComposer } from "./helpers/navigate-messenger";
+import { realtimeCursorStorageKey } from "./helpers/seed-auth";
+import { installWorkspaceReadyRealtime } from "./helpers/workspace-ready-realtime";
 import { messageSuccess } from "./mocks/workspace-default-responses";
 
 const PEER_UUID = "66666666-6666-4666-8666-666666666666";
 
 for (const selectionMode of [false, true]) {
   test(`keeps the author avatar visible within its group while scrolling (${selectionMode ? "selection" : "normal"})`, async ({
-    authenticated: page,
+    authenticatedPage: page,
   }, testInfo) => {
-    await page.routeWebSocket(/\/api\/workspace\/v1\/events\/ws/, (socket) => {
-      socket.send(
-        JSON.stringify({ type: "ready", epoch_generation: "avatar-test", epoch_version: 1 }),
-      );
-    });
+    await installWorkspaceReadyRealtime(page);
     const messages = [
       ...Array.from({ length: 24 }, (_, index) => ({
         ...messageSuccess(
@@ -46,6 +44,21 @@ for (const selectionMode of [false, true]) {
     const avatar = group.locator("[data-workspace-peer-avatar='true']");
     await expect(group.locator("[data-message-uuid]")).toHaveCount(24);
     await expect(avatar).toHaveCount(1);
+
+    // A generation mismatch reloads the feed and detaches an open context menu.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (key) => JSON.parse(localStorage.getItem(key) ?? "null")?.epochVersion,
+          realtimeCursorStorageKey(),
+        ),
+      )
+      .toBe(1);
+    await feed.hover();
+    const initialTop = await feed.evaluate((element) => element.scrollTop);
+    await page.mouse.wheel(0, -300);
+    await expect.poll(() => feed.evaluate((element) => element.scrollTop)).toBeLessThan(initialTop);
+    await expect(feed).toHaveAttribute("data-scroll-at-bottom", "false");
 
     if (selectionMode) {
       await group

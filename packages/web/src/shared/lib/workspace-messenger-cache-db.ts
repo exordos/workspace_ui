@@ -7,6 +7,7 @@ import {
 import { reconcileWorkspacePollSnapshot } from "./workspace-messenger-poll-snapshot";
 
 const DB_NAME = "workspace-messenger-cache-v1";
+const APP_VERSION = import.meta.env.VITE_APP_VERSION ?? "dev";
 // Version 7 stores a monotonic read boundary for each owner topic.
 const DB_VERSION = 7;
 const IDB_DELETE_BLOCKED_TIMEOUT_MS = 3_000;
@@ -32,6 +33,7 @@ export interface WorkspaceMessengerCacheOwnerMetaRow {
   lastHydratedAt: number | null;
   lastCompactedAt: number | null;
   hasCompleteCatalog?: boolean; // A full streams, topics and folders snapshot reached the cache.
+  catalogAppVersion?: string;
 }
 
 export interface WorkspaceMessengerCachedStream {
@@ -1544,8 +1546,12 @@ export async function readMessengerCatalogCache(
       readRealtimeCursor(db, ownerKey),
     ]);
 
+    // Older rows can still render, but resuming from the journal alone cannot recover missing chats.
     return {
-      ownerMeta,
+      ownerMeta:
+        ownerMeta?.hasCompleteCatalog && ownerMeta.catalogAppVersion !== APP_VERSION
+          ? { ...ownerMeta, hasCompleteCatalog: false }
+          : ownerMeta,
       streams: streamRows.map((row) => row.stream),
       topics: topicRows.map((row) => row.topic),
       conversations: conversationRows.map((row) => row.conversation),
@@ -1659,6 +1665,7 @@ export async function writeMessengerCatalogCache(
         lastHydratedAt: snapshot.lastHydratedAt ?? Date.now(),
         lastCompactedAt: null,
         ...(completeCatalog || previous?.hasCompleteCatalog ? { hasCompleteCatalog: true } : {}),
+        catalogAppVersion: completeCatalog ? APP_VERSION : previous?.catalogAppVersion,
       } satisfies WorkspaceMessengerCacheOwnerMetaRow);
     }
     await transactionDone(transaction);
