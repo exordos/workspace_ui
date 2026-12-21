@@ -153,6 +153,23 @@ The signed-in shell hosts the room and remote audio independently of chat naviga
 Minimize keeps the microphone and camera in their current states. The [call indicator](../packages/web/src/applications/messenger/features/calls/workspace-call-indicator.ui.tsx)
 controls that room's microphone and camera. Selecting its title, timer or message restores it.
 
+**Share screen** opens the browser or desktop picker in a connected call,
+including calls joined by link. Each selection publishes a separate LiveKit
+`screen_share` video track. The microphone and camera keep their current state.
+The client does not request system audio. The share button requires both
+display capture support and a LiveKit permission to publish screen video.
+Existing calls and older servers keep microphone, camera and viewing available.
+Rejoin after the backend update to get the new permission.
+The main view fits the entire image and lets viewers switch between presenters.
+
+On Linux with Wayland, the [Electron picker](../packages/electron/src/display-capture.ts)
+requests windows and displays together through the PipeWire desktop portal.
+Under XWayland, confirm the source in the application menu even if there is
+only one window. Other platforms that enumerate sources use the same menu.
+Minimizing keeps the share live and exposes a stop button in the call card.
+Stopping in the system picker, putting the call on hold, opening another call
+or leaving ends the share. Resume never restarts it automatically.
+
 Minimize the current call to start or join another, including one in the same topic.
 On desktop, minimized calls stay together below the chat list, calendar list or
 mail folders. Until resized, each left sidebar follows the minimum for the current
@@ -162,7 +179,7 @@ maximum. The maximum is 40% of the window, clamped to 240–720 px.
 With no sidebar, compact controls sit at the bottom left, including with a drawer open.
 Small touch browsers retain their compact controls above the conversation.
 Calls from one topic also show the start time. All active calls play remote
-audio. Opening another call preserves existing senders. A normal microphone click
+audio. Opening another call preserves microphone and camera senders. A normal microphone click
 enables only that room, or mutes it if it is the only one transmitting. Ctrl+click
 toggles one microphone independently. Clicking a camera moves video to that room
 and stops it in the previous one. Clicking the active camera turns it off. Ctrl
@@ -233,8 +250,10 @@ guest connected. Answering on another device stops alerts without cancelling
 connections already in progress.
 
 The [room stories](../packages/web/src/applications/messenger/features/calls/workspace-call.stories.tsx)
-use synthetic video. Check real microphone, camera, reconnection and timeout
-behavior against an isolated server with a configured LiveKit endpoint.
+use synthetic video. Check real microphone, camera, screen sharing, reconnection
+and timeout behavior against an isolated server with a configured LiveKit endpoint.
+On a second client, verify that text stays readable, the camera remains visible
+and stopping from both the app and OS removes the shared image.
 
 External meeting URLs in chat, including decrypted messages, behave like
 ordinary links. Only Workspace call events trigger incoming call prompts.

@@ -43,11 +43,13 @@ const secondLeave = collection + second.uuid + "/actions/leave/invoke";
 const http = vi.fn<typeof fetch>();
 const rtc = vi.hoisted(() => ({
   identity: "",
-  callbacks: new Map<string, () => void>(),
+  callbacks: new Map<string, (publication?: { trackSid: string }) => void>(),
   connect: vi.fn(),
   dispose: vi.fn(),
   audio: vi.fn(),
   video: vi.fn(),
+  display: vi.fn(),
+  permissions: { canPublish: true, canPublishSources: ["microphone", "camera", "screen_share"] },
   resume: vi.fn(),
   publish: vi.fn(),
   unpublish: vi.fn(),
@@ -60,9 +62,13 @@ vi.mock("livekit-client", () => ({
   LogLevel: { silent: 5 },
   setLogLevel: vi.fn(),
   RoomEvent: new Proxy({}, { get: (_, property) => String(property) }),
-  Track: { Source: { Microphone: "microphone", Camera: "camera" } },
+  Track: {
+    Source: { Microphone: "microphone", Camera: "camera", ScreenShare: "screen_share" },
+    sourceToProto: (source: string) => source,
+  },
   createLocalAudioTrack: rtc.audio,
   createLocalVideoTrack: rtc.video,
+  createLocalScreenTracks: rtc.display,
   LocalAudioTrack: class {
     mediaStreamTrack: MediaStreamTrack;
     constructor(track: MediaStreamTrack) {
@@ -85,21 +91,27 @@ vi.mock("livekit-client", () => ({
   },
   Room: class {
     camera?: { source?: string };
+    display?: { source?: string };
     localParticipant = {
       identity: rtc.identity,
+      permissions: rtc.permissions,
       isCameraEnabled: false,
       isMicrophoneEnabled: false,
-      getTrackPublication: (source: string) =>
-        source === "camera" && this.camera ? { track: this.camera } : undefined,
+      getTrackPublication: (source: string) => {
+        if (source === "screen_share" && this.display) return { track: this.display };
+        if (source === "camera" && this.camera) return { track: this.camera };
+      },
       publishTrack: (track: { source?: string }) => {
-        if (track.source === "camera") {
+        if (track.source === "screen_share") this.display = track;
+        else if (track.source === "camera") {
           this.localParticipant.isCameraEnabled = true;
           this.camera = track;
         } else this.localParticipant.isMicrophoneEnabled = true;
         return rtc.publish(track);
       },
       unpublishTrack: (track: { source?: string }) => {
-        if (track.source === "camera") {
+        if (track.source === "screen_share") this.display = undefined;
+        else if (track.source === "camera") {
           this.localParticipant.isCameraEnabled = false;
           this.camera = undefined;
         } else this.localParticipant.isMicrophoneEnabled = false;
@@ -349,6 +361,223 @@ describe("native topic calls", () => {
     expect(rtc.audio).toHaveBeenCalledOnce();
     expect(rtc.publish).toHaveBeenCalledOnce();
     expect(rtc.dispose).not.toHaveBeenCalled();
+  });
+
+  describe("screen sharing", () => {
+    function displayTrack() {
+      return {
+        source: "screen_share",
+        sid: "display",
+        attach: vi.fn(),
+        detach: vi.fn(),
+        stop: vi.fn(),
+        mediaStreamTrack: Object.assign(new EventTarget(), { readyState: "live", clone: vi.fn() }),
+      };
+    }
+
+    beforeEach(() => {
+      rtc.permissions.canPublishSources = ["microphone", "camera", "screen_share"];
+      vi.stubGlobal("navigator", { mediaDevices: { getDisplayMedia: vi.fn() } });
+    });
+
+    it("hides the screen button until the room grants screen video", async () => {
+      rtc.permissions.canPublishSources = ["microphone", "camera"];
+      renderCall();
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+      expect(screen.queryByRole("button", { name: t("workspaceCall.shareScreen") })).toBeNull();
+      rtc.permissions.canPublishSources.push("screen_share");
+      act(() => rtc.callbacks.get("ParticipantPermissionsChanged")?.());
+      expect(screen.getByRole("button", { name: t("workspaceCall.shareScreen") })).toBeEnabled();
+    });
+
+    it("publishes only the chosen screen video alongside the camera and stops it from the sidebar", async () => {
+      const display = displayTrack();
+      const camera = { ...displayTrack(), source: "camera", sid: "camera" };
+      const mic = { stop: vi.fn() };
+      rtc.audio.mockResolvedValueOnce(mic);
+      rtc.video.mockResolvedValueOnce(camera);
+      rtc.display.mockResolvedValueOnce([display]);
+      renderCall();
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledWith(mic));
+      expect(rtc.display).not.toHaveBeenCalled();
+      click("workspaceCall.enableCamera");
+      await waitFor(() => expect(camera.attach).toHaveBeenCalledOnce());
+      click("workspaceCall.shareScreen");
+      expect(rtc.display).toHaveBeenCalledWith(expect.objectContaining({ audio: false }));
+      await waitFor(() => expect(display.attach).toHaveBeenCalledOnce());
+      expect(rtc.publish).toHaveBeenCalledWith(display);
+      expect(document.querySelectorAll("video")).toHaveLength(2);
+      expect(screen.getByText(t("workspaceCall.sharingScreen"))).toBeVisible();
+      click("call.minimize");
+      expect(display.stop).not.toHaveBeenCalled();
+      click("workspaceCall.stopSharing");
+      await waitFor(() => expect(rtc.unpublish).toHaveBeenCalledWith(display));
+      expect(display.stop).toHaveBeenCalledOnce();
+      expect(mic.stop).not.toHaveBeenCalled();
+      expect(camera.stop).not.toHaveBeenCalled();
+    });
+
+    it("removes the local preview when the browser stops sharing and LiveKit unpublishes", async () => {
+      const display = displayTrack();
+      rtc.display.mockResolvedValueOnce([display]);
+      renderCall();
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+      click("workspaceCall.shareScreen");
+      await waitFor(() => expect(display.attach).toHaveBeenCalledOnce());
+      act(() => {
+        rtc.callbacks.get("LocalTrackUnpublished")?.({ trackSid: display.sid });
+      });
+      expect(display.detach).toHaveBeenCalledOnce();
+      expect(screen.getByRole("button", { name: t("workspaceCall.shareScreen") })).toBeEnabled();
+      expect(rtc.dispose).not.toHaveBeenCalled();
+    });
+
+    it("keeps the stop action during a reconnect and never restarts a held share", async () => {
+      const display = displayTrack();
+      rtc.display.mockResolvedValueOnce([display]);
+      renderCall();
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+      click("workspaceCall.shareScreen");
+      await waitFor(() => expect(display.attach).toHaveBeenCalledOnce());
+      act(() => {
+        rtc.callbacks.get("Reconnecting")?.();
+        rtc.callbacks.get("LocalTrackUnpublished")?.({ trackSid: display.sid });
+        rtc.callbacks.get("LocalTrackPublished")?.();
+        rtc.callbacks.get("Reconnected")?.();
+      });
+      expect(screen.getByRole("button", { name: t("workspaceCall.stopSharing") })).toBeEnabled();
+      click("workspaceCall.hold");
+      expect(display.stop).toHaveBeenCalledOnce();
+      click("workspaceCall.resume");
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: t("workspaceCall.shareScreen") })).toBeEnabled(),
+      );
+      expect(rtc.display).toHaveBeenCalledOnce();
+    });
+
+    it("stops capture immediately even when publication has not completed", async () => {
+      const display = displayTrack();
+      const publishing = Promise.withResolvers<void>();
+      rtc.display.mockResolvedValueOnce([display]);
+      renderCall();
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+      rtc.publish.mockReturnValueOnce(publishing.promise);
+      click("workspaceCall.shareScreen");
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledWith(display));
+      click("workspaceCall.stopSharing");
+      expect(display.stop).toHaveBeenCalledOnce();
+      await act(async () => {
+        publishing.resolve();
+        await publishing.promise;
+      });
+      expect(rtc.unpublish).toHaveBeenCalledWith(display);
+      expect(screen.queryByText(t("workspaceCall.sharingScreen"))).toBeNull();
+    });
+
+    it("switches between presenters and falls back when a screen is removed", async () => {
+      const alex = displayTrack();
+      const sam = displayTrack();
+      for (const [name, track] of [
+        ["Alex", alex],
+        ["Sam", sam],
+      ] as const) {
+        rtc.remote.set(name, {
+          identity: "guest:" + name,
+          name,
+          getTrackPublication: (source: string) =>
+            source === "screen_share" ? { track } : undefined,
+        });
+      }
+      renderCall();
+      await waitFor(() => expect(alex.attach).toHaveBeenCalledOnce());
+      fireEvent.click(
+        screen.getByRole("button", { name: t("workspaceCall.sharedScreen", { name: "Sam" }) }),
+      );
+      expect(alex.detach).toHaveBeenCalledOnce();
+      expect(sam.attach).toHaveBeenCalledOnce();
+      rtc.remote.delete("Sam");
+      act(() => rtc.callbacks.get("TrackUnsubscribed")?.());
+      expect(sam.detach).toHaveBeenCalledOnce();
+      expect(alex.attach).toHaveBeenCalledTimes(2);
+      expect(rtc.display).not.toHaveBeenCalled();
+    });
+
+    it("does not bind a screen to another call", async () => {
+      const display = displayTrack();
+      const secondDisplay = displayTrack();
+      rtc.display.mockResolvedValueOnce([display]).mockResolvedValueOnce([secondDisplay]);
+      renderCall();
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+      click("workspaceCall.shareScreen");
+      await waitFor(() => expect(display.attach).toHaveBeenCalledOnce());
+      await addSecondCall();
+      expect(display.stop).toHaveBeenCalledOnce();
+      click("workspaceCall.shareScreen");
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledWith(secondDisplay));
+      expect(rtc.display).toHaveBeenCalledTimes(2);
+      expect(display.mediaStreamTrack.clone).not.toHaveBeenCalled();
+      click("workspaceCall.leave");
+      expect(secondDisplay.stop).toHaveBeenCalledOnce();
+    });
+
+    it.each(["hold", "leave", "switch"])("stops a late picker result after %s", async (action) => {
+      const display = displayTrack();
+      const picker = Promise.withResolvers<unknown[]>();
+      rtc.display.mockReturnValueOnce(picker.promise);
+      renderCall();
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+      click("workspaceCall.shareScreen");
+      expect(screen.getByRole("button", { name: t("workspaceCall.shareScreen") })).toBeDisabled();
+      if (action === "switch") await addSecondCall();
+      else click(action === "hold" ? "workspaceCall.hold" : "workspaceCall.leave");
+      await act(async () => {
+        picker.resolve([display]);
+        await picker.promise;
+      });
+      expect(display.stop).toHaveBeenCalledOnce();
+      expect(rtc.publish).not.toHaveBeenCalledWith(display);
+    });
+
+    it("releases the display on publish failure and retries after a dismissed picker", async () => {
+      const display = displayTrack();
+      rtc.display
+        .mockRejectedValueOnce(new DOMException("Canceled", "AbortError"))
+        .mockResolvedValueOnce([display]);
+      renderCall();
+      await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+      click("workspaceCall.shareScreen");
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: t("workspaceCall.shareScreen") })).toBeEnabled(),
+      );
+      expect(screen.queryByText(t("workspaceCall.screenUnavailable"))).toBeNull();
+      rtc.publish.mockRejectedValueOnce(new Error("denied"));
+      click("workspaceCall.shareScreen");
+      expect(await screen.findByText(t("workspaceCall.screenUnavailable"))).toBeVisible();
+      expect(display.stop).toHaveBeenCalledOnce();
+      expect(rtc.dispose).not.toHaveBeenCalled();
+    });
+
+    it("receives an uncropped, unmirrored screen even without local capture support", async () => {
+      vi.stubGlobal("navigator", { mediaDevices: {} });
+      const display = displayTrack();
+      rtc.remote.set("remote", {
+        identity: "guest:123",
+        name: "Alex",
+        isScreenShareEnabled: true,
+        getTrackPublication: (source: string) =>
+          source === "screen_share" ? { track: display } : undefined,
+      });
+      renderCall();
+      await waitFor(() => expect(display.attach).toHaveBeenCalledOnce());
+      const element = document.querySelector("video");
+      expect(element).toHaveClass("object-contain");
+      expect(element).not.toHaveClass("-scale-x-100");
+      expect(screen.getByText(t("workspaceCall.sharedScreen", { name: "Alex" }))).toBeVisible();
+      expect(screen.queryByRole("button", { name: t("workspaceCall.shareScreen") })).toBeNull();
+      rtc.remote.clear();
+      act(() => rtc.callbacks.get("TrackUnsubscribed")?.());
+      expect(display.detach).toHaveBeenCalledOnce();
+    });
   });
 
   it("keeps the existing local tracks and remote audio through minimize, room updates and restore", async () => {
@@ -1112,7 +1341,8 @@ describe("native topic calls", () => {
       identity: meet.uuid + ":" + meet.topic_uuid,
       isMicrophoneEnabled: true,
       isCameraEnabled: true,
-      getTrackPublication: (media: string) => ({ track: media === "camera" ? video : audio }),
+      getTrackPublication: (media: string) =>
+        media === "screen_share" ? undefined : { track: media === "camera" ? video : audio },
     });
     renderCall();
     await waitFor(() => expect(audio.attach).toHaveBeenCalledWith(expect.any(HTMLAudioElement)));

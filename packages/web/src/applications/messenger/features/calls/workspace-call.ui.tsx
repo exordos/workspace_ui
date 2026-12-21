@@ -59,6 +59,67 @@ export function RemoteAudio({ track }: Readonly<{ track: CallTrack }>) {
   return <audio ref={audio} autoPlay />;
 }
 
+function CallVideo({ track, className }: Readonly<{ track: CallTrack; className: string }>) {
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const element = video.current;
+    if (!element) return;
+    track.attach(element);
+    return () => track.detach(element);
+  }, [track]);
+  return <video ref={video} autoPlay muted playsInline className={className} />;
+}
+
+function ScreenLabel({
+  person,
+  ownerKey,
+}: Readonly<{ person: CallParticipant; ownerKey: string }>) {
+  const user = useUserById(person.userUuid, ownerKey);
+  const name = selectUserDisplayName(
+    user,
+    person.name?.trim() ? person.name.trim() : t("call.participant"),
+  );
+  return person.local
+    ? t("workspaceCall.sharingScreen")
+    : t("workspaceCall.sharedScreen", { name });
+}
+
+function SharedScreens({
+  presenters,
+  ownerKey,
+}: Readonly<{ presenters: CallParticipant[]; ownerKey: string }>) {
+  const [selected, setSelected] = useState<string>();
+  const current = presenters.find((person) => person.identity === selected) ?? presenters[0];
+  if (!current?.screen) return null;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center gap-2">
+      <div className="flex max-w-full shrink-0 gap-2 overflow-x-auto text-sm">
+        {presenters.map((person) =>
+          presenters.length === 1 ? (
+            <span key={person.identity} role="status" className="truncate">
+              <ScreenLabel person={person} ownerKey={ownerKey} />
+            </span>
+          ) : (
+            <button
+              type="button"
+              key={person.identity}
+              aria-pressed={person === current}
+              className="shrink-0 cursor-pointer rounded-lg bg-white/10 px-3 py-1 hover:bg-white/20 aria-pressed:bg-[#275988]"
+              onClick={() => setSelected(person.identity)}
+            >
+              <ScreenLabel person={person} ownerKey={ownerKey} />
+            </button>
+          ),
+        )}
+      </div>
+      <CallVideo
+        track={current.screen}
+        className="min-h-0 w-full flex-1 rounded-lg bg-black object-contain"
+      />
+    </div>
+  );
+}
+
 function ParticipantTile({
   person,
   ownerKey,
@@ -73,26 +134,13 @@ function ParticipantTile({
     user,
     person.name?.trim() ? person.name.trim() : t("call.participant"),
   );
-  const video = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const element = video.current;
-    const track = person.video;
-    if (!element || !track) return;
-    track.attach(element);
-    return () => {
-      track.detach(element);
-    };
-  }, [person.video]);
   return (
     <div
       className={`workspace-call-tile ${solo && !person.video ? "" : "bg-[#4b4b4b]"} ${person.speaking && !solo ? "ring-2 ring-call-green" : ""}`}
     >
       {person.video ? (
-        <video
-          ref={video}
-          autoPlay
-          muted
-          playsInline
+        <CallVideo
+          track={person.video}
           className={`absolute inset-0 size-full object-cover ${person.local ? "-scale-x-100" : ""}`}
         />
       ) : (
@@ -105,7 +153,7 @@ function ParticipantTile({
         </WorkspaceAvatar>
       )}
       <div
-        className={`absolute flex max-w-full items-center gap-2 rounded-lg bg-[#303030]/90 px-3 py-1.5 text-sm sm:px-4 sm:text-base ${person.video ? "bottom-2" : "bottom-0 left-0"}`}
+        className={`workspace-call-name absolute flex max-w-full items-center gap-2 rounded-lg bg-[#303030]/90 px-3 py-1.5 text-sm sm:px-4 sm:text-base ${person.video ? "bottom-2" : "bottom-0 left-0"}`}
       >
         {person.identity.startsWith("guest:") && (
           <span className="shrink-0 rounded bg-white/15 px-1.5 py-0.5 text-xs">
@@ -155,6 +203,12 @@ interface DialogProps {
 const CONTROL_CLASS =
   "flex h-[52px] w-12 cursor-pointer items-center justify-center rounded-lg text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:w-[72px]";
 
+const MEDIA_ERROR = {
+  microphone: "workspaceCall.microphoneUnavailable",
+  camera: "workspaceCall.cameraUnavailable",
+  screen: "workspaceCall.screenUnavailable",
+} as const;
+
 export function WorkspaceCallDialog({
   call,
   title,
@@ -171,6 +225,9 @@ export function WorkspaceCallDialog({
   const { room, error } = call;
   const holdLabel = t(room?.held ? "workspaceCall.resume" : "workspaceCall.hold");
   const local = room?.participants.find((person) => person.local);
+  const presenters = room?.participants.filter((person) => person.screen) ?? [];
+  const canShare =
+    room?.canShareScreen && typeof navigator.mediaDevices?.getDisplayMedia === "function";
   const [picking, setPicking] = useState(false);
   const invites = useWorkspaceCallInvites();
   const ringing =
@@ -235,7 +292,10 @@ export function WorkspaceCallDialog({
           </button>
         </div>
       </div>
-      <div className="workspace-call-stage">
+      <div className="workspace-call-stage" data-sharing={presenters.length > 0}>
+        {presenters.length > 0 && (
+          <SharedScreens presenters={presenters} ownerKey={call.ownerKey} />
+        )}
         {room ? (
           <div className="workspace-call-tiles" data-layout={tileLayout(count)}>
             {room.participants.map((person) => (
@@ -275,22 +335,18 @@ export function WorkspaceCallDialog({
           role="status"
         >
           {room.unavailable.map((media) => (
-            <p key={media}>
-              {t(
-                media === "camera"
-                  ? "workspaceCall.cameraUnavailable"
-                  : "workspaceCall.microphoneUnavailable",
-              )}
-            </p>
+            <p key={media}>{t(MEDIA_ERROR[media])}</p>
           ))}
           {room.audioBlocked && (
             <Button onClick={onResumeAudio}>{t("workspaceCall.playAudio")}</Button>
           )}
         </div>
       )}
-      <div className="flex shrink-0 items-center gap-2">
-        {(["camera", "microphone"] as const).map((media) => {
-          const enabled = media === "camera" ? Boolean(local?.video) : Boolean(local?.microphone);
+      <div className="flex shrink-0 flex-wrap items-center gap-1 sm:gap-2">
+        {(["camera", "microphone", "screen"] as const).map((media) => {
+          if (media === "screen" && !canShare && !local?.screen) return null;
+          const enabled = Boolean(media === "camera" ? local?.video : local?.[media]);
+          const sharing = media === "screen" && enabled;
           const hint = mediaAction(media, enabled, sharedMic);
           return (
             <AppTooltip
@@ -303,9 +359,9 @@ export function WorkspaceCallDialog({
                 type="button"
                 aria-label={hint}
                 aria-pressed={enabled}
-                disabled={!room || room.held === true || room.pending.includes(media)}
+                disabled={!room || room.held === true || (!sharing && room.pending.includes(media))}
                 data-icon-hover="custom"
-                className={`${CONTROL_CLASS} bg-[#383838] hover:bg-[#505050]`}
+                className={`${CONTROL_CLASS} ${sharing ? "bg-[#275988] hover:bg-[#316da5]" : "bg-[#383838] hover:bg-[#505050]"}`}
                 onClick={(event) => onToggle(media, event.ctrlKey)}
               >
                 <MediaIcon media={media} enabled={enabled} />
