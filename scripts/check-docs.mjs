@@ -86,7 +86,7 @@ function checkAgentPaths(file, prose) {
     const local =
       /^(?:packages|docs|scripts|e2e|references|\.agents|\.cursor|\.github|\.{1,2})\//.test(target);
     const standalone =
-      /^(?:[\w.-]+\.mdc?|\.nvmrc|\.gitlab-ci\.yml|package\.json|lerna\.json|[\w-]+\.config\.[jt]s)$/.test(
+      /^(?:[\w.-]+\.mdc?|\.nvmrc|\.[\w.-]+\.ya?ml|package\.json|lerna\.json|[\w-]+\.config\.[jt]s)$/.test(
         target,
       );
     if (!web && !alias && !local && !standalone) continue;

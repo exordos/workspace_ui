@@ -25,12 +25,10 @@ Each release (local):
 
 1. `npm run version:bump -- <patch|minor|major>` — Lerna updates all workspace packages + `lerna.json`, then syncs root `package.json`
 2. Edit `CHANGELOG.md` if needed
-3. Stage the intended release files, inspect `git diff --cached`, then commit the release → merge to `master` via MR (direct push forbidden)
+3. Stage the intended release files, inspect `git diff --cached`, then commit the release → merge to `master` via PR (direct push forbidden)
 4. On `master` after merge: `npm run version:tag` — creates tag `<version>` (no `v` prefix) and pushes tag only
 
 Pushing a semver tag to GitHub triggers CI (`build-electron` + GitHub Release with desktop artifacts). Push to `master` alone runs check/e2e/build but does **not** create a GitHub Release.
-
-GitLab CI does not run pipelines on tags (branch/MR only).
 
 ## Consequences
 

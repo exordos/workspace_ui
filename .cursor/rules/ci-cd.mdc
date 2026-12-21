@@ -3,14 +3,13 @@ description: "Use when changing CI checks, build jobs, release jobs, or their sh
 alwaysApply: false
 globs:
   - ".github/workflows/**"
-  - ".gitlab-ci.yml"
 ---
 
 # CI and release workflows
 
 Read the workflow being changed, root `package.json`, and `docs/PROJECT_FACTS.md` for current commands.
 
-- `.github/workflows/ci.yml` and `.gitlab-ci.yml` share verification scripts but are not identical deployment pipelines. Update both when a shared check changes; do not copy GitHub release jobs into GitLab automatically.
+- `.github/workflows/ci.yml` runs the main checks. Check callers in the other GitHub Actions workflows before editing shared build scripts.
 - Derive branch/tag triggers and job dependencies from executable YAML. Commented-out checks are not running gates.
 - Keep reusable build logic in scripts where practical. Preserve secret handling and avoid printing decoded production configuration.
 - Release artifacts, updater metadata, macOS signing, and apt publication have distinct gates. Read `docs/MACOS_SIGNING.md` and `docs/apt-repository.md` when touching those paths.

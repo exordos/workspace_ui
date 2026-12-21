@@ -138,7 +138,6 @@
     "invalidLogin": "Неверный логин или пароль",
     "loginWithGoogle": "Войти через Google",
     "loginWithGithub": "Войти через GitHub",
-    "loginWithGitlab": "Войти через GitLab",
     "organizationStepHint": "Сначала укажите адрес вашей организации.",
     "loginLinkWrongOrganization": "Войдите в организацию, указанную в ссылке.",
     "organizationStepLoading": "Загружаем настройки организации…",

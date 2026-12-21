@@ -393,10 +393,7 @@ test("review exceptions can shrink but cannot be added or swapped for another ed
 test("missing and unavailable review bases fail closed, ordinary runs stay local", () => {
   assert.equal(readReviewBaseline({ GITHUB_EVENT_NAME: "push" }), undefined);
   assert.throws(() => readReviewBaseline({ GITHUB_EVENT_NAME: "pull_request" }), /ARCH_BASE_SHA/);
-  assert.throws(
-    () => readReviewBaseline({ CI_PIPELINE_SOURCE: "merge_request_event" }),
-    /ARCH_BASE_SHA/,
-  );
+  assert.equal(readReviewBaseline({ GITHUB_EVENT_NAME: "workflow_dispatch" }), undefined);
   assert.throws(() => readReviewBaseline({ ARCH_BASE_SHA: "0".repeat(40) }), /Cannot read/);
 });
 

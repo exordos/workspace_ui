@@ -45,7 +45,8 @@ test("reports the source line and broken target for each instruction or link", (
     ".cursor/skills/review/SKILL.md": "# Review\n[Policy](../../../docs/removed.md)",
     ".cursor/rules/auth.mdc":
       '---\nglobs:\n  - "packages/web/src/entities/missing/**"\n  - ""\n---',
-    "AGENTS.md": "# Owners\nSee `entities/workspace-runtime/`.\n[Guide](docs/guide.md#gone)",
+    "AGENTS.md":
+      "# Owners\nSee `entities/workspace-runtime/`.\n[Guide](docs/guide.md#gone)\nSee `.checks.yaml`.",
     "docs/guide.md": "```md\n## Example\n```\n[Jump](#example)",
   });
   assert.equal(status, 1, output);
@@ -57,6 +58,7 @@ test("reports the source line and broken target for each instruction or link", (
     [".cursor/rules/auth.mdc:4", '""'],
     ["AGENTS.md:2", "entities/workspace-runtime/"],
     ["AGENTS.md:3", "#gone"],
+    ["AGENTS.md:4", ".checks.yaml"],
     ["docs/guide.md:4", "#example"],
   ]) {
     assert.ok(

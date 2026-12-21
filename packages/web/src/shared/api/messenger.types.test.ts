@@ -185,7 +185,6 @@ const serverSettingsDto = {
     remoteuser: false,
     github: false,
     azuread: false,
-    gitlab: false,
     google: false,
     apple: false,
     saml: false,
@@ -283,6 +282,22 @@ describe("Workspace messenger DTO guards", () => {
         minimum_epoch_version: 1,
       }),
     ).toBe(true);
+  });
+
+  it("allows extra authentication providers and still validates known methods", () => {
+    const methods = { ...serverSettingsDto.authentication_methods, custom: false };
+    expect(
+      isWorkspaceMessengerServerSettingsDto({
+        ...serverSettingsDto,
+        authentication_methods: methods,
+      }),
+    ).toBe(true);
+    expect(
+      isWorkspaceMessengerServerSettingsDto({
+        ...serverSettingsDto,
+        authentication_methods: { ...methods, password: "yes" },
+      }),
+    ).toBe(false);
   });
 
   it("accepts an optional registration URL and rejects invalid field types", () => {

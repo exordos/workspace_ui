@@ -34,11 +34,17 @@ init(
         const name = atIndex > 0 ? nameVersion.slice(0, atIndex) : nameVersion;
         const version = atIndex > 0 ? nameVersion.slice(atIndex + 1) : "";
 
+        // Package metadata can contain a Git transport URL that browsers cannot open.
+        const repository = String(info.repository ?? "");
+
         return {
           name,
           version,
           license: String(info.licenses ?? "Unknown"),
-          repository: String(info.repository ?? ""),
+          repository:
+            repository && !/^https?:\/\//i.test(repository)
+              ? `https://www.npmjs.com/package/${name}`
+              : repository,
           publisher: String(info.publisher ?? ""),
         };
       })
@@ -54,6 +60,12 @@ init(
     writeFileSync(OUTPUT_FILE, JSON.stringify(entries, null, 2));
 
     console.log(`✓ ${entries.length} packages → ${OUTPUT_FILE}`);
-    console.log("  Licenses:", Object.entries(byLicense).sort((a, b) => b[1] - a[1]).map(([l, c]) => `${l} (${c})`).join(", "));
+    console.log(
+      "  Licenses:",
+      Object.entries(byLicense)
+        .sort((a, b) => b[1] - a[1])
+        .map(([l, c]) => `${l} (${c})`)
+        .join(", "),
+    );
   },
 );
