@@ -12,6 +12,8 @@ import type {
 import {
   closeAllWorkspaceCalls,
   closeWorkspaceCall,
+  endWorkspaceLinkedCall,
+  openWorkspaceCallLink,
   minimizeWorkspaceCall,
   restoreWorkspaceCall,
   resumeWorkspaceCallAudio,
@@ -510,6 +512,26 @@ export function WorkspaceCallHost() {
   const { call, minimized, background } = useWorkspaceCall();
   const title = useCallTitle(call);
   useLayoutEffect(() => closeAllWorkspaceCalls, []);
+  useEffect(() => {
+    function follow(event: MouseEvent) {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey ||
+        !(event.target instanceof Element)
+      )
+        return;
+      const link = event.target.closest<HTMLAnchorElement>("a[href]");
+      if (link && !link.hasAttribute("download") && openWorkspaceCallLink(link.href)) {
+        event.preventDefault();
+      }
+    }
+    document.addEventListener("click", follow, true);
+    return () => document.removeEventListener("click", follow, true);
+  }, []);
   if (!call) return null;
   return (
     <>
@@ -531,6 +553,8 @@ export function WorkspaceCallHost() {
           onToggle={(media, ctrlKey) => toggleWorkspaceCallMedia(media, call.meetUuid, ctrlKey)}
           onHold={() => toggleWorkspaceCallHold()}
           onMinimize={minimizeWorkspaceCall}
+          onEnd={call.canEnd ? endWorkspaceLinkedCall : undefined}
+          endFailed={call.endFailed}
           onLeave={closeWorkspaceCall}
           onRetry={retryWorkspaceCall}
           onResumeAudio={resumeWorkspaceCallAudio}

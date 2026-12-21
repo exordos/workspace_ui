@@ -112,6 +112,22 @@ See the [badge threshold story](../packages/web/src/shared/ui/badge/badge.storie
 
 `shared/lib/hotkeys` owns shortcut policy, recording and app registration through TanStack Hotkeys. Main-keyboard letter, digit and punctuation bindings are stored and displayed using US QWERTY labels. Recording derives these labels from `KeyboardEvent.code`; `useAppHotkey` converts them to TanStack physical bindings (for example `Mod+B` becomes `Mod+[KeyB]`). Keypad and international positions retain explicit physical codes so recording preserves their identity. Matching therefore follows key positions across keyboard layouts. Conflict checks compare the same physical bindings on Windows and macOS, including aliases written as shifted symbols. Existing input, modal, composition, repeat and AltGraph guards still apply. Modified primary clicks share the same settings, persistence and help. Their modifier can be Shift, Alt (Option on macOS) or platform Mod. A fixed middle click remains available when configurable shortcuts are disabled.
 
+## Calendar meetings
+
+The week grid covers all 24 hours. The current day has a tinted column and a
+horizontal line marks the current time. Scroll to reach early and late events.
+
+New meetings use the personal calendar by default. Choose project members in
+the meeting editor to invite them. The same meeting appears in each invitee's
+personal calendar. Only the organizer can change the participants, permissions
+or calendar. If the organizer allows editing, participants can change the
+meeting details or delete the meeting for everyone.
+
+The meeting editor can create a call link without starting a call. Opening a
+Workspace call link on the current server from meeting details, a chat message
+or an HTML email uses the in-app call window. Selecting the same link again
+restores the open call.
+
 ## Topic calls
 
 The [Messenger call model](../packages/web/src/applications/messenger/model/calls/workspace-call.model.ts)

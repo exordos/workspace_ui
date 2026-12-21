@@ -1870,7 +1870,20 @@
         "error": "Could not load the event.",
         "missing": "This event is no longer available."
       },
-      "room": "Location"
+      "room": "Location or link",
+      "placeHint": "Room or https://…",
+      "participants": "Participants",
+      "searchPeople": "Participant name or username",
+      "removePerson": "Remove {{name}}",
+      "organizer": "Organizer",
+      "allowEdits": "Allow participants to edit and delete the meeting",
+      "deleteForEveryone": "Delete this meeting for everyone?",
+      "peopleError": "Could not load participants. Reopen the meeting to retry.",
+      "noPeople": "No users found",
+      "conference": "Video meeting in Exordos",
+      "join": "Join",
+      "link": "Link",
+      "clearLocation": "Clear the location before creating a link"
     }
   },
   "mail": {

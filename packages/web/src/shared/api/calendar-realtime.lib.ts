@@ -31,7 +31,9 @@ function matchesSnapshotOwner(snapshot: unknown, projectId: string, userUuid: st
   return (
     (snapshot.project_id === undefined || snapshot.project_id === projectId) &&
     (snapshot.user_uuid === undefined || snapshot.user_uuid === userUuid) &&
-    (snapshot.owner_user_uuid === undefined || snapshot.owner_user_uuid === userUuid)
+    (snapshot.owner_user_uuid === undefined ||
+      snapshot.owner_user_uuid === userUuid ||
+      (isCalendarEvent(snapshot) && snapshot.participant_uuids?.includes(userUuid) === true))
   );
 }
 

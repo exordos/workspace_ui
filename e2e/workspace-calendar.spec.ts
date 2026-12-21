@@ -15,7 +15,7 @@ const catalogTitle = /manage calendars|управление календарям
 const createCalendar = /create calendar|создать календарь/i;
 const createMeeting = /create meeting|создать встречу/i;
 const newMeeting = /new meeting|новая встреча/i;
-const calendarRoute = /\/calendar\/(?:calendars|events)(?:[/?]|$)/;
+const calendarRoute = /\/calendar\/(?:calendars|events|participants)(?:[/?]|$)/;
 const calendarPagePath = `/org/${E2E_ORGANIZATION_ID}/calendar`;
 const agendaPageDays = 30;
 
@@ -39,6 +39,7 @@ async function mockCalendar(page: Page) {
     const url = new URL(request.url());
     const [resource, id, action, operation] =
       url.pathname.split("/calendar/")[1]?.split("/").filter(Boolean) ?? [];
+    if (resource === "participants") return route.fulfill({ json: [] });
     if (resource !== "calendars" && resource !== "events") return route.fallback();
     const method = request.method();
     const marker = url.searchParams.get("page_marker");
@@ -381,10 +382,20 @@ test("calendar keeps the visible hour when a prefetched week arrives late", asyn
 
     const hours = week.locator(".calendar-week__hour");
     const noon = hours.filter({ hasText: /^12:00$/ });
-    await expect(hours.first()).toHaveText(/^(09|9):00$/);
-    await week.evaluate((element) => {
-      element.scrollTop = 90;
-    });
+    await expect(hours).toHaveCount(24);
+    await expect(hours.first()).toHaveText("00:00");
+    await expect(hours.last()).toHaveText("23:00");
+    const now = week.locator(".calendar-week__now");
+    await expect(now).toBeInViewport();
+    await expect(now).toHaveCSS("height", "1px");
+    await expect(week.locator(".calendar-week__column[data-today]")).not.toHaveCSS(
+      "background-color",
+      "rgba(0, 0, 0, 0)",
+    );
+    await noon.evaluate((element) =>
+      element.scrollIntoView({ block: "center", inline: "nearest" }),
+    );
+    await expect(noon).toBeInViewport();
     const noonBefore = await noon.boundingBox();
     const viewport = await week.boundingBox();
     if (!viewport || !noonBefore) throw new Error("Calendar viewport or noon hour is missing");
@@ -396,8 +407,14 @@ test("calendar keeps the visible hour when a prefetched week arrives late", asyn
     deferredRange.resolve();
     await expect(gridLoading).toHaveCount(0);
     expect((await week.boundingBox())?.y).toBe(viewport.y);
-    await expect(hours.first()).toHaveText(/^(07|7):00$/);
-    await expect(hours.last()).toHaveText("22:00");
+    await expect(hours).toHaveCount(24);
+    // The sticky hour labels cover the tail of the previous week inside the viewport.
+    await expect
+      .poll(async () => {
+        const marker = await now.boundingBox();
+        return marker ? marker.x + marker.width : Number.POSITIVE_INFINITY;
+      })
+      .toBeLessThanOrEqual(noonBefore.x + noonBefore.width);
     await expect(week.getByRole("button", { name: /^Early next week/ })).toHaveCount(1);
     await expect(week.getByRole("button", { name: /^Late next week/ })).toHaveCount(1);
     expect(requested).toBe(1);
@@ -410,8 +427,9 @@ test("calendar keeps the visible hour when a prefetched week arrives late", asyn
 
     await page.mouse.wheel(-viewport.width, 0);
     await expect(week).toHaveAttribute("data-active-week", "2026-10-30");
-    await expect(hours.first()).toHaveText(/^(09|9):00$/);
-    await expect(hours.last()).toHaveText("20:00");
+    await expect(hours).toHaveCount(24);
+    await expect(noon).toBeInViewport();
+    await expect(now).toBeInViewport();
     await expect
       .poll(async () => {
         const box = await noon.boundingBox();
@@ -423,30 +441,39 @@ test("calendar keeps the visible hour when a prefetched week arrives late", asyn
   }
 });
 
-test("calendar creates the first personal calendar, preserves a rejected event and supports edit, move and delete", async ({
+test("calendar defaults to the personal calendar, preserves a rejected event and supports edit, move and delete", async ({
   authenticatedPage: page,
 }) => {
   const api = await mockCalendar(page);
+  const primaryId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  api.calendars.set(primaryId, {
+    uuid: primaryId,
+    name: "Личный календарь",
+    primary: true,
+    read_only: false,
+  });
   await page.clock.setFixedTime(fixedTime);
   await page.goto(calendarPagePath);
   await expect(page.getByRole("region", { name: /^(Calendar|Календарь)$/i })).toBeVisible();
   await expect(page.locator("iframe")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: createMeeting })).toBeDisabled();
+  await expect(page.getByRole("button", { name: createMeeting })).toBeEnabled();
   await addPersonalCalendar(page, "Project team");
   await addPersonalCalendar(page, "Personal destination");
 
   await page.getByRole("button", { name: createMeeting }).click();
   const editor = page.getByRole("dialog", { name: newMeeting });
   await expect(editor.getByRole("combobox", { name: /^(Calendar|Календарь)$/i })).toHaveText(
-    "Personal destination",
+    "Личный календарь",
   );
   await expect(editor.getByRole("checkbox", { name: /all day|весь день/i })).toHaveCount(0);
-  await expect(editor.getByRole("textbox", { name: /participants|участники/i })).toHaveCount(0);
+  await expect(editor.getByRole("combobox", { name: /participants|участники/i })).toBeVisible();
   await editor.getByRole("textbox", { name: /^(Title|Название)$/i }).fill("Calendar acceptance");
   await editor
     .getByRole("textbox", { name: /description|описание/i })
     .fill("These details survive a rejected write.");
-  await editor.getByRole("textbox", { name: /^(Location|Место)$/i }).fill("Room 12");
+  await editor
+    .getByRole("textbox", { name: /^(Location or link|Место или ссылка)$/i })
+    .fill("Room 12");
   api.rejectNext();
   await editor.getByRole("button", { name: createMeeting }).click();
   await expect(editor.getByRole("alert")).toContainText(/could not save|не удалось сохранить/i);
@@ -469,6 +496,7 @@ test("calendar creates the first personal calendar, preserves a rejected event a
   await editor.getByRole("button", { name: /check result|проверить результат/i }).click();
   await expect(editor).toHaveCount(0);
   await expect.poll(() => api.events.size).toBe(1);
+  expect([...api.events.values()][0]?.calendar_uuid).toBe(primaryId);
   expect(
     api.calls.filter(({ method, resource }) => method === "POST" && resource === "events"),
   ).toHaveLength(2);
@@ -534,7 +562,7 @@ test("calendar time picker stays inside the viewport without moving the meeting 
 
   const editor = page.getByRole("dialog", { name: newMeeting });
   const time = editor.getByRole("button", { name: /^(Time|Время):/i });
-  const location = editor.getByRole("textbox", { name: /^(Location|Место)$/i });
+  const location = editor.getByRole("textbox", { name: /^(Location or link|Место или ссылка)$/i });
   const locationBefore = await location.boundingBox();
   const editorBefore = await editor.boundingBox();
   expect(locationBefore).not.toBeNull();
@@ -672,6 +700,9 @@ test("calendar places event tooltips inside the viewport without overlapping tal
   }
 
   await expect(tall).toBeVisible();
+  await week.evaluate((element) => {
+    element.scrollTop = 0;
+  });
   await hoverVisiblePart(tall);
   const beforeScroll = await expectPlacement(tall, /^Read-only full day/);
   if (!beforeScroll.panel) throw new Error("Event tooltip is missing");

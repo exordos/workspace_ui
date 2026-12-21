@@ -1,6 +1,8 @@
 import { useId } from "react";
 import { useTranslation } from "~/i18n/i18n";
+import { Button } from "~/shared/ui/button";
 import { CompactTextField, CompactTextFieldInput } from "~/shared/ui/compact-text-field";
+import { Icon } from "~/shared/ui/icon";
 import { InlineTextField } from "~/shared/ui/inline-text-field";
 import { Select } from "~/shared/ui/select";
 import type { SelectOption } from "~/shared/ui/select";
@@ -48,6 +50,8 @@ interface CalendarEventFieldsProps extends Pick<
   CalendarEventDialogProps,
   "mode" | "draft" | "calendarOptions" | "calendarName" | "onDraftChange"
 > {
+  onCreateLink?: () => void;
+  linkFailed: boolean;
   invalidRange: boolean;
   schedulePicker: CalendarMeetingSchedulePicker;
   disabled: boolean;
@@ -59,6 +63,8 @@ export function CalendarEventFields({
   calendarOptions,
   calendarName,
   onDraftChange,
+  onCreateLink,
+  linkFailed,
   invalidRange,
   schedulePicker,
   disabled,
@@ -102,15 +108,36 @@ export function CalendarEventFields({
         <label htmlFor={locationId} className="calendar-meeting__label">
           {t("calendarUi.meeting.room")}
         </label>
-        <CompactTextField className="calendar-meeting__text-field">
-          <CompactTextFieldInput
-            id={locationId}
-            className="calendar-meeting__input"
-            value={draft.location}
-            disabled={disabled}
-            onChange={(event) => onDraftChange({ ...draft, location: event.target.value })}
-          />
-        </CompactTextField>
+        <div className="flex flex-wrap items-center gap-2">
+          <CompactTextField className="calendar-meeting__text-field min-w-0 flex-[1_1_12rem]">
+            <CompactTextFieldInput
+              id={locationId}
+              placeholder={t("calendarUi.meeting.placeHint")}
+              className="calendar-meeting__input"
+              value={draft.location}
+              disabled={disabled}
+              onChange={(event) => onDraftChange({ ...draft, location: event.target.value })}
+            />
+          </CompactTextField>
+          {onCreateLink && (
+            <Button
+              type="button"
+              variant="neutral"
+              size="lg"
+              leadingIcon={<Icon name="links" size={18} />}
+              onClick={onCreateLink}
+              disabled={disabled || !!draft.location.trim()}
+              title={draft.location.trim() ? t("calendarUi.meeting.clearLocation") : undefined}
+            >
+              {t("workspaceCall.createLink")}
+            </Button>
+          )}
+        </div>
+        {linkFailed && !draft.location && (
+          <p className="text-sm text-danger" role="alert">
+            {t("workspaceCall.linkFailure")}
+          </p>
+        )}
       </div>
       <div className="col-span-full min-w-0">
         <label htmlFor={descriptionId} className="calendar-meeting__label">

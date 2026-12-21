@@ -53,7 +53,7 @@ export function useCalendarSessionSelection(
 
   const visible =
     record != null &&
-    catalog.hasCalendar(record.calendarId) &&
+    catalog.canView(record) &&
     state?.status !== "error" &&
     (linkedId == null || state?.status === "ready")
       ? record
@@ -86,8 +86,11 @@ export function calendarDetailsView(
 ): CalendarWorkspaceProps["details"] {
   const record = selection.visible;
   if (record == null) return undefined;
-  const writable = catalog.canWrite(record.calendarId);
-  const canMove = writable && catalog.options.some(({ value }) => value !== record.calendarId);
+  const writable = catalog.canEdit(record);
+  const canMove =
+    writable &&
+    catalog.organizer(record) &&
+    catalog.options.some(({ value }) => value !== record.calendarId);
   return {
     event: catalog.projectRecord(record),
     description: record.description ?? undefined,
@@ -126,7 +129,7 @@ export function useCalendarSessionEditor({
   const editedId = dialog?.kind === "move" ? dialog.id : baseline?.id;
   const fallback = editedId != null && editedId === selection.id ? selection.record : baseline;
   const { record, state } = useEventDetails(events, details, editedId, fallback);
-  const writable = record != null && catalog.canWrite(record.calendarId);
+  const writable = record != null && catalog.canEdit(record);
   const destinationOptions = catalog.options.filter(
     (option) => option.value !== record?.calendarId,
   );
@@ -138,6 +141,7 @@ export function useCalendarSessionEditor({
             open: actions.dialogVisible,
             mode: baseline == null ? "create" : "edit",
             draft: dialog.draft,
+            participantEdit: baseline != null && !catalog.organizer(baseline),
             calendarOptions: catalog.options,
             calendarName: record == null ? undefined : catalog.calendarName(record.calendarId),
             resumeRequest: dialog.resume,

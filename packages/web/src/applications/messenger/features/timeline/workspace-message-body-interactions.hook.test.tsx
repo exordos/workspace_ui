@@ -178,6 +178,23 @@ describe("trusted message permalink interactions", () => {
       expect(onOpen).not.toHaveBeenCalled();
     },
   );
+  it("does not also open a call handled by the Workspace shell in a new tab", () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    try {
+      render(
+        <PermalinkHarness
+          href="https://workspace.example/public/calls/links/12345678-0000-4000-8000-000000000001"
+          onOpen={vi.fn()}
+        />,
+      );
+      const link = screen.getByRole("link");
+      link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+      fireEvent.click(link);
+      expect(open).not.toHaveBeenCalled();
+    } finally {
+      open.mockRestore();
+    }
+  });
   it("keeps a lookalike external origin external", () => {
     const onOpen = vi.fn();
     const open = vi.spyOn(window, "open").mockImplementation(() => null);

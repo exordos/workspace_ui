@@ -1,9 +1,15 @@
 import { useId } from "react";
+import {
+  selectCurrentWorkspaceRuntimeContext,
+  useWorkspaceAuthStore,
+} from "~/entities/workspace-auth/workspace-auth.model";
 import { useTranslation } from "~/i18n/i18n";
+import { workspaceCallLinkId } from "~/shared/lib/workspace-call-link.lib";
 import { Button } from "~/shared/ui/button";
 import { Icon } from "~/shared/ui/icon";
 import { ScrollArea } from "~/shared/ui/scroll-area";
 import { calendarDayKey } from "../../model/calendar-dates.lib";
+import { CalendarPeople } from "./calendar-people.ui";
 import type { CalendarMeetingDetailsProps } from "./calendar-meeting.types";
 import "../../model/calendar-colors.css";
 import "./calendar-meeting.css";
@@ -17,6 +23,9 @@ export function CalendarMeetingDetails({
   onMove,
 }: Readonly<CalendarMeetingDetailsProps>) {
   const { t, locale } = useTranslation();
+  const runtime = useWorkspaceAuthStore(selectCurrentWorkspaceRuntimeContext);
+  const call =
+    runtime && event.location && workspaceCallLinkId(event.location, runtime.organizationOrigin);
   const headingId = useId();
   const timeFormatter = new Intl.DateTimeFormat(locale, {
     hour: "2-digit",
@@ -78,6 +87,22 @@ export function CalendarMeetingDetails({
             <p className="calendar-meeting-details__title">{time}</p>
           </div>
           <dl className="calendar-meeting-details__fields">
+            {event.authorId && (
+              <div>
+                <dt>{t("calendarUi.meeting.organizer")}</dt>
+                <dd>
+                  <CalendarPeople ids={[event.authorId]} />
+                </dd>
+              </div>
+            )}
+            {!!event.participantIds?.length && (
+              <div>
+                <dt>{t("calendarUi.meeting.participants")}</dt>
+                <dd>
+                  <CalendarPeople ids={event.participantIds} />
+                </dd>
+              </div>
+            )}
             {description ? (
               <div>
                 <dt>{t("calendarUi.meeting.description")}</dt>
@@ -90,10 +115,40 @@ export function CalendarMeetingDetails({
                 <dd>{event.calendarName}</dd>
               </div>
             ) : null}
-            {event.location ? (
+            {call ? (
+              <div>
+                <dt>{t("calendarUi.meeting.link")}</dt>
+                <dd className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1">
+                    <Icon name="videocam" size={18} />
+                    {t("calendarUi.meeting.conference")}
+                  </span>
+                  <a
+                    className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-white hover:opacity-90"
+                    href={event.location}
+                  >
+                    {t("calendarUi.meeting.join")}
+                  </a>
+                </dd>
+              </div>
+            ) : null}
+            {!call && event.location ? (
               <div>
                 <dt>{t("calendarUi.meeting.room")}</dt>
-                <dd>{event.location}</dd>
+                <dd>
+                  {/^https?:\/\//i.test(event.location) ? (
+                    <a
+                      href={event.location}
+                      className="break-all text-accent underline"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {event.location}
+                    </a>
+                  ) : (
+                    event.location
+                  )}
+                </dd>
               </div>
             ) : null}
           </dl>

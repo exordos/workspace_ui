@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { openWorkspaceCallLink } from "~/applications/messenger/model/calls/workspace-call.model";
 import { readMailExternalHref } from "../../model/messages/mail-message-text.lib";
 import type { MailReaderImage } from "./mail-reader-html.lib";
 import type { RefObject } from "react";
@@ -25,6 +26,15 @@ function connectFrame(frame: HTMLIFrameElement, canvas: HTMLElement): () => void
     const href = readMailExternalHref(link?.getAttribute("data-mail-href") ?? null);
     if (href == null) return;
     event.preventDefault();
+    if (
+      event.type !== "auxclick" &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      openWorkspaceCallLink(href)
+    )
+      return;
     parent?.open(href, "_blank", "noopener,noreferrer");
   }
 

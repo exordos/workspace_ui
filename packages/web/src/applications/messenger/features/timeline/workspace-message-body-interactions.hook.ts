@@ -686,6 +686,8 @@ export function useWorkspaceMessageBodyInteractions({
         return;
       }
 
+      // The shell may already have opened this link in the built-in call host.
+      if (event.defaultPrevented) return;
       const externalUrl = resolveExternalHttpUrl(href);
       if (externalUrl == null || !isPrimaryUnmodifiedClick(event)) {
         return;

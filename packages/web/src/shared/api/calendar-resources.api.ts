@@ -47,6 +47,8 @@ export interface CreateCalendarBody {
 export interface CreateCalendarEventBody {
   uuid: string;
   calendar_uuid: string;
+  participants_can_edit?: boolean;
+  participant_uuids?: readonly string[];
   payload: WorkspaceCalendarEventPayloadDto;
 }
 
@@ -138,6 +140,18 @@ function decodeDeleteResponse(request: Promise<MessengerJsonResult>): Promise<vo
   });
 }
 
+export function listCalendarParticipants(
+  options: WorkspaceClientOptions,
+  query: CalendarPageQuery,
+): Promise<WorkspaceCollectionPage<{ uuid: string }>> {
+  return decodePage(
+    workspaceGetJsonResult("/calendar/participants/", options, calendarPageParams(query)),
+    (value): value is { uuid: string } =>
+      typeof value === "object" && value !== null && "uuid" in value && isWorkspaceUuid(value.uuid),
+    "calendar participants response",
+  );
+}
+
 export async function listCalendars(
   options: WorkspaceClientOptions,
   query: CalendarPageQuery,
@@ -226,12 +240,24 @@ export async function deleteCalendar(
 
 export async function createEvent(
   options: WorkspaceClientOptions,
-  { uuid, calendar_uuid, payload }: CreateCalendarEventBody,
+  {
+    uuid,
+    calendar_uuid,
+    participant_uuids,
+    participants_can_edit,
+    payload,
+  }: CreateCalendarEventBody,
 ): Promise<WorkspaceCalendarEventDto> {
   ensureResourceUuid(uuid);
   ensureResourceUuid(calendar_uuid);
   return decodeEventInCalendar(
-    workspaceWriteJsonResult("POST", eventsPath, options, { uuid, calendar_uuid, payload }),
+    workspaceWriteJsonResult("POST", eventsPath, options, {
+      uuid,
+      calendar_uuid,
+      participant_uuids,
+      participants_can_edit,
+      payload,
+    }),
     uuid,
     calendar_uuid,
   );
@@ -241,9 +267,15 @@ export async function updateEvent(
   options: WorkspaceClientOptions,
   eventUuid: string,
   payload: WorkspaceCalendarEventPayloadDto,
+  participant_uuids?: readonly string[],
+  participants_can_edit?: boolean,
 ): Promise<WorkspaceCalendarEventDto> {
   return decodeResource(
-    workspaceWriteJsonResult("PUT", resourcePath(eventsPath, eventUuid), options, { payload }),
+    workspaceWriteJsonResult("PUT", resourcePath(eventsPath, eventUuid), options, {
+      payload,
+      participant_uuids,
+      participants_can_edit,
+    }),
     isCalendarEvent,
     "calendar event response",
     eventUuid,
