@@ -184,6 +184,10 @@ export async function joinMeet(
       invite_uuid: inviteUuid,
     },
   );
+  return parseGrant(data, headers);
+}
+
+function parseGrant(data: unknown, headers: Headers) {
   const result = data as Record<string, unknown> | null;
   if (
     typeof result?.rtc_url !== "string" ||
@@ -208,13 +212,14 @@ export async function leaveMeet(
   uuid: string,
   deviceUuid: string,
   etag: string,
+  source: "topic" | "link" = "topic",
 ) {
   // A delayed auth retry could disconnect a subsequent join on this device.
   const send = options.fetchImpl ?? fetch;
   let dispatched = false;
   await workspaceWriteJsonResult(
     "POST",
-    MEETS + uuid + "/actions/leave/invoke",
+    (source === "link" ? "/public" : "") + MEETS + uuid + "/actions/leave/invoke",
     {
       ...options,
       getAccessToken: undefined,
@@ -228,4 +233,138 @@ export async function leaveMeet(
     },
     { device_uuid: deviceUuid },
   );
+}
+
+const LINKS = "/calls/links/";
+
+export interface CallLink {
+  uuid: string;
+  allowGuests: boolean;
+  createdAt: string;
+}
+
+function linkPath(id: string) {
+  if (!isWorkspaceUuid(id)) throw new TypeError("Invalid call link");
+  return LINKS + id;
+}
+
+function parseLink(value: unknown, options: WorkspaceClientOptions): CallLink {
+  const link = value as Record<string, unknown> | null;
+  if (
+    !isWorkspaceUuid(link?.uuid) ||
+    link.project_id !== options.projectId ||
+    !isWorkspaceUuid(link.owner_user_uuid) ||
+    typeof link.allow_guests !== "boolean" ||
+    typeof link.created_at !== "string" ||
+    !Number.isFinite(Date.parse(link.created_at))
+  ) {
+    throw new TypeError("Invalid call link");
+  }
+  return { uuid: link.uuid, allowGuests: link.allow_guests, createdAt: link.created_at };
+}
+
+export async function listCallLinks(options: WorkspaceClientOptions) {
+  const items: CallLink[] = [];
+  const seen = new Set<string>();
+  let pageMarker: string | undefined;
+  do {
+    const { data, headers } = await workspaceGetJsonResult(
+      LINKS,
+      options,
+      paginationParams({ pageMarker, pageLimit: 100 }),
+    );
+    if (!Array.isArray(data)) throw new TypeError("Invalid call links");
+    for (const link of data) items.push(parseLink(link, options));
+    pageMarker = parsePaginationHeaders(headers).nextPageMarker ?? undefined;
+    if (pageMarker && seen.has(pageMarker)) throw new TypeError("Repeated link cursor");
+    if (pageMarker) seen.add(pageMarker);
+  } while (pageMarker);
+  return items.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
+export async function createCallLink(options: WorkspaceClientOptions, allowGuests: boolean) {
+  const { data } = await workspaceWriteJsonResult("POST", LINKS, options, {
+    allow_guests: allowGuests,
+  });
+  return parseLink(data, options);
+}
+
+export async function revokeCallLink(options: WorkspaceClientOptions, id: string) {
+  await workspaceWriteJsonResult("DELETE", linkPath(id), options);
+}
+
+export function anonymousCallOptions(
+  signal?: AbortSignal,
+  guestToken?: string,
+): WorkspaceClientOptions {
+  return {
+    accessToken: guestToken ?? null,
+    signal,
+    fetchImpl: (url, init) =>
+      fetch(url, {
+        ...init,
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+      }),
+  };
+}
+
+export async function previewCallLink(id: string, options: WorkspaceClientOptions) {
+  const { data } = await workspaceGetJsonResult(
+    "/public" + linkPath(id) + "/actions/preview/invoke",
+    options,
+  );
+  const result = data as Record<string, unknown> | null;
+  if (
+    typeof result?.allow_guests !== "boolean" ||
+    (result.project_id !== undefined && !isWorkspaceUuid(result.project_id))
+  )
+    throw new TypeError("Invalid link preview");
+  return { allowGuests: result.allow_guests, projectId: result.project_id };
+}
+
+export async function joinCallLink(
+  options: WorkspaceClientOptions,
+  id: string,
+  deviceUuid: string,
+  entry: { order: number } | { name: string },
+) {
+  const guest = "name" in entry;
+  const body = guest
+    ? { device_uuid: deviceUuid, name: entry.name.trim() }
+    : { device_uuid: deviceUuid, join_order: entry.order };
+  const { data, headers } = await workspaceWriteJsonResult(
+    "POST",
+    "/public" + linkPath(id) + "/actions/join/invoke",
+    options,
+    body,
+  );
+  const grant = parseGrant(data, headers);
+  const result = data as Record<string, unknown>;
+  const guestToken = result?.guest_token;
+  if (
+    !isWorkspaceUuid(result.meet_uuid) ||
+    typeof result.can_end !== "boolean" ||
+    (guest && result.can_end) ||
+    (guest
+      ? typeof guestToken !== "string" || !/^wsg_[A-Za-z0-9_-]{43}$/.test(guestToken)
+      : guestToken !== undefined) ||
+    result.identity !== (guest ? "guest:" : "member:") + grant.etag.slice(1, -1)
+  ) {
+    throw new TypeError("Invalid link admission");
+  }
+  return {
+    ...grant,
+    guestToken: typeof guestToken === "string" ? guestToken : undefined,
+    meetUuid: result.meet_uuid,
+    identity: String(result.identity),
+    canEnd: result.can_end,
+  };
+}
+
+export async function endLinkedMeet(options: WorkspaceClientOptions, meetUuid: string) {
+  if (!isWorkspaceUuid(meetUuid)) throw new TypeError("Invalid meeting");
+  await workspaceWriteJsonResult("POST", MEETS + meetUuid + "/actions/end/invoke", options, {});
 }

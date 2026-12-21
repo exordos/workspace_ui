@@ -42,11 +42,11 @@ test.describe("PWA Metadata", () => {
     expect(meta).toBe("nosniff");
   });
 
-  // Referrer policy should be set
-  test("has strict referrer policy", async ({ page }) => {
+  // Public call links must stay out of same-origin referrers too.
+  test("limits document referrers to the origin", async ({ page }) => {
     await page.goto("/");
     const referrer = await page.getAttribute('meta[name="referrer"]', "content");
-    expect(referrer).toBe("strict-origin-when-cross-origin");
+    expect(referrer).toBe("strict-origin");
   });
 });
 

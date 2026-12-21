@@ -8,7 +8,7 @@
  * - reachGoal (track)
  * - hit (page)
  * - userParams (identify)
- * - Webvisor, click map, scroll map (configured via init)
+ * - Only explicit page hits and events. Private meeting links can appear in the DOM.
  */
 
 import { createLogger } from "../logger";
@@ -57,11 +57,12 @@ export function createYMProvider(counterId: number): AnalyticsProvider {
       /* eslint-enable */
 
       window.ym(counterId, "init", {
-        clickmap: true,
-        trackLinks: true,
+        defer: true,
+        clickmap: false,
+        trackLinks: false,
         accurateTrackBounce: true,
-        webvisor: true,
-        trackHash: true,
+        webvisor: false,
+        trackHash: false,
         ecommerce: false,
       });
 

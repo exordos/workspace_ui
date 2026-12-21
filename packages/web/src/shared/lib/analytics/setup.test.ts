@@ -27,7 +27,21 @@ vi.mock("./ym", () => ({
 describe("initAnalytics", () => {
   afterEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
+    history.replaceState(null, "", "/");
   });
+
+  it.each(["calls/links", "%63alls/links", "calls%2Flinks"])(
+    "skips automatic collectors on an invitation via %s",
+    (path) => {
+      vi.stubEnv("VITE_YM_COUNTER_ID", "56789");
+      vi.stubEnv("VITE_GA4_MEASUREMENT_ID", "G-TEST");
+      history.replaceState(null, "", "/public/" + path + "/04000000-0000-4000-8000-000000000004");
+      initAnalytics();
+      expect(analytics.registerProvider).not.toHaveBeenCalled();
+      expect(analytics.init).not.toHaveBeenCalled();
+    },
+  );
 
   it("calls analytics.init()", () => {
     initAnalytics();

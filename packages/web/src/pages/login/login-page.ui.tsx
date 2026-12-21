@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { WorkspaceLoginForm } from "~/features/workspace-login/workspace-login-form.ui";
+import { isCallLinkPath } from "~/shared/lib/org-route";
 import { parseWorkspaceCalendarRoute } from "~/shared/lib/workspace-calendar-link.lib";
 import { parseWorkspaceMailRoute } from "~/shared/lib/workspace-mail-route.lib";
 import { parseWorkspaceMessengerRoute } from "~/shared/lib/workspace-messenger-route.lib";
@@ -10,7 +11,7 @@ import {
 } from "./login-redirect.lib";
 
 export function LoginPage() {
-  const { pathname, search, hash } = useLocation();
+  const { pathname, search, hash, state } = useLocation();
   const navigate = useNavigate();
   const directRoute = parseWorkspaceMessengerRoute(pathname);
   const directProfile = pathname === "/" && parseWorkspaceProfileShareHash(hash) != null;
@@ -26,6 +27,8 @@ export function LoginPage() {
   } else if (directProfile) {
     redirectTarget = `/${hash}`;
   }
+  const callPath = (state as { callPath?: unknown } | null)?.callPath;
+  if (typeof callPath === "string" && isCallLinkPath(callPath)) redirectTarget = callPath;
   const target =
     directRoute?.kind === "message"
       ? directRoute

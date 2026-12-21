@@ -1,3 +1,5 @@
+import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
+
 /**
  * Organization-scoped routing helpers.
  *
@@ -6,7 +8,7 @@
  */
 
 const ORG_PATH_PREFIX = "/org/";
-const PUBLIC_ROUTE_PREFIXES = ["/login"] as const;
+const PUBLIC_ROUTE_PREFIXES = ["/login", "/public"] as const;
 type OrgRouteIdResolver = (() => string | null) | null;
 let currentOrgRouteIdResolver: OrgRouteIdResolver = null;
 
@@ -90,6 +92,20 @@ export function extractOrgRouteFromPathname(pathname: string): OrgRouteMatch {
     orgId: decodedOrgId,
     scopedPathname: scopedTail == null || scopedTail.length === 0 ? "/" : `/${scopedTail}`,
   };
+}
+
+// Telemetry can see an encoded URL in a request, a breadcrumb or a referrer.
+export function containsCallInvite(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const decoded = value.replace(/%(?:25)*([a-f\d]{2})/gi, (_, hex: string) =>
+    String.fromCharCode(Number.parseInt(hex, 16)),
+  );
+  return /\/calls\/links\/[^/?#\s]/i.test(decoded);
+}
+
+export function isCallLinkPath(path: string): boolean {
+  const match = /^\/public\/calls\/links\/([^/]+)\/?$/.exec(path);
+  return isWorkspaceUuid(match?.[1]);
 }
 
 export function isOrgRoutePublicPath(pathname: string): boolean {

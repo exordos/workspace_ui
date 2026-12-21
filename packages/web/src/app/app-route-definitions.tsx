@@ -34,6 +34,9 @@ const CalendarPage = React.lazy(() =>
 const MailPage = React.lazy(() =>
   import("~/pages/mail/mail-page.ui").then((m) => ({ default: m.MailPage })),
 );
+const CallLinkPage = React.lazy(() =>
+  import("~/pages/calls/call-link-page.ui").then((m) => ({ default: m.CallLinkPage })),
+);
 const CallsPage = React.lazy(() =>
   import("~/pages/calls/calls-page.ui").then((m) => ({ default: m.CallsPage })),
 );
@@ -128,11 +131,14 @@ export const WebViewAppRoutes: React.FC = () => (
   </Routes>
 );
 
+const callLinkRoute = <Route path="/public/calls/links/:linkUuid" element={<CallLinkPage />} />;
+
 export const LoginAppRoutes: React.FC = () => (
   <Routes>
     {import.meta.env.DEV ? (
       <Route path="/login/e2ee-preview" element={<EncryptedChatPreview />} />
     ) : null}
+    {callLinkRoute}
     <Route path="*" element={<LoginPage />} />
   </Routes>
 );
@@ -178,6 +184,7 @@ export const AuthenticatedAppRoutes: React.FC<AuthenticatedAppRoutesProps> = ({
       {import.meta.env.DEV ? (
         <Route path="/login/e2ee-preview" element={<EncryptedChatPreview />} />
       ) : null}
+      {callLinkRoute}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/" element={<WorkspaceShareEntryRedirect fallback={defaultMessengerRoute} />} />
       <Route path="/org/:orgId" element={<WorkspaceMessengerRootRedirect />} />

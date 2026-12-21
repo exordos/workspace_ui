@@ -1,5 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-import { createMeet, listTopicMeets, getMeet, joinMeet, leaveMeet } from "./workspace-calls.api";
+import {
+  createCallLink,
+  listCallLinks,
+  revokeCallLink,
+  previewCallLink,
+  joinCallLink,
+  endLinkedMeet,
+  createMeet,
+  listTopicMeets,
+  getMeet,
+  joinMeet,
+  leaveMeet,
+} from "./workspace-calls.api";
 
 const meet = {
   uuid: "01000000-0000-4000-8000-000000000001",
@@ -79,6 +91,120 @@ describe("Calls HTTP contract", () => {
         body: JSON.stringify({ device_uuid: device }),
         keepalive: true,
       }),
+    );
+  });
+});
+
+describe("Reusable call links", () => {
+  const links = "/api/workspace/v1/calls/links/";
+  const path = links + meet.uuid;
+  const entryPath = "/api/workspace/v1/public/calls/links/" + meet.uuid;
+  const link = { ...meet, owner_user_uuid: device, allow_guests: true };
+  const guestToken = "wsg_" + "a".repeat(43);
+  const admission = {
+    meet_uuid: meet.uuid,
+    rtc_url: "wss://rtc.example.invalid",
+    access_token: "fixture",
+    can_end: false,
+    identity: "guest:" + meet.uuid,
+  };
+  const headers = { ETag: '"' + meet.uuid + '"' };
+  it("creates an independent link with explicit guest policy and reads only this project", async () => {
+    const options = client(link, 201);
+    await expect(createCallLink(options, true)).resolves.toMatchObject({
+      uuid: link.uuid,
+      allowGuests: true,
+    });
+    expect(options.fetchImpl).toHaveBeenCalledWith(
+      links,
+      expect.objectContaining({ method: "POST", body: '{"allow_guests":true}' }),
+    );
+    await expect(listCallLinks(client([link]))).resolves.toMatchObject([{ uuid: link.uuid }]);
+    await expect(listCallLinks(client([{ ...link, project_id: device }]))).rejects.toThrow(
+      TypeError,
+    );
+    const remove = client({});
+    await revokeCallLink(remove, link.uuid);
+    expect(remove.fetchImpl).toHaveBeenCalledWith(
+      path,
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+  it("only accepts a valid optional target in link preview", async () => {
+    await expect(previewCallLink(link.uuid, client({ allow_guests: true }))).resolves.toEqual({
+      allowGuests: true,
+    });
+    await expect(
+      previewCallLink(link.uuid, client({ allow_guests: false, project_id: device })),
+    ).resolves.toEqual({ allowGuests: false, projectId: device });
+    await expect(
+      previewCallLink(link.uuid, client({ allow_guests: true, project_id: "invalid" })),
+    ).rejects.toThrow(TypeError);
+  });
+  it("sends a name only for guests and rejects a guest grant with owner privileges", async () => {
+    const options = {
+      accessToken: null,
+      fetchImpl: vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          Response.json({ ...admission, guest_token: guestToken }, { headers }),
+        )
+        .mockResolvedValueOnce(
+          Response.json({ ...admission, guest_token: guestToken, can_end: true }, { headers }),
+        ),
+    };
+    await expect(
+      joinCallLink(options, meet.uuid, device, { name: " Alex " }),
+    ).resolves.toMatchObject({
+      guestToken,
+      canEnd: false,
+      meetUuid: meet.uuid,
+    });
+    expect(options.fetchImpl).toHaveBeenCalledWith(
+      entryPath + "/actions/join/invoke",
+      expect.objectContaining({ body: JSON.stringify({ device_uuid: device, name: "Alex" }) }),
+    );
+    expect(new Headers(options.fetchImpl.mock.calls[0]?.[1]?.headers).has("authorization")).toBe(
+      false,
+    );
+    await expect(joinCallLink(options, meet.uuid, device, { name: "Alex" })).rejects.toThrow(
+      TypeError,
+    );
+  });
+  it.each([undefined, "", "fixture", "wsg_invalid"])(
+    "rejects a guest grant with invalid leave credentials (%s)",
+    async (guest_token) => {
+      const options = {
+        accessToken: null,
+        fetchImpl: vi
+          .fn<typeof fetch>()
+          .mockResolvedValueOnce(Response.json({ ...admission, guest_token }, { headers })),
+      };
+      await expect(joinCallLink(options, meet.uuid, device, { name: "Alex" })).rejects.toThrow(
+        TypeError,
+      );
+    },
+  );
+  it("joins directly with a bearer and ends only the selected meeting", async () => {
+    const options = client({});
+    options.fetchImpl.mockResolvedValueOnce(
+      Response.json(
+        { ...admission, meet_uuid: device, can_end: true, identity: "member:" + meet.uuid },
+        { headers },
+      ),
+    );
+    const entry = await joinCallLink(options, meet.uuid, device, { order: 2 });
+    expect(options.fetchImpl).toHaveBeenCalledWith(
+      entryPath + "/actions/join/invoke",
+      expect.objectContaining({
+        body: JSON.stringify({ device_uuid: device, join_order: 2 }),
+        headers: expect.objectContaining({ Authorization: "Bearer fixture" }),
+      }),
+    );
+    await endLinkedMeet(options, entry.meetUuid);
+    expect(options.fetchImpl).toHaveBeenLastCalledWith(
+      collection + device + "/actions/end/invoke",
+      expect.objectContaining({ body: "{}" }),
     );
   });
 });

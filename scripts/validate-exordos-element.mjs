@@ -50,6 +50,17 @@ for (const [name, route] of Object.entries(routes)) {
   }
 }
 
+const privacy = manifest.resources["$core.config.configs"]?.workspace_ui_link_privacy;
+if (
+  privacy?.target?.node_set !== "$core.network.lb.$workspace_ui_lb:uuid" ||
+  !privacy.body.content.includes('map "$uri:$request_uri:$http_referer" $workspace_loggable') ||
+  !privacy.body.content.includes("~% 0;") ||
+  !privacy.body.content.includes("~*/calls/links/ 0;") ||
+  !privacy.body.content.includes("combined if=$workspace_loggable;")
+) {
+  throw new Error("The UI proxy must exclude link URLs and referrers from its access log");
+}
+
 const defaultSite = manifest.resources["$core.config.configs"]?.workspace_ui_lb_default_site;
 if (!defaultSite) {
   throw new Error("Workspace UI manifest must own the load-balancer default site");
@@ -68,6 +79,17 @@ if (defaultSite.on_change?.command !== "nginx -t && systemctl reload nginx") {
 }
 
 const defaultSiteContent = defaultSite.body?.content ?? "";
+if (
+  !defaultSiteContent.includes("error_log /dev/null;") ||
+  !defaultSiteContent.includes(
+    "access_log /var/log/nginx/error.log workspace_failure if=$workspace_failed;",
+  ) ||
+  !defaultSiteContent.includes(
+    "log_format workspace_failure '$request_method $status upstream=$upstream_status time=$request_time';",
+  )
+) {
+  throw new Error("The UI proxy must report HTTP failures without request URLs or headers");
+}
 if (!defaultSiteContent.includes("listen 80 default_server")) {
   throw new Error("Workspace UI load-balancer default site must keep the port 80 catch-all");
 }
