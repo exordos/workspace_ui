@@ -126,6 +126,7 @@ export type MessengerMessagePayload =
 // или SWR. Store не зависит от IndexedDB-типа и принимает только доменные поля,
 // которые действительно нужны для projection.
 export interface MessengerOwnReactionProjectionRow {
+  messageUuid: MessengerUuid;
   emojiName: string;
   reactionUuid: MessengerUuid;
 }

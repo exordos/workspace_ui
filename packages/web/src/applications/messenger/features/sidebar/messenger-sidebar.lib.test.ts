@@ -459,6 +459,57 @@ describe("messenger preview text cache", () => {
     expect(summarize).toHaveBeenCalledTimes(4);
   });
 
+  it("only parses changed Markdown when the folder exceeds the preview cache", () => {
+    const topics = Array.from({ length: 513 }, (_, i) =>
+      topic({ uuid: `topic-${i}`, lastMessageUuid: `last-${i}` }),
+    );
+    const catalog = state({
+      topicIds: topics.map((item) => item.uuid),
+      topicsById: Object.fromEntries(topics.map((item) => [item.uuid, item])),
+    });
+    const messages = Object.fromEntries(
+      topics.map((item, i) => [
+        `last-${i}`,
+        message({ uuid: `last-${i}`, topicUuid: item.uuid, markdown: `**Preview** ${i}` }),
+      ]),
+    );
+    const usersById = createUsersById();
+    const select = (messagesById: Record<string, MessengerMessage>) =>
+      selectMessengerSidebarStreams(catalog, {
+        organizationId: ORGANIZATION_ID,
+        projectId: PROJECT_ID,
+        selectedFolderUuid: FOLDER_A,
+        usersById,
+        messagesById,
+      }).find((item) => item.streamUuid === STREAM_A)?.topics;
+    const initial = select(messages);
+    expect(initial).toHaveLength(513);
+    expect(initial?.find((item) => item.topicUuid === "topic-0")?.preview?.text).toBe("Preview 0");
+
+    const summarize = vi.spyOn(messageSummary, "summarizeWorkspaceMessageMarkdown");
+    const reacted = select({
+      ...messages,
+      "last-0": { ...messages["last-0"]!, ownReactionUuidsByEmojiName: { like: "r1" } },
+    });
+    expect(reacted).toEqual(initial);
+    expect(summarize).not.toHaveBeenCalled();
+
+    const edited = select({
+      ...messages,
+      "last-0": { ...messages["last-0"]!, payload: { kind: "markdown", content: "**New**" } },
+      "last-1": {
+        ...messages["last-1"]!,
+        payload: { kind: "e2ee", keyUuid: STREAM_B, content: "encoded-ciphertext" },
+      },
+    });
+    expect(edited?.find((item) => item.topicUuid === "topic-0")?.preview?.text).toBe("New");
+    expect(edited?.find((item) => item.topicUuid === "topic-1")?.preview).toMatchObject({
+      text: "",
+      encrypted: true,
+    });
+    expect(summarize).toHaveBeenCalledTimes(1);
+  });
+
   it("bounds entries and preserves recently used summaries", () => {
     const summarize = vi.spyOn(messageSummary, "summarizeWorkspaceMessageMarkdown");
     const items = Array.from({ length: 513 }, (_, i) => message({ uuid: `preview-${i}` }));

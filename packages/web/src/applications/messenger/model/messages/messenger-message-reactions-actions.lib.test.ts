@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
 import { MessengerApiError, type MessengerClientOptions } from "~/shared/api/messenger-client";
@@ -158,6 +158,8 @@ describe("messenger message reaction actions", () => {
       ]),
     );
 
+    const onChange = vi.fn();
+    onTestFinished(useWorkspaceMessageStore.subscribe(onChange));
     await expect(
       hydrateMessengerOwnMessageReactionsFromCache({
         runtimeContext,
@@ -171,7 +173,7 @@ describe("messenger message reaction actions", () => {
       messageUuids: [MESSAGE_A, MESSAGE_B],
       reactions: 2,
     });
-
+    expect(onChange).toHaveBeenCalledTimes(1);
     expect(readOwnMessageReactions).toHaveBeenCalledWith(ownerKey, [MESSAGE_A, MESSAGE_B]);
     expect(
       useWorkspaceMessageStore.getState().messagesById[MESSAGE_A]?.ownReactionUuidsByEmojiName,
@@ -329,6 +331,8 @@ describe("messenger message reaction actions", () => {
         ]),
     );
 
+    const onChange = vi.fn();
+    onTestFinished(useWorkspaceMessageStore.subscribe(onChange));
     await expect(
       syncMessengerOwnerOwnMessageReactions({
         runtimeContext,
@@ -343,7 +347,7 @@ describe("messenger message reaction actions", () => {
       messageUuids: [MESSAGE_A, MESSAGE_B],
       reactions: 2,
     });
-
+    expect(onChange).toHaveBeenCalledTimes(1);
     expect(getMessageReactions).toHaveBeenCalledTimes(1);
     expect(getMessageReactions).toHaveBeenCalledWith(
       expect.objectContaining({

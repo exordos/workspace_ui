@@ -37,11 +37,7 @@ import type {
   MessengerOwnMessageReactionCacheRow,
   MessengerOwnMessageReactionCacheWrite,
 } from "../messenger-cache.lib";
-import type {
-  MessengerMessage,
-  MessengerOwnReactionProjectionRow,
-  MessengerUuid,
-} from "../messenger.types";
+import type { MessengerMessage, MessengerUuid } from "../messenger.types";
 
 export interface MessengerMessageReactionClientDeps {
   getMessageReactions?: (
@@ -152,8 +148,7 @@ interface CapturedReactionAction {
 }
 
 type CapturedReactionActionResult =
-  | CapturedReactionAction
-  | { ownerKey: null; isStale: () => boolean };
+  CapturedReactionAction | { ownerKey: null; isStale: () => boolean };
 
 const defaultReactionCache: Required<MessengerMessageReactionCacheDeps> = {
   readOwnMessageReactions: defaultReadMessengerOwnMessageReactionsCache,
@@ -199,30 +194,6 @@ function normalizedMessageUuids(messageUuids: readonly MessengerUuid[]): Messeng
 function normalizeEmojiName(emojiName: string): string | null {
   const trimmed = emojiName.trim();
   return trimmed.length > 0 ? trimmed : null;
-}
-
-function ownReactionProjectionRows(
-  rows: readonly { emojiName: string; reactionUuid: MessengerUuid }[],
-): MessengerOwnReactionProjectionRow[] {
-  return rows.map((row) => ({
-    emojiName: row.emojiName,
-    reactionUuid: row.reactionUuid,
-  }));
-}
-
-function groupOwnReactionRowsByMessage<T extends { messageUuid: MessengerUuid }>(
-  rows: readonly T[],
-): Map<MessengerUuid, T[]> {
-  const grouped = new Map<MessengerUuid, T[]>();
-  for (const row of rows) {
-    const messageRows = grouped.get(row.messageUuid);
-    if (messageRows == null) {
-      grouped.set(row.messageUuid, [row]);
-    } else {
-      messageRows.push(row);
-    }
-  }
-  return grouped;
 }
 
 function dtoToOwnReactionCacheWrite(
@@ -303,16 +274,6 @@ function rollbackOwnReactionOptimisticState(
   store.getState().rollbackOptimisticOwnMessageReaction(messageUuid, emojiName, requestId);
 }
 
-function applyOwnRowsToStore(
-  store: MessengerMessageReactionStoreApi,
-  messageUuid: MessengerUuid,
-  rows:
-    | readonly MessengerOwnMessageReactionCacheRow[]
-    | readonly MessengerOwnMessageReactionCacheWrite[],
-): void {
-  store.getState().applyOwnMessageReactions(messageUuid, ownReactionProjectionRows(rows));
-}
-
 let nextOwnReactionRevalidationRequestId = 0;
 const latestOwnReactionRevalidationRequestByMessage = new Map<string, number>();
 
@@ -354,7 +315,7 @@ async function resolveOwnRowsFromApiForMessage({
   writeReactionCacheBestEffort(() =>
     cache.replaceOwnMessageReactionsForMessage(ownerKey, messageUuid, rows),
   );
-  applyOwnRowsToStore(store, messageUuid, rows);
+  store.getState().applyOwnMessageReactions([messageUuid], rows);
   return rows;
 }
 
@@ -437,10 +398,7 @@ export async function hydrateMessengerOwnMessageReactionsFromCache({
   if (action.isStale() || isRequestCurrent?.() === false)
     return { status: "skipped", ownerKey: action.ownerKey, reason: "stale-owner" };
 
-  const groupedRows = groupOwnReactionRowsByMessage(rows);
-  for (const messageUuid of normalizedUuids) {
-    store.getState().applyOwnMessageReactions(messageUuid, groupedRows.get(messageUuid) ?? []);
-  }
+  store.getState().applyOwnMessageReactions(normalizedUuids, rows);
 
   return {
     status: "applied",
@@ -545,7 +503,6 @@ export async function syncMessengerOwnerOwnMessageReactions({
     .map(dtoToOwnReactionCacheWrite);
   const visibleUuids = new Set<MessengerUuid>(normalizedUuids);
   const visibleRows = rows.filter((row) => visibleUuids.has(row.messageUuid));
-  const groupedRows = groupOwnReactionRowsByMessage(visibleRows);
 
   if (isStale()) return { status: "skipped", ownerKey: action.ownerKey, reason: "stale-owner" };
   try {
@@ -555,10 +512,7 @@ export async function syncMessengerOwnerOwnMessageReactions({
   }
   if (isStale()) return { status: "skipped", ownerKey: action.ownerKey, reason: "stale-owner" };
 
-  for (const messageUuid of normalizedUuids) {
-    if (isStale()) return { status: "skipped", ownerKey: action.ownerKey, reason: "stale-owner" };
-    applyOwnRowsToStore(store, messageUuid, groupedRows.get(messageUuid) ?? []);
-  }
+  store.getState().applyOwnMessageReactions(normalizedUuids, visibleRows);
 
   return {
     status: "applied",
@@ -694,7 +648,7 @@ export async function addMessengerMessageReaction({
       normalizedEmojiName,
       optimisticRequestId,
     );
-    applyOwnRowsToStore(store, messageUuid, rows);
+    store.getState().applyOwnMessageReactions([messageUuid], rows);
     const ownRow = rows.find((row) => row.emojiName === normalizedEmojiName) ?? null;
     return {
       status: "applied",

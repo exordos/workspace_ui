@@ -3,7 +3,6 @@ import type {
   MessengerMessage,
   MessengerPendingOwnReactionOperation,
   MessengerOwnReactionProjectionRow,
-  MessengerOwnReactionUuidsByName,
   MessengerReactionCountsByName,
   MessengerUuid,
 } from "~/applications/messenger/model/messenger.types";
@@ -140,8 +139,8 @@ export interface WorkspaceMessageStoreState extends WorkspaceMessageStoreData {
   ) => boolean;
   applyMessageEdit: (messageUuid: MessengerUuid, patch: WorkspaceMessageEditPatch) => void;
   applyOwnMessageReactions: (
-    messageUuid: MessengerUuid,
-    projection: MessengerOwnReactionUuidsByName | readonly MessengerOwnReactionProjectionRow[],
+    messageUuids: readonly MessengerUuid[],
+    rows: readonly MessengerOwnReactionProjectionRow[],
   ) => void;
   setOwnMessageReaction: (
     messageUuid: MessengerUuid,

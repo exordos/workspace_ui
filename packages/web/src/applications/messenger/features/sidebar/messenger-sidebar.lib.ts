@@ -351,6 +351,7 @@ function streamItemFromStream(input: {
   usersById: UsersById;
   currentUserUuid: MessengerUuid | null;
   unreadMentionIndex: MessengerSidebarUnreadMentionIndex;
+  previewTexts?: ReadonlyMap<MessengerUuid, string>;
   unreadCount?: number;
   activeUnreadCount?: number;
   passiveUnreadCount?: number;
@@ -419,6 +420,7 @@ function streamItemFromStream(input: {
       organizationId: input.organizationId,
       projectId: input.projectId,
       messagesById: input.messagesById,
+      previewTexts: input.previewTexts,
       usersById: input.usersById,
       currentUserUuid: input.currentUserUuid,
     }),
@@ -451,6 +453,7 @@ function streamItemFromConversation(input: {
   usersById: UsersById;
   currentUserUuid: MessengerUuid | null;
   unreadMentionIndex: MessengerSidebarUnreadMentionIndex;
+  previewTexts?: ReadonlyMap<MessengerUuid, string>;
   unreadCount?: number;
   activeUnreadCount?: number;
   passiveUnreadCount?: number;
@@ -504,6 +507,7 @@ function streamItemFromConversation(input: {
       organizationId: input.organizationId,
       projectId: input.projectId,
       messagesById: input.messagesById,
+      previewTexts: input.previewTexts,
       usersById: input.usersById,
       currentUserUuid: input.currentUserUuid,
     }),
@@ -535,8 +539,37 @@ export function selectMessengerSidebarTopicsForStream(input: {
   currentUserUuid: MessengerUuid | null;
   sortMode?: MessengerSidebarSortMode;
   unreadMentionIndex?: MessengerSidebarUnreadMentionIndex;
+  previewTexts?: ReadonlyMap<MessengerUuid, string>;
 }): MessengerSidebarTopicItem[] {
   return selectMessengerTopicsForStream(input);
+}
+
+// A full folder can exceed the bounded Markdown cache. Reuse text already displayed
+// in the previous snapshot, but always rebuild sender names, routes and unread state.
+function unchangedPreviewTexts(
+  previous: SidebarStreamsCacheEntry,
+  messagesById: SidebarStreamsCacheEntry["messagesById"],
+): Map<MessengerUuid, string> {
+  const texts = new Map<MessengerUuid, string>();
+  const collect = (preview: MessengerSidebarStreamItem["preview"]) => {
+    if (preview == null) return;
+    const id = preview.messageUuid;
+    const before = previous.messagesById[id];
+    const after = messagesById[id];
+    if (
+      before?.payload.kind === "markdown" &&
+      after?.payload.kind === "markdown" &&
+      before.projectId === after.projectId &&
+      before.userUuid === after.userUuid &&
+      before.payload.content === after.payload.content
+    )
+      texts.set(id, preview.text);
+  };
+  for (const stream of previous.result) {
+    collect(stream.preview);
+    for (const topic of stream.topics) collect(topic.preview);
+  }
+  return texts;
 }
 
 export function selectMessengerSidebarStreams(
@@ -551,26 +584,29 @@ export function selectMessengerSidebarStreams(
   const messagesById = options.messagesById ?? EMPTY_SIDEBAR_MESSAGES_BY_ID;
   const usersById = options.usersById ?? EMPTY_SIDEBAR_USERS_BY_ID;
   const cachedEntry = sidebarStreamsCache.get(selectedFolderUuid);
-  if (
+  const sameScope =
     cachedEntry?.ownerKey === ownerKey &&
     cachedEntry.locale === locale &&
+    cachedEntry.organizationId === options.organizationId &&
+    cachedEntry.projectId === options.projectId &&
+    cachedEntry.currentUserUuid === currentUserUuid;
+  if (
+    sameScope &&
     cachedEntry.streamIds === state.streamIds &&
     cachedEntry.streamsById === state.streamsById &&
     cachedEntry.topicIds === state.topicIds &&
     cachedEntry.topicsById === state.topicsById &&
     cachedEntry.messagesById === messagesById &&
     cachedEntry.usersById === usersById &&
-    cachedEntry.currentUserUuid === currentUserUuid &&
     cachedEntry.foldersById === state.foldersById &&
     cachedEntry.conversationsById === state.conversationsById &&
-    cachedEntry.organizationId === options.organizationId &&
-    cachedEntry.projectId === options.projectId &&
     cachedEntry.selectedFolderUuid === selectedFolderUuid &&
     cachedEntry.sortMode === sortMode
   ) {
     return cachedEntry.result;
   }
 
+  const previewTexts = sameScope ? unchangedPreviewTexts(cachedEntry, messagesById) : undefined;
   const unreadMentionIndex = createMessengerSidebarUnreadMentionIndex({
     projectId: options.projectId,
     messagesById,
@@ -594,6 +630,7 @@ export function selectMessengerSidebarStreams(
               usersById,
               currentUserUuid,
               unreadMentionIndex,
+              previewTexts,
               unreadCount: item.unreadCount,
               activeUnreadCount: resolveWorkspaceActiveUnreadCount(item),
               passiveUnreadCount: resolveWorkspacePassiveUnreadCount(item),
@@ -610,6 +647,7 @@ export function selectMessengerSidebarStreams(
                 currentUserUuid,
                 sortMode,
                 unreadMentionIndex,
+                previewTexts,
               }),
             });
           }
@@ -626,6 +664,7 @@ export function selectMessengerSidebarStreams(
             usersById,
             currentUserUuid,
             unreadMentionIndex,
+            previewTexts,
             unreadCount: item.unreadCount,
             activeUnreadCount: resolveWorkspaceActiveUnreadCount(item),
             passiveUnreadCount: resolveWorkspacePassiveUnreadCount(item),
@@ -652,6 +691,7 @@ export function selectMessengerSidebarStreams(
             usersById,
             currentUserUuid,
             unreadMentionIndex,
+            previewTexts,
             topics: selectMessengerSidebarTopicsForStream({
               organizationId: options.organizationId,
               projectId: options.projectId,
@@ -663,6 +703,7 @@ export function selectMessengerSidebarStreams(
               currentUserUuid,
               sortMode,
               unreadMentionIndex,
+              previewTexts,
             }),
           }),
         )
@@ -694,6 +735,7 @@ export function selectMessengerSidebarStreams(
           usersById,
           currentUserUuid,
           unreadMentionIndex,
+          previewTexts,
           topics: selectMessengerSidebarTopicsForStream({
             organizationId: options.organizationId,
             projectId: options.projectId,
@@ -705,6 +747,7 @@ export function selectMessengerSidebarStreams(
             currentUserUuid,
             sortMode,
             unreadMentionIndex,
+            previewTexts,
           }),
         }),
       );
@@ -712,12 +755,6 @@ export function selectMessengerSidebarStreams(
     streams.sort((a, b) => compareSidebarStreams(a, b, sortMode, state.streamsById));
   }
 
-  const sameScope =
-    cachedEntry?.ownerKey === ownerKey &&
-    cachedEntry.locale === locale &&
-    cachedEntry.organizationId === options.organizationId &&
-    cachedEntry.projectId === options.projectId &&
-    cachedEntry.currentUserUuid === currentUserUuid;
   const result =
     streams.length === 0
       ? EMPTY_SIDEBAR_STREAMS
