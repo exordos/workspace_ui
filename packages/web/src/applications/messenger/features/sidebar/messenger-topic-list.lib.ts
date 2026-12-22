@@ -165,6 +165,7 @@ export function createMessengerTopicMessagePreview(input: {
   projectId: string;
   messagesById: Record<MessengerUuid, MessengerMessage>;
   usersById: UsersById;
+  previewTexts?: ReadonlyMap<MessengerUuid, string>;
   currentUserUuid: MessengerUuid | null;
 }): MessengerSidebarMessagePreview | null {
   if (input.messageUuid == null) return null;
@@ -176,7 +177,8 @@ export function createMessengerTopicMessagePreview(input: {
     message.authorUuid === input.currentUserUuid
       ? t("common.you")
       : resolveUserDisplayName(input.usersById[message.authorUuid]);
-  const text = messagePreviewText(message, input.organizationId);
+  const text =
+    input.previewTexts?.get(input.messageUuid) ?? messagePreviewText(message, input.organizationId);
 
   return {
     messageUuid: message.uuid,
@@ -228,6 +230,7 @@ export function createMessengerTopicListItem(input: {
   topic: MessengerTopic;
   messagesById: Record<MessengerUuid, MessengerMessage>;
   usersById: UsersById;
+  previewTexts?: ReadonlyMap<MessengerUuid, string>;
   currentUserUuid: MessengerUuid | null;
   unreadMentionIndex: MessengerTopicUnreadMentionIndex;
 }): MessengerTopicListItem {
@@ -257,6 +260,7 @@ export function createMessengerTopicListItem(input: {
       projectId: input.projectId,
       messagesById: input.messagesById,
       usersById: input.usersById,
+      previewTexts: input.previewTexts,
       currentUserUuid: input.currentUserUuid,
     }),
     lastMessageCreatedAt: selectMessengerMessageCreatedAt(
@@ -275,6 +279,7 @@ export function selectMessengerTopicsForStream(input: {
   streamNotificationMode: MessengerStream["notificationMode"] | null;
   messagesById: Record<MessengerUuid, MessengerMessage>;
   usersById: UsersById;
+  previewTexts?: ReadonlyMap<MessengerUuid, string>;
   currentUserUuid: MessengerUuid | null;
   sortMode?: MessengerTopicListSortMode;
   unreadMentionIndex?: MessengerTopicUnreadMentionIndex;
@@ -292,6 +297,7 @@ export function selectMessengerTopicsForStream(input: {
       topic,
       messagesById: input.messagesById,
       usersById: input.usersById,
+      previewTexts: input.previewTexts,
       currentUserUuid: input.currentUserUuid,
       unreadMentionIndex,
     }),

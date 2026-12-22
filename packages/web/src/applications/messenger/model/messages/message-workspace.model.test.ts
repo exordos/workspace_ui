@@ -106,6 +106,28 @@ describe("workspace message store", () => {
     useWorkspaceMessageStore.getState().clear();
   });
 
+  it("only updates changed own reactions within the requested window", () => {
+    replaceWindow(TOPIC_CONVERSATION_ID, [
+      createMessage({ uuid: MESSAGE_A }),
+      createMessage({ uuid: MESSAGE_B, ownReactionUuidsByEmojiName: { like: "r2" } }),
+    ]);
+    const before = useWorkspaceMessageStore.getState();
+    before.applyOwnMessageReactions([MESSAGE_A], []);
+    expect(useWorkspaceMessageStore.getState().messagesById).toBe(before.messagesById);
+
+    const row = { messageUuid: MESSAGE_A, emojiName: "like", reactionUuid: "r1" };
+    before.applyOwnMessageReactions([MESSAGE_A], [row, { ...row, messageUuid: MESSAGE_B }]);
+    const after = useWorkspaceMessageStore.getState();
+    expect(after.messagesById[MESSAGE_B]).toBe(before.messagesById[MESSAGE_B]);
+    expect(after.messagesById[MESSAGE_A]?.ownReactionUuidsByEmojiName).toEqual({ like: "r1" });
+    after.applyOwnMessageReactions([MESSAGE_A], [row]);
+    expect(useWorkspaceMessageStore.getState().messagesById).toBe(after.messagesById);
+    after.applyOwnMessageReactions([MESSAGE_B], []);
+    expect(
+      useWorkspaceMessageStore.getState().messagesById[MESSAGE_B]?.ownReactionUuidsByEmojiName,
+    ).toEqual({});
+  });
+
   it("strictly replaces a window atomically and preserves bodies outside membership", () => {
     const store = useWorkspaceMessageStore.getState();
     store.upsertMessageBodyFromSnapshot(

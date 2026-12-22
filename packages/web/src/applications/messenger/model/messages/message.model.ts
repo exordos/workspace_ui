@@ -109,24 +109,15 @@ function mergeWorkspaceMessageSnapshot(
   };
 }
 
-// Accept either the domain projection map or cache rows so callers can pass
-// persisted own-reaction data without knowing the store's internal shape.
-function normalizeOwnReactionProjection(
-  projection: MessengerOwnReactionUuidsByName | readonly MessengerOwnReactionProjectionRow[],
-): MessengerOwnReactionUuidsByName {
-  const rows = Array.isArray(projection)
-    ? (projection as readonly MessengerOwnReactionProjectionRow[])
-    : null;
-  if (rows == null) {
-    return { ...(projection as MessengerOwnReactionUuidsByName) };
+function indexOwnReactions(rows: readonly MessengerOwnReactionProjectionRow[]) {
+  const byMessage = new Map<MessengerUuid, MessengerOwnReactionUuidsByName>();
+  for (const { messageUuid, emojiName, reactionUuid } of rows) {
+    if (emojiName.trim().length === 0) continue;
+    const reactions = byMessage.get(messageUuid) ?? {};
+    reactions[emojiName] = reactionUuid;
+    byMessage.set(messageUuid, reactions);
   }
-
-  const normalized: MessengerOwnReactionUuidsByName = {};
-  for (const row of rows) {
-    if (row.emojiName.trim().length === 0) continue;
-    normalized[row.emojiName] = row.reactionUuid;
-  }
-  return normalized;
+  return byMessage;
 }
 
 // Copy reaction aggregates at the store boundary so external callers cannot
@@ -843,21 +834,30 @@ const messageStores = createWorkspaceSessionStore((ownerKey) => {
       });
     },
 
-    applyOwnMessageReactions(messageUuid, projection) {
-      logStoreAction("workspaceMessage", "applyOwnMessageReactions", { messageUuid });
+    applyOwnMessageReactions(messageUuids, rows) {
+      logStoreAction("workspaceMessage", "applyOwnMessageReactions", {
+        count: messageUuids.length,
+      });
+      const byMessage = indexOwnReactions(rows);
       set((state) => {
-        const message = state.messagesById[messageUuid];
-        if (message == null) return state;
+        let messagesById = state.messagesById;
+        // A missing row clears stale reactions only inside the requested window.
+        for (const uuid of messageUuids) {
+          const message = messagesById[uuid];
+          if (message == null) continue;
+          const previous = message.ownReactionUuidsByEmojiName;
+          const next = byMessage.get(uuid) ?? {};
+          const names = Object.keys(previous);
+          if (
+            names.length === Object.keys(next).length &&
+            names.every((name) => previous[name] === next[name])
+          )
+            continue;
 
-        return {
-          messagesById: {
-            ...state.messagesById,
-            [messageUuid]: {
-              ...message,
-              ownReactionUuidsByEmojiName: normalizeOwnReactionProjection(projection),
-            },
-          },
-        };
+          if (messagesById === state.messagesById) messagesById = { ...messagesById };
+          messagesById[uuid] = { ...message, ownReactionUuidsByEmojiName: next };
+        }
+        return messagesById === state.messagesById ? state : { messagesById };
       });
     },
 

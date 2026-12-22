@@ -63,6 +63,11 @@ refreshes streams, topics and folders. Only a complete snapshot saved by the
 current version can resume from the saved event cursor without that refresh.
 Partial cache writes preserve the version of the last complete snapshot.
 
+When a topic opens, each cache or server response updates the current user's
+reactions in a single batch. Unchanged reactions preserve the message index.
+The sidebar reuses the previous folder's preview text for unchanged Markdown
+within the same session, project and locale. Sender names and links stay current.
+
 A topic lookup can return a different canonical UUID and stream after a rename,
 merge or move. `workspace-conversation-opening` shares one request lifecycle for
 missing topic routes and clicked topic URNs; known topics use their current catalog
