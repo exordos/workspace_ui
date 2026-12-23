@@ -6,6 +6,25 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.1] — 2026-12-23
+
+### Fixed
+
+- A routine sign-in token refresh no longer disconnects a call in the same
+  account and project. This also covers calls opened by link and minimized calls.
+- Escape closes the invitation picker first. During a call, it minimizes the
+  in-app window or asks before leaving a standalone call page.
+- Messenger keeps the first characters you type while a draft is loading.
+
+### Changed
+
+- Switching topics reuses unchanged message previews and batches reaction
+  lookups for the visible history.
+
+### Compatibility
+
+- No new backend requirements, data migrations or breaking changes.
+
 ## [0.16.0] — 2026-12-21
 
 ### Added
