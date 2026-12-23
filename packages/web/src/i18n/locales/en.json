@@ -700,6 +700,7 @@
     "linkStart": "Join meeting",
     "endFailed": "Could not end the meeting. Try again.",
     "endHint": "Everyone will be disconnected. The link can be used again.",
+    "leaveHint": "Leave the call on this device?",
     "invitePeople": "Invite people to the call",
     "invite": "Invite",
     "inviteFailed": "Some invitations failed. Those people are still selected so you can try again.",

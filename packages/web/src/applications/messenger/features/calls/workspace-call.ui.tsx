@@ -193,6 +193,7 @@ interface DialogProps {
   sharedMic?: boolean;
   onHold: () => void;
   onMinimize?: () => void;
+  onRequestLeave?: () => void;
   onEnd?: () => void;
   endFailed?: boolean;
   onLeave: () => void;
@@ -216,6 +217,7 @@ export function WorkspaceCallDialog({
   sharedMic,
   onHold,
   onMinimize,
+  onRequestLeave,
   onEnd,
   endFailed,
   onLeave,
@@ -248,7 +250,9 @@ export function WorkspaceCallDialog({
         if (open) return;
         // Escape can reach the call while the nested picker is taking focus.
         if (picking) setPicking(false);
-        else onLeave();
+        else if (!room) onLeave();
+        else if (onMinimize) onMinimize();
+        else onRequestLeave?.();
       }}
       onOpenAutoFocus={() => {
         opener.current =

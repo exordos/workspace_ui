@@ -11,6 +11,7 @@ import {
   joinCallLink,
   leaveMeet,
 } from "~/shared/api/workspace-calls.api";
+import { appendBufferedLog } from "~/shared/lib/logger";
 import { isWorkspaceUuid } from "~/shared/lib/workspace-reference-urn.lib";
 import { ensureChatDeviceIdentity } from "../crypto/chat-crypto-resources.lib";
 import { nextMemberJoinOrder } from "./call-link-admission.lib";
@@ -46,16 +47,19 @@ export function findCallLinkSession(
 // A link may use a background project. Token refresh is allowed within the
 // same login, but a delayed request must never use a replacement login.
 export function linkOptions(session: WorkspaceAuthSession, signal?: AbortSignal) {
+  function sameLogin() {
+    const current = useWorkspaceAuthStore.getState().getRuntimeContextForOwner(session);
+    return current && workspaceAuthLoginId(current) === workspaceAuthLoginId(session)
+      ? current
+      : null;
+  }
+
+  // Leave does not retry or refresh, so capture the latest token for this login.
   return buildWorkspaceRequestOptions(
-    session,
+    sameLogin() ?? session,
     {
       fetchImpl: (url, init) => {
-        const current = useWorkspaceAuthStore.getState().getRuntimeContextForOwner(session);
-        if (
-          signal?.aborted ||
-          !current ||
-          workspaceAuthLoginId(current) !== workspaceAuthLoginId(session)
-        ) {
+        if (signal?.aborted || !sameLogin()) {
           throw new DOMException("Call canceled", "AbortError");
         }
         return fetch(url, {
@@ -89,8 +93,13 @@ export function connectCallLink(
   };
   const endRequest = { pending: false };
 
-  function close(status?: LinkStatus) {
+  function close(
+    status?: LinkStatus,
+    reason: LinkStatus | "pagehide" | "end" | "unmount" | undefined = status,
+  ) {
     if (!current()) return;
+    // The in-app host records its own dismissal reason when it disposes this controller.
+    if (reason) appendBufferedLog("info", "workspace-call", "Call link closed", { reason });
     abort.abort();
     room?.close();
     // The server already closed or replaced this grant on a remote disconnect.
@@ -149,7 +158,7 @@ export function connectCallLink(
     try {
       await endLinkedMeet(linkOptions(runtime, abort.signal), view.meetUuid);
       release = undefined;
-      close("closed");
+      close("closed", "end");
     } catch {
       if (current()) {
         // Only one end request can run, and the controller is still active.

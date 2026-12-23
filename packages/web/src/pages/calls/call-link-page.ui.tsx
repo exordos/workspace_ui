@@ -87,7 +87,7 @@ function LinkEntry({
   const [view, setView] = useState<LinkView>();
   const [status, setStatus] = useState<LinkStatus>();
   const [guests, setGuests] = useState<boolean>();
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<"leave" | "end" | null>(null);
   const canJoin = runtime != null && !needsLogin;
 
   function start(guest?: GuestEntry) {
@@ -100,14 +100,14 @@ function LinkEntry({
       controller.current = null;
       setView(undefined);
       setStatus(outcome);
-      setConfirm(false);
+      setConfirm(null);
     });
   }
 
   useEffect(() => {
     const abort = new AbortController();
     function hide() {
-      controller.current?.close("left");
+      controller.current?.close("left", "pagehide");
     }
     window.addEventListener("pagehide", hide);
     function autoJoin() {
@@ -132,7 +132,7 @@ function LinkEntry({
       abort.abort();
       window.removeEventListener("pagehide", hide);
       document.removeEventListener("visibilitychange", autoJoin);
-      controller.current?.close();
+      controller.current?.close(undefined, "unmount");
       controller.current = null;
     };
     // Parent keys this component by route, account and reauthentication state.
@@ -150,7 +150,8 @@ function LinkEntry({
           title={t("workspaceCall.linkTitle")}
           call={view}
           onLeave={() => controller.current?.close("left")}
-          onEnd={view.canEnd ? () => setConfirm(true) : undefined}
+          onRequestLeave={() => setConfirm("leave")}
+          onEnd={view.canEnd ? () => setConfirm("end") : undefined}
           endFailed={view.endFailed}
           onToggle={(media) => void controller.current?.room?.toggle(media)}
           onHold={() => controller.current?.room?.toggleHold()}
@@ -160,23 +161,28 @@ function LinkEntry({
         {confirm && (
           <AppDialog
             open
-            onOpenChange={setConfirm}
-            title={t("workspaceCall.end")}
+            onOpenChange={(open) => {
+              if (!open) setConfirm(null);
+            }}
+            title={t(confirm === "end" ? "workspaceCall.end" : "workspaceCall.leave")}
             positionClassName="top-1/2 -translate-y-1/2"
           >
-            <p className="mb-5 text-sm text-text-muted">{t("workspaceCall.endHint")}</p>
+            <p className="mb-5 text-sm text-text-muted">
+              {t(confirm === "end" ? "workspaceCall.endHint" : "workspaceCall.leaveHint")}
+            </p>
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="neutral" onClick={() => setConfirm(false)}>
+              <Button variant="neutral" onClick={() => setConfirm(null)}>
                 {t("workspaceCall.cancel")}
               </Button>
               <Button
                 variant="danger"
                 onClick={() => {
-                  setConfirm(false);
-                  void controller.current?.end();
+                  setConfirm(null);
+                  if (confirm === "end") void controller.current?.end();
+                  else controller.current?.close("left");
                 }}
               >
-                {t("workspaceCall.end")}
+                {t(confirm === "end" ? "workspaceCall.end" : "workspaceCall.leave")}
               </Button>
             </div>
           </AppDialog>

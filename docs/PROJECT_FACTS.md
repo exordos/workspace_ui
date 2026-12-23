@@ -226,12 +226,19 @@ filter to external TLS proxies for both request URLs and referrers containing
 
 The client keeps the join response's `ETag` in the call closure and sends
 it in `If-Match` on leave. A delayed request from another tab cannot disconnect
-a newer admission.
+a newer admission. Refreshing credentials within the selected login preserves
+pending and connected calls, including minimized rooms and links to another
+project. Leave uses the latest credentials of the admitting login. Changing
+the selected account, replacing the login or losing the linked project closes
+the affected calls.
 
-Leaving the conversation cancels a pending topic connection. Closing the dialog, leaving
-the call or changing sessions releases local media and requests leave for this device
-only. Logout and page exit close every room on this device. The server closes a room
-after 60 consecutive seconds without any connected devices.
+Escape closes the invitation picker first. In a connected call it minimizes
+the in-app dialog or asks for confirmation on a standalone call page.
+The explicit close and leave buttons still leave immediately. Leaving the
+conversation cancels a pending topic connection. Logout and page exit close
+every room on this device. Call diagnostics record fixed reasons without
+identifiers, URLs or credentials. The server closes a room after 60 consecutive
+seconds without any connected devices.
 
 ### Invitations
 
