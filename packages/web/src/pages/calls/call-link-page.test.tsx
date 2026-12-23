@@ -60,6 +60,40 @@ describe("Call link entry", () => {
     await screen.findByText(t("workspaceCall.left"));
     expect(connectCallLink).toHaveBeenCalledTimes(1);
   });
+  it("asks before leaving on Escape and never ends the call for everyone", async () => {
+    const close = vi.fn();
+    const end = vi.fn();
+    vi.mocked(connectCallLink).mockImplementationOnce((_id, _runtime, _guest, update) => {
+      update({
+        ownerKey: "member",
+        topicUuid: null,
+        canEnd: true,
+        room: {
+          participants: [],
+          pending: [],
+          unavailable: [],
+          audioBlocked: false,
+          reconnecting: false,
+        },
+      });
+      return { close, end, room: undefined };
+    });
+    useWorkspaceAuthStore.setState({ sessions: [session], currentAccountId: session.accountId });
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(Response.json({ allow_guests: false, project_id: session.projectId })),
+    );
+    open();
+    await screen.findByRole("button", { name: t("workspaceCall.leave") });
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(await screen.findByText(t("workspaceCall.leaveHint"))).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: t("workspaceCall.cancel") }));
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: t("workspaceCall.leave") }));
+    expect(close).toHaveBeenCalledExactlyOnceWith("left");
+    expect(end).not.toHaveBeenCalled();
+  });
+
   it("offers sign-in alone on a restricted link", async () => {
     vi.stubGlobal(
       "fetch",

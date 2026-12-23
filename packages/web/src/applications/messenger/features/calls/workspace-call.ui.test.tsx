@@ -12,6 +12,7 @@ import {
 } from "~/applications/messenger/model/calls/workspace-call.model";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { t } from "~/i18n/i18n";
+import { getLogHistory } from "~/shared/lib/logger";
 import { ToastHost } from "~/shared/ui/toast/toast-host.ui";
 import { createSession, resetWorkspaceSessionScope } from "~/test/workspace-session.fixture";
 import { WorkspaceCallInvitesHost } from "./workspace-call-incoming.ui";
@@ -165,6 +166,7 @@ function successfulJoin(url: RequestInfo | URL, init?: RequestInit) {
 }
 
 beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   useWorkspaceAuthStore.setState({
     sessions: [session],
     currentAccountId: session.accountId,
@@ -1094,6 +1096,64 @@ describe("native topic calls", () => {
     expect(screen.getByRole("button", { name: t("workspaceCall.mute") })).toBeEnabled();
   });
 
+  it("keeps a minimized call through token refresh and releases the same grant on leave", async () => {
+    renderCall();
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(useWorkspaceCall.getState().minimized).toBe(true);
+    act(() => {
+      expect(
+        useWorkspaceAuthStore
+          .getState()
+          .updateTokens(session.accountId, { accessToken: "renewed" }),
+      ).toBe(true);
+      rtc.callbacks.get("Reconnecting")?.();
+    });
+    expect(useWorkspaceCall.getState().call?.room?.reconnecting).toBe(true);
+    expect(useWorkspaceCall.getState().minimized).toBe(true);
+    expect(rtc.connect).toHaveBeenCalledOnce();
+    expect(rtc.dispose).not.toHaveBeenCalled();
+    expect(http).toHaveBeenCalledTimes(2);
+    act(closeWorkspaceCall);
+    await waitFor(() => expect(http.mock.calls[2]?.[0]).toBe(leave));
+    const headers = new Headers(http.mock.calls[2]?.[1]?.headers);
+    expect(headers.get("Authorization")).toBe("Bearer renewed");
+    expect(headers.get("If-Match")).toBe(`"${rtc.identity.split(":")[2]}"`);
+    expect(rtc.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("continues a pending join after refresh but closes on a new login to the same account", async () => {
+    const lookup = Promise.withResolvers<Response>();
+    http.mockReturnValueOnce(lookup.promise);
+    renderCall();
+    await waitFor(() => expect(http).toHaveBeenCalledOnce());
+    act(() => {
+      expect(
+        useWorkspaceAuthStore
+          .getState()
+          .updateTokens(session.accountId, { accessToken: "renewed" }),
+      ).toBe(true);
+      lookup.resolve(Response.json(meet));
+    });
+    await waitFor(() => expect(rtc.publish).toHaveBeenCalledOnce());
+    expect(new Headers(http.mock.calls[1]?.[1]?.headers).get("Authorization")).toBe(
+      "Bearer renewed",
+    );
+    act(() => {
+      useWorkspaceAuthStore.setState({
+        sessions: [{ ...session, loginId: "replacement", accessToken: "other" }],
+      });
+    });
+    expect(useWorkspaceCall.getState().call).toBeNull();
+    expect(rtc.dispose).toHaveBeenCalledOnce();
+    const lastCallLog = getLogHistory().findLast((entry) => entry.scope === "workspace-call");
+    expect(lastCallLog?.data).toEqual({ reason: "session", linked: false });
+    await waitFor(() => expect(http.mock.calls[2]?.[0]).toBe(leave));
+    expect(new Headers(http.mock.calls[2]?.[1]?.headers).get("Authorization")).toBe(
+      "Bearer renewed",
+    );
+  });
+
   it.each(["leave", "close", "pagehide", "logout"])(
     "checks a card, uses one stable device and releases all local tracks on %s",
     async (action) => {
@@ -1502,12 +1562,18 @@ it("uses the matching project for a linked call without switching the active pro
   expect(auth(1)).toBe("Bearer " + target.accessToken);
   expect(jsonBody(http.mock.calls[1]?.[1]).join_order).toBeGreaterThan(0);
   expect(useWorkspaceAuthStore.getState().currentAccountId).toBe(session.accountId);
+  act(() => {
+    const { updateTokens } = useWorkspaceAuthStore.getState();
+    expect(updateTokens(session.accountId, { accessToken: "selected" })).toBe(true);
+    expect(updateTokens(target.accountId, { accessToken: "target" })).toBe(true);
+  });
+  expect(rtc.dispose).not.toHaveBeenCalled();
   expect(screen.getByText(t("workspaceCall.end"))).toBeVisible();
   expect(fireEvent.click(link)).toBe(false);
   expect(http).toHaveBeenCalledTimes(2);
   act(() => closeWorkspaceCall());
   await waitFor(() => expect(http.mock.calls[2]?.[0]).toBe(release));
-  expect(auth(2)).toBe("Bearer " + target.accessToken);
+  expect(auth(2)).toBe("Bearer target");
   expect(new Headers(http.mock.calls[2]?.[1]?.headers).get("If-Match")).toBe(
     '"' + generation + '"',
   );

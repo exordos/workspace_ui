@@ -383,6 +383,7 @@ describe("call invitations", () => {
 
   it("closes only the picker when Escape arrives as the invite dialog takes focus", async () => {
     const leave = vi.fn();
+    const minimize = vi.fn();
     render(
       <WorkspaceCallDialog
         call={connected()}
@@ -390,7 +391,7 @@ describe("call invitations", () => {
         onLeave={leave}
         onToggle={vi.fn()}
         onHold={vi.fn()}
-        onMinimize={vi.fn()}
+        onMinimize={minimize}
         onRetry={vi.fn()}
         onResumeAudio={vi.fn()}
       />,
@@ -403,8 +404,10 @@ describe("call invitations", () => {
       expect(escape).toHaveBeenCalledOnce();
       expect(leave).not.toHaveBeenCalled();
       await waitFor(() => expect(screen.queryByRole("checkbox", { name: /Kim/ })).toBeNull());
+      expect(minimize).not.toHaveBeenCalled();
       fireEvent.keyDown(document, { key: "Escape" });
-      expect(leave).toHaveBeenCalledOnce();
+      expect(minimize).toHaveBeenCalledOnce();
+      expect(leave).not.toHaveBeenCalled();
     } finally {
       document.removeEventListener("focusin", escape);
     }
