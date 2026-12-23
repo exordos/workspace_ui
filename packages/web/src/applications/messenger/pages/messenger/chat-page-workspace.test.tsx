@@ -4288,6 +4288,8 @@ describe("ChatPage Workspace route", () => {
       configurable: true,
       value: scrollIntoView,
     });
+    const verification = createDeferred<ReturnType<typeof appliedWindowResult>>();
+    captured.loadWorkspaceMessageWindowAroundMessage.mockReturnValueOnce(verification.promise);
     updateTestConversationWindow(`topic:${STREAM_UUID}:${TOPIC_UUID}`);
     captured.renderRealMessageList = true;
     captured.holdRealListFocusedMessageApplied = true;
@@ -4297,11 +4299,25 @@ describe("ChatPage Workspace route", () => {
         `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}#message-${MESSAGE_UUID}`,
       );
 
+      await waitFor(() =>
+        expect(captured.loadWorkspaceMessageWindowAroundMessage).toHaveBeenCalledOnce(),
+      );
+      const layer = document.querySelector("[data-message-anchor-list-layer='true']");
+      expect(layer).toHaveClass("invisible");
+      expect(layer).toHaveAttribute("inert");
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      await act(async () => {
+        verification.resolve(appliedWindowResult(MESSAGE_UUID));
+        await verification.promise;
+      });
       await waitFor(() => expect(captured.realListFocusedMessageApplied).toHaveBeenCalledOnce());
       const canonicalNode = document.getElementById(`message-${MESSAGE_UUID}`);
       expect(canonicalNode).not.toBeNull();
       expect(canonicalNode).toHaveAttribute("data-workspace-message-anchor-highlight", "true");
       expect(scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior: "instant" });
+      expect(layer).not.toHaveClass("invisible");
+      expect(layer).not.toHaveAttribute("inert");
       expect(captured.loadWorkspaceMessageWindowAroundMessage).toHaveBeenCalledOnce();
       expect(captured.fetchTargetConversationIds).toEqual([]);
       expect(captured.loadWorkspaceMessages).not.toHaveBeenCalled();
@@ -4316,6 +4332,46 @@ describe("ChatPage Workspace route", () => {
         Object.defineProperty(HTMLElement.prototype, "scrollIntoView", previousScrollIntoView);
       }
     }
+  });
+
+  it("hides the previous focus before verifying another cached hash in the same topic", async () => {
+    seedSecondMessage();
+    const route = `/org/org-a/project/project-a/stream/${STREAM_UUID}/topic/${TOPIC_UUID}`;
+    renderWorkspaceChatPageWithShellContexts(`${route}#message-${MESSAGE_UUID}`);
+    await waitFor(() =>
+      expect(captured.messageListProps?.focusedMessageTarget?.messageUuid).toBe(MESSAGE_UUID),
+    );
+    act(() => {
+      const target = captured.messageListProps?.focusedMessageTarget;
+      if (target == null) throw new Error("Expected focused anchor target");
+      captured.messageListProps?.onFocusedMessageApplied?.(target);
+    });
+
+    const verification = createDeferred<ReturnType<typeof appliedWindowResult>>();
+    const atRequest = vi.fn();
+    captured.loadWorkspaceMessageWindowAroundMessage.mockImplementationOnce(() => {
+      // Capture the route commit before the effect's state updates render.
+      atRequest(captured.messageListProps);
+      return verification.promise;
+    });
+    await act(async () => {
+      await navigateTo?.(`${route}#message-${SECOND_MESSAGE_UUID}`);
+    });
+    expect(atRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ anchorHandoffPending: true, focusedMessageTarget: null }),
+    );
+    expect(captured.messageListProps?.anchorHandoffPending).toBe(true);
+
+    await act(async () => {
+      verification.resolve(appliedWindowResult(SECOND_MESSAGE_UUID));
+      await verification.promise;
+    });
+    await waitFor(() =>
+      expect(captured.messageListProps?.focusedMessageTarget?.messageUuid).toBe(
+        SECOND_MESSAGE_UUID,
+      ),
+    );
+    expect(captured.messageListProps?.anchorHandoffPending).toBe(false);
   });
 
   it("pushes the base conversation route for an explicit tail jump and restores the anchor on Back", async () => {
