@@ -487,10 +487,12 @@ function useCloseFavoritesRightDrawer(
 }
 
 function resolveActiveMessageFocusTarget({
+  routeRequest,
   focusTarget,
   navigationIntent,
   selection,
 }: {
+  routeRequest: WorkspaceMessageAnchorRouteRequest | null;
   focusTarget: WorkspaceMessageAnchorFocusTarget | null;
   navigationIntent: WorkspaceMessageAnchorNavigationIntent | null;
   selection: ReturnType<typeof selectMessengerConversationFromWorkspaceRoute>;
@@ -498,6 +500,10 @@ function resolveActiveMessageFocusTarget({
   if (focusTarget == null || navigationIntent == null || selection.status !== "conversation") {
     return null;
   }
+
+  // A new hash renders before its effect replaces the previous intent. Internal
+  // navigation can change the location key while keeping the same anchor.
+  if (routeRequest != null && routeRequest.messageUuid !== focusTarget.messageUuid) return null;
 
   const matchesCurrentIntent =
     focusTarget.intentId === navigationIntent.id &&
@@ -527,18 +533,26 @@ function buildWorkspaceMessageScrollKey({
 }
 
 function isAnchorHandoffPending({
+  hasConversationAnchor,
   previewPresentation,
   navigationIntent,
   focusTarget,
   selection,
 }: {
+  hasConversationAnchor: boolean;
   previewPresentation: WorkspaceMessageAnchorPreviewPresentation | null;
   navigationIntent: WorkspaceMessageAnchorNavigationIntent | null;
   focusTarget: WorkspaceMessageAnchorFocusTarget | null;
   selection: ReturnType<typeof selectMessengerConversationFromWorkspaceRoute>;
 }): boolean {
+  // A direct link can remount the topic with the target already cached.
+  // Keep the list hidden until route verification supplies a focus target.
+  if (previewPresentation == null) {
+    return hasConversationAnchor && focusTarget == null && navigationIntent?.phase !== "superseded";
+  }
+
   if (
-    previewPresentation?.phase !== "awaiting-dom" ||
+    previewPresentation.phase !== "awaiting-dom" ||
     navigationIntent?.phase !== "awaiting-dom" ||
     focusTarget == null ||
     selection.status !== "conversation"
@@ -844,6 +858,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
     [effectiveRoute],
   );
   const activeMessageFocusTarget = resolveActiveMessageFocusTarget({
+    routeRequest: anchorRouteRequest,
     focusTarget: messageNavigationFocusTarget,
     navigationIntent: messageNavigationIntent,
     selection,
@@ -3867,6 +3882,7 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
   );
 
   const anchorHandoffPending = isAnchorHandoffPending({
+    hasConversationAnchor: anchorRouteRequest?.conversationId != null,
     previewPresentation,
     navigationIntent: messageNavigationIntent,
     focusTarget: activeMessageFocusTarget,
