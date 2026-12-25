@@ -6,6 +6,20 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.2] — 2026-12-25
+
+### Fixed
+
+- Call toolbar hints close when you activate a button. Hover again to
+  see the current action. If the hint is clipped, you can scroll it
+  with the keyboard while the button keeps focus.
+- Opening a quote or a message link no longer briefly shows the top of
+  a cached conversation while Workspace locates the requested message.
+
+### Compatibility
+
+- No new backend requirements, data migrations or breaking changes.
+
 ## [0.16.1] — 2026-12-23
 
 ### Fixed
