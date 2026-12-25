@@ -51,6 +51,61 @@ describe("AppTooltip", () => {
     expect(button).toHaveAttribute("aria-describedby", "existing-description");
   });
 
+  it("keeps the hint closed on click and lets the focused button scroll it on re-entry", () => {
+    render(
+      <AppTooltip content="Toggle" closeOnClick>
+        <button type="button">Action</button>
+      </AppTooltip>,
+    );
+    const button = screen.getByRole("button", { name: "Action" });
+    fireEvent.pointerEnter(button);
+    act(() => button.focus());
+    fireEvent.click(button);
+    expect(button).toHaveFocus();
+    expect(button).not.toHaveAttribute("aria-describedby");
+
+    // The icon changed, but the pointer never left the button.
+    fireEvent.pointerEnter(button);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    fireEvent.pointerLeave(button);
+    fireEvent.pointerEnter(button);
+    const tooltip = screen.getByRole("tooltip");
+    expect(tooltip).toBeVisible();
+    Object.defineProperties(tooltip, {
+      scrollHeight: { value: 500 },
+      clientHeight: { value: 100 },
+    });
+    fireEvent.keyDown(button, { key: "PageDown" });
+    expect(tooltip.scrollTop).toBe(100);
+    expect(button).toHaveFocus();
+
+    fireEvent.pointerLeave(button);
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("reopens from a neighbouring element if replacing the icon swallowed pointer leave", () => {
+    render(
+      <>
+        <span>Outside</span>
+        <AppTooltip content="Toggle" closeOnClick>
+          <button type="button">Action</button>
+        </AppTooltip>
+      </>,
+    );
+    const button = screen.getByRole("button", { name: "Action" });
+    fireEvent.pointerEnter(button);
+    act(() => button.focus());
+    fireEvent.click(button);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    // The old icon was detached before it could bubble a pointerout to the trigger.
+    fireEvent.pointerOut(screen.getByText("Outside"), { relatedTarget: button });
+    expect(screen.getByRole("tooltip")).toBeVisible();
+  });
+
   it("uses a custom close delay and cancels it when the trigger is hovered again", () => {
     renderTooltip(500);
     const button = screen.getByRole("button", { name: "Chat information" });

@@ -888,6 +888,10 @@ export const docsContent: Readonly<Record<string, ComponentDocsContent>> = {
         "Explanatory React content without interactive controls.",
         "Поясняющее React-содержимое без интерактивных элементов.",
       ),
+      closeOnClick: text(
+        "Dismiss the hint when the trigger is activated without moving keyboard focus.",
+        "Закрывать подсказку при нажатии, не переводя фокус с кнопки.",
+      ),
       side: text(
         "Preferred placement above or below the trigger.",
         "Предпочтительное положение над или под открывающим элементом.",

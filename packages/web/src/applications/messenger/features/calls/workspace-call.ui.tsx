@@ -356,6 +356,7 @@ export function WorkspaceCallDialog({
             <AppTooltip
               key={media}
               content={onMinimize ? mediaHint(media, hint) : hint}
+              closeOnClick
               align="start"
               side="top"
             >
@@ -374,7 +375,7 @@ export function WorkspaceCallDialog({
           );
         })}
         {room && (
-          <AppTooltip content={holdLabel} side="top">
+          <AppTooltip content={holdLabel} side="top" closeOnClick>
             <button
               type="button"
               aria-label={holdLabel}
@@ -388,7 +389,7 @@ export function WorkspaceCallDialog({
           </AppTooltip>
         )}
         {room && call.canInvite && (
-          <AppTooltip content={t("workspaceCall.invitePeople")} side="top">
+          <AppTooltip content={t("workspaceCall.invitePeople")} side="top" closeOnClick>
             <button
               type="button"
               className={`${CONTROL_CLASS} bg-[#383838] hover:bg-[#505050]`}
@@ -411,7 +412,7 @@ export function WorkspaceCallDialog({
               {t("workspaceCall.end")}
             </Button>
           )}
-          <AppTooltip content={t("workspaceCall.leave")} side="top">
+          <AppTooltip content={t("workspaceCall.leave")} side="top" closeOnClick>
             <button
               type="button"
               data-icon-hover="custom"

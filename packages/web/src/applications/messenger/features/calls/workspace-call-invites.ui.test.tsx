@@ -97,6 +97,7 @@ function connected() {
         microphone: true,
       })),
       audioBlocked: false,
+      canShareScreen: true,
       pending: [],
       unavailable: [],
       reconnecting: false,
@@ -380,6 +381,30 @@ describe("call invitations", () => {
     await refreshing;
     expect(useWorkspaceCallInvites.getState().items).toHaveLength(0);
   });
+
+  it.each(["enableCamera", "mute", "shareScreen", "hold", "invitePeople", "leave"])(
+    "dismisses the %s hint on activation without waiting for pointer exit",
+    (action) => {
+      vi.stubGlobal("navigator", { mediaDevices: { getDisplayMedia: vi.fn() } });
+      render(
+        <WorkspaceCallDialog
+          call={connected()}
+          title="Team"
+          onLeave={vi.fn()}
+          onToggle={vi.fn()}
+          onHold={vi.fn()}
+          onMinimize={vi.fn()}
+          onRetry={vi.fn()}
+          onResumeAudio={vi.fn()}
+        />,
+      );
+      const button = screen.getByRole("button", { name: t("workspaceCall." + action) });
+      fireEvent.pointerEnter(button);
+      expect(button).toHaveAttribute("aria-describedby");
+      fireEvent.click(button);
+      expect(screen.queryByRole("tooltip", { hidden: true })).not.toBeInTheDocument();
+    },
+  );
 
   it("closes only the picker when Escape arrives as the invite dialog takes focus", async () => {
     const leave = vi.fn();

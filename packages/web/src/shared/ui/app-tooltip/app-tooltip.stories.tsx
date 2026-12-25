@@ -53,6 +53,7 @@ export const ImmediateClose: Story = {
   ...Compact,
   args: { size: "compact", closeDelay: 0 },
 };
+export const CloseOnClick: Story = { args: { closeOnClick: true } };
 export const AboveTrigger: Story = { args: { side: "top" } };
 export const TallScrollableTrigger: Story = {
   args: { align: "start" },
@@ -69,6 +70,7 @@ export const TallScrollableTrigger: Story = {
   ),
 };
 export const LongContent: Story = {
+  args: { closeOnClick: true },
   render: (args) => (
     <AppTooltip
       {...args}
