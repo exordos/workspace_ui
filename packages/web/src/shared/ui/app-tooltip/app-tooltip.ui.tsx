@@ -12,6 +12,7 @@ interface AppTooltipProps {
   size?: "default" | "compact";
   textTone?: "default" | "primary";
   closeDelay?: number;
+  closeOnClick?: boolean;
   className?: string;
   wrapperClassName?: string;
 }
@@ -27,6 +28,7 @@ export function AppTooltip({
   size = "default",
   textTone = "default",
   closeDelay = DEFAULT_CLOSE_DELAY,
+  closeOnClick = false,
   className = "",
   wrapperClassName = "",
 }: Readonly<AppTooltipProps>) {
@@ -36,7 +38,7 @@ export function AppTooltip({
   const contentRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoveredRef = useRef(false);
-  const focusedRef = useRef(false);
+  const focusKeepsOpenRef = useRef(false);
   const [open, setOpen] = useState(false);
 
   const cancelClose = () => {
@@ -51,8 +53,15 @@ export function AppTooltip({
     setOpen(true);
   };
 
+  const dismissOnClick = () => {
+    // Click focus must not pin the hint on the next hover. Keep DOM focus intact.
+    focusKeepsOpenRef.current = false;
+    cancelClose();
+    setOpen(false);
+  };
+
   const closeIfInactive = () => {
-    if (!hoveredRef.current && !focusedRef.current) {
+    if (!hoveredRef.current && !focusKeepsOpenRef.current) {
       setOpen(false);
     }
   };
@@ -73,7 +82,7 @@ export function AppTooltip({
     const panel = panelRef.current;
     if (
       !open ||
-      !focusedRef.current ||
+      !event.currentTarget.contains(document.activeElement) ||
       panel?.style.visibility !== "visible" ||
       panel.scrollHeight <= panel.clientHeight ||
       event.defaultPrevented ||
@@ -171,7 +180,11 @@ export function AppTooltip({
         role="presentation"
         className={`inline-flex shrink-0 ${wrapperClassName}`.trim()}
         onKeyDown={scrollWithKeyboard}
-        onPointerEnter={() => {
+        onClickCapture={closeOnClick ? dismissOnClick : undefined}
+        onPointerEnter={(event) => {
+          // Replacing an icon can repeat enter or lose leave. Entry from another element is real.
+          if (closeOnClick && hoveredRef.current && !(event.relatedTarget instanceof Element))
+            return;
           hoveredRef.current = true;
           show();
         }}
@@ -180,11 +193,11 @@ export function AppTooltip({
           scheduleClose();
         }}
         onFocus={() => {
-          focusedRef.current = true;
+          focusKeepsOpenRef.current = true;
           show();
         }}
         onBlur={() => {
-          focusedRef.current = false;
+          focusKeepsOpenRef.current = false;
           scheduleClose();
         }}
       >

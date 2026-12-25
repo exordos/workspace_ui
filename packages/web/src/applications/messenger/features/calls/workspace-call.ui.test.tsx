@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CalendarSidebar } from "~/applications/calendar/features/navigation";
 import { MailSidebar } from "~/applications/mail/features/mailbox/mail-sidebar.ui";
@@ -1338,6 +1339,34 @@ describe("native topic calls", () => {
     permission.resolve({ stop });
     await waitFor(() => expect(stop).toHaveBeenCalledOnce());
     expect(rtc.publish).not.toHaveBeenCalled();
+  });
+
+  it("dismisses the microphone hint on Unmute even while the device is pending", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(100, 300, 72, 52),
+    );
+    const user = userEvent.setup();
+    const permission = Promise.withResolvers<{ stop: () => void }>();
+    rtc.audio.mockRejectedValueOnce(new Error("denied")).mockReturnValueOnce(permission.promise);
+    renderCall();
+    await screen.findByText(t("workspaceCall.microphoneUnavailable"));
+    const mic = screen.getByRole("button", { name: t("workspaceCall.unmute") });
+    await user.hover(mic);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      t("workspaceCall.micShortcut", { action: t("workspaceCall.unmute") }),
+    );
+
+    await user.click(mic);
+    expect(mic).toBeDisabled();
+    expect(screen.queryByRole("tooltip", { hidden: true })).not.toBeInTheDocument();
+    permission.resolve({ stop: vi.fn() });
+    await waitFor(() => expect(mic).toHaveAccessibleName(t("workspaceCall.mute")));
+    await user.click(screen.getByRole("dialog"));
+    expect(screen.queryByRole("tooltip", { hidden: true })).not.toBeInTheDocument();
+    await user.hover(mic);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      t("workspaceCall.micShortcut", { action: t("workspaceCall.mute") }),
+    );
   });
 
   it("allows listening if the microphone is denied, and can retry or release it", async () => {
