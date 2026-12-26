@@ -1,6 +1,10 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useDownloadStore } from "~/entities/download/download.model";
 import type { DownloadEntry } from "~/entities/download/download.types";
+import {
+  openWorkspaceDownload,
+  revealWorkspaceDownload,
+} from "~/features/workspace-file-download/workspace-file-download.lib";
 import { t } from "~/i18n/i18n";
 import type { WorkspaceMessageFileReference } from "~/shared/lib/workspace-message-render/workspace-message-document.types";
 import { AttachmentReadyCard, type AttachmentDownloadState } from "~/shared/ui/attachment-card";
@@ -14,7 +18,18 @@ function describeDownload(
   showConfirmation: boolean,
 ): AttachmentDownloadState | undefined {
   if (entry == null) return;
-  if (entry.status === "downloaded") return { status: "downloaded", isNative, showConfirmation };
+  if (entry.status === "downloaded") {
+    return {
+      status: "downloaded",
+      showConfirmation,
+      nativeActions: isNative
+        ? {
+            onOpen: () => void openWorkspaceDownload(entry.id),
+            onReveal: () => void revealWorkspaceDownload(entry.id),
+          }
+        : undefined,
+    };
+  }
   if (entry.status === "error")
     return { status: "error", cancelled: entry.errorCode === "cancelled" };
   const total = entry.totalBytes;
@@ -32,7 +47,7 @@ function attachmentDownloadLabel(download: AttachmentDownloadState): string {
         ? t("downloads.attachmentDownloading")
         : t("downloads.attachmentDownloadingWithPercent", { percent: download.percent });
     case "downloaded": {
-      if (download.isNative) return t("downloads.attachmentOpen");
+      if (download.nativeActions != null) return t("downloads.attachmentOpen");
       return download.showConfirmation
         ? `${t("downloads.browserHandoff")}. ${t("downloads.attachmentDownloadAgain")}`
         : t("downloads.attachmentDownloadAgain");
@@ -76,14 +91,39 @@ export function WorkspaceMessageAttachmentDownload({
   );
   const label = download == null ? null : `${fileName}. ${attachmentDownloadLabel(download)}`;
   const active = download?.status === "downloading";
+  const hasActions = download?.status === "downloaded" && download.nativeActions != null;
+
+  useLayoutEffect(() => {
+    if (!hasActions) return;
+    let focused = host.contains(document.activeElement);
+    const onFocus = () => {
+      focused = true;
+    };
+    const onBlur = () => {
+      // Chromium can blur a button just before React removes it.
+      queueMicrotask(() => {
+        focused = host.contains(document.activeElement);
+      });
+    };
+    host.addEventListener("focusin", onFocus);
+    host.addEventListener("focusout", onBlur);
+    host.setAttribute("role", "group");
+    host.removeAttribute("tabindex");
+    if (focused) host.querySelector("button")?.focus({ preventScroll: true });
+    return () => {
+      host.removeEventListener("focusin", onFocus);
+      host.removeEventListener("focusout", onBlur);
+      host.setAttribute("role", "button");
+      host.setAttribute("tabindex", "0");
+      if (focused && document.activeElement === document.body) host.focus({ preventScroll: true });
+    };
+  }, [hasActions, host]);
 
   useLayoutEffect(() => {
     if (label == null) return;
-    // The sanitized HTML supplies the single focusable host. Keep it mounted
-    // while the card inside it changes from download to open or retry.
     const originalLabel = host.getAttribute("aria-label") ?? fileName;
     const originalTitle = host.getAttribute("title") ?? fileName;
-    host.setAttribute("aria-label", label);
+    host.setAttribute("aria-label", hasActions ? fileName : label);
     host.setAttribute("title", label);
     if (active) {
       host.setAttribute("aria-disabled", "true");
@@ -95,7 +135,7 @@ export function WorkspaceMessageAttachmentDownload({
       host.removeAttribute("aria-disabled");
       host.removeAttribute("aria-busy");
     };
-  }, [active, fileName, host, label]);
+  }, [active, fileName, hasActions, host, label]);
 
   return (
     <AttachmentReadyCard

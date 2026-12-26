@@ -5536,12 +5536,13 @@ describe("WorkspaceMessageList", () => {
     },
   );
 
-  it("shows native attachment progress and opens the saved file with the original focused target", () => {
+  it("keeps focus on Open and reveals the saved attachment independently on desktop", async () => {
     vi.useFakeTimers();
     const fileUuid = "33333333-3333-4333-8333-333333333333";
     const ownerKey = "attachment-owner";
     const open = vi.fn().mockResolvedValue({ ok: true });
-    vi.stubGlobal("electronAPI", { downloads: { open } });
+    const reveal = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("electronAPI", { downloads: { open, reveal } });
     const download = {
       id: "native-download",
       fileUuid,
@@ -5553,14 +5554,15 @@ describe("WorkspaceMessageList", () => {
       useDownloadStore.getState().startDownload(download);
     });
 
-    render(
+    const renderList = () => (
       <WorkspaceMessageList
         messages={[createWorkspaceMessage({ markdown: `[report.pdf](urn:file:${fileUuid})` })]}
         currentUserUuid="current-user-uuid"
         conversationId="topic:stream-uuid-1:topic-uuid-1"
-        actions={{ onDownloadFile, downloadOwnerKey: ownerKey }}
-      />,
+        actions={{ onDownloadFile: () => onDownloadFile(), downloadOwnerKey: ownerKey }}
+      />
     );
+    const { rerender } = render(renderList());
 
     const attachment = screen.getByRole("button", { name: "Файл: report.pdf" });
     act(() => {
@@ -5573,6 +5575,8 @@ describe("WorkspaceMessageList", () => {
       attachment.focus();
     });
     expect(attachment).not.toHaveTextContent("90%");
+    act(() => useDownloadStore.getState().finishDownload("other-download", true));
+    expect(screen.queryByRole("button", { name: /Show in folder/ })).toBeNull();
 
     fireEvent.keyDown(attachment, { key: "Enter" });
     expect(attachment).toHaveAttribute("aria-disabled", "true");
@@ -5583,22 +5587,55 @@ describe("WorkspaceMessageList", () => {
       useDownloadStore.getState().setProgress(download.id, { receivedBytes: 45, totalBytes: 100 });
     });
     expect(attachment).toHaveTextContent("45%");
+    expect(screen.queryByRole("button", { name: /Show in folder/ })).toBeNull();
     fireEvent.click(attachment);
     expect(onDownloadFile).toHaveBeenCalledOnce();
 
     act(() => {
       useDownloadStore.getState().finishDownload(download.id, true);
     });
-    expect(screen.getByRole("button", { name: "report.pdf. Open" })).toBe(attachment);
-    expect(attachment).toHaveFocus();
+    const revealButton = screen.getByRole("button", { name: "Show in folder report.pdf" });
+    const openButton = screen.getByRole("button", { name: "report.pdf. Open" });
+    expect(openButton).toHaveFocus();
+    expect(revealButton.closest('[role="button"]')).toBeNull();
     expect(attachment).not.toHaveAttribute("aria-disabled");
     expect(attachment).not.toHaveAttribute("aria-busy");
-    act(() => vi.advanceTimersByTime(2_000));
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
     expect(attachment).toHaveTextContent("PDF");
-    expect(attachment).toHaveFocus();
-    fireEvent.keyDown(attachment, { key: " " });
+    expect(openButton).toHaveFocus();
+    rerender(renderList());
+    expect(attachment).toHaveAttribute("role", "group");
+    expect(attachment).not.toHaveAttribute("tabindex");
+    vi.useRealTimers();
+    const user = userEvent.setup();
+    await user.tab();
+    expect(revealButton).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(reveal).toHaveBeenCalledExactlyOnceWith(download.id);
+    await user.click(revealButton);
+    expect(reveal).toHaveBeenCalledTimes(2);
+    expect(open).not.toHaveBeenCalled();
+    await user.tab({ shift: true });
+    await user.keyboard(" ");
     expect(open).toHaveBeenCalledExactlyOnceWith(download.id);
+    await user.click(screen.getByText("report.pdf"));
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(reveal).toHaveBeenCalledTimes(2);
+    reveal.mockResolvedValueOnce({ ok: false, errorCode: "file-missing" });
+    revealButton.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "report.pdf. Failed. Retry" })).toBe(attachment);
+    expect(attachment).toHaveFocus();
+    expect(revealButton).not.toBeInTheDocument();
     expect(onDownloadFile).toHaveBeenCalledOnce();
+    await user.keyboard("{Enter}");
+    expect(onDownloadFile).toHaveBeenCalledTimes(2);
+    expect(attachment).toHaveTextContent("Downloading…");
+    act(() => useDownloadStore.getState().removeDownload(download.id));
+    expect(screen.queryByRole("button", { name: /Show in folder/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Файл: report.pdf" })).toBe(attachment);
   });
 
   it("retries a failed browser attachment and restores the file preview after handoff", () => {
@@ -5640,6 +5677,7 @@ describe("WorkspaceMessageList", () => {
       useDownloadStore.getState().finishDownload("download-2", true);
     });
     expect(attachment).toHaveTextContent("Handed off to browser");
+    expect(screen.queryByRole("button", { name: /Show in folder/ })).toBeNull();
     expect(attachment.querySelector("svg")?.outerHTML).not.toBe(fileIcon);
     act(() => vi.advanceTimersByTime(2_000));
     expect(attachment).not.toHaveTextContent("Handed off to browser");
