@@ -17,6 +17,8 @@ import type {
 
 const ATTACHMENT_CARD_CLASS_NAME =
   "flex h-[58px] w-60 max-w-full shrink-0 items-center gap-3 border p-2 text-text-primary";
+const DOWNLOAD_ACTION_CLASS =
+  "truncate rounded-sm px-0.5 text-[color:color-mix(in_srgb,var(--color-accent)_50%,var(--color-text-primary))] hover:underline focus-visible:outline-1! focus-visible:-outline-offset-1! focus-visible:outline-current!";
 
 interface AttachmentCardFrameProps {
   fileName: string;
@@ -162,7 +164,8 @@ function AttachmentDownloadPreview({ download }: Readonly<{ download: Attachment
 function AttachmentDownloadDetails({
   download,
   metadata,
-}: Readonly<{ download: AttachmentDownloadState; metadata: React.ReactNode }>) {
+  fileName,
+}: Readonly<{ download: AttachmentDownloadState; metadata: React.ReactNode; fileName: string }>) {
   if (download.status === "downloading") {
     return (
       <span className="text-text-primary">
@@ -173,10 +176,8 @@ function AttachmentDownloadDetails({
     );
   }
   if (download.status === "downloaded") {
-    const actionLabel = t(
-      download.isNative ? "downloads.attachmentOpen" : "downloads.attachmentDownloadAgain",
-    );
-    const showHandoff = download.showConfirmation && !download.isNative;
+    const { nativeActions } = download;
+    const showHandoff = download.showConfirmation && nativeActions == null;
     return (
       <>
         <span className="block truncate leading-3">
@@ -186,7 +187,32 @@ function AttachmentDownloadDetails({
             metadata
           )}
         </span>
-        <span className="block truncate leading-3 text-accent">{actionLabel}</span>
+        {nativeActions != null ? (
+          <span className="flex items-center gap-1 leading-[18px]">
+            <button
+              type="button"
+              className={`${DOWNLOAD_ACTION_CLASS} shrink-0`}
+              aria-label={`${fileName}. ${t("downloads.attachmentOpen")}`}
+              onClick={nativeActions.onOpen}
+            >
+              {t("downloads.attachmentOpen")}
+            </button>
+            <span aria-hidden>·</span>
+            <button
+              type="button"
+              className={DOWNLOAD_ACTION_CLASS}
+              aria-label={`${t("downloads.reveal")} ${fileName}`}
+              title={t("downloads.reveal")}
+              onClick={nativeActions.onReveal}
+            >
+              {t("downloads.reveal")}
+            </button>
+          </span>
+        ) : (
+          <span className="block truncate leading-3 text-accent">
+            {t("downloads.attachmentDownloadAgain")}
+          </span>
+        )}
       </>
     );
   }
@@ -231,7 +257,7 @@ export const AttachmentReadyCard = React.memo<AttachmentReadyCardProps>(
     return (
       <AttachmentCardFrame
         fileName={fileName}
-        onOpen={onOpen}
+        onOpen={download?.status === "downloaded" && download.nativeActions ? undefined : onOpen}
         preview={
           showDownloadPreview ? <AttachmentDownloadPreview download={download} /> : filePreview
         }
@@ -239,7 +265,11 @@ export const AttachmentReadyCard = React.memo<AttachmentReadyCardProps>(
           download == null ? (
             metadataText
           ) : (
-            <AttachmentDownloadDetails download={download} metadata={metadataText} />
+            <AttachmentDownloadDetails
+              download={download}
+              metadata={metadataText}
+              fileName={fileName}
+            />
           )
         }
         action={

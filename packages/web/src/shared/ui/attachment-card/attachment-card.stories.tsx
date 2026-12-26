@@ -110,17 +110,21 @@ export const DownloadStates: Story = {
       <AttachmentReadyCard
         fileName="notes.txt"
         appearance="embedded"
-        download={{ status: "downloaded", isNative: true, showConfirmation: false }}
+        download={{
+          status: "downloaded",
+          showConfirmation: false,
+          nativeActions: { onOpen: fn(), onReveal: fn() },
+        }}
       />
       <AttachmentReadyCard
         fileName="browser-handoff.zip"
         appearance="embedded"
-        download={{ status: "downloaded", isNative: false, showConfirmation: true }}
+        download={{ status: "downloaded", showConfirmation: true }}
       />
       <AttachmentReadyCard
         fileName="saved-in-browser.zip"
         appearance="embedded"
-        download={{ status: "downloaded", isNative: false, showConfirmation: false }}
+        download={{ status: "downloaded", showConfirmation: false }}
       />
       <AttachmentReadyCard
         fileName="archive.zip"

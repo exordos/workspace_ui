@@ -21,6 +21,8 @@ This is a map of current UI entry points and known integration boundaries. A sou
 
 Attachment cards dispatch their UUID-based download action when the label, card background or file icon is clicked, including clicks on SVG paths inside the icon. Enter and Space activate a focused card through the same action. Actual transfer and native file handling remain the responsibility of the download feature and Electron integration linked above.
 
+After an Electron download completes, the message card offers **Open** and **Show in folder**. Both use the saved download for the current account. Clicking the file name or icon still opens it. Browser downloads keep **Download again**.
+
 ## Explicit integration limits
 
 - Saved snippets and scheduled send are marked `unsupported` in the [Workspace composer capability wiring](../packages/web/src/applications/messenger/pages/messenger/chat-page-workspace.ui.tsx). The [saved snippets model](../packages/web/src/applications/messenger/features/composer/message-composer-saved-snippets.model.ts) also reports unsupported rather than creating a fake successful item. These are frontend integration facts, not a universal claim about backend endpoints.

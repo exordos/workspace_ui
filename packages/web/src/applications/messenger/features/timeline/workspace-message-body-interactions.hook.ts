@@ -556,7 +556,11 @@ export function useWorkspaceMessageBodyInteractions({
       if (!(target instanceof Element)) {
         return;
       }
-      if (target.closest("[data-workspace-preview-retry='true']") != null) {
+      if (
+        target.closest(
+          "[data-workspace-preview-retry='true'], .workspace-message-attachment-host button",
+        ) != null
+      ) {
         return;
       }
       if (target.closest("video[data-workspace-file-preview='true']") != null) {

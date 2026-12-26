@@ -302,7 +302,8 @@ export const WorkspaceMessageBody: React.FC<WorkspaceMessageBodyProps> = React.m
       for (const host of hosts) {
         const interactive = onBodyClick != null;
         host.classList.toggle("workspace-message-attachment-host--static", !interactive);
-        if (interactive) {
+        // A completed desktop card already has its own focusable actions.
+        if (interactive && host.querySelector("button") == null) {
           host.setAttribute("role", "button");
           host.setAttribute("tabindex", "0");
         } else {

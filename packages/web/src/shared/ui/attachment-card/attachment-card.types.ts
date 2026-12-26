@@ -12,7 +12,11 @@ interface AttachmentCardRemovableProps {
 
 export type AttachmentDownloadState =
   | { status: "downloading"; percent: number | null }
-  | { status: "downloaded"; isNative: boolean; showConfirmation: boolean }
+  | {
+      status: "downloaded";
+      showConfirmation: boolean;
+      nativeActions?: { onOpen: () => void; onReveal: () => void };
+    }
   | { status: "error"; cancelled: boolean };
 
 export interface AttachmentReadyCardProps
