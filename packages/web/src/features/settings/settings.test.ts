@@ -19,6 +19,7 @@ const defaults: AppSettings = {
   prioritizePersonalUnread: false,
   prioritizeUnmutedUnreadChannels: false,
   messengerSidebarSortMode: "last_message",
+  mutedChatsLast: true,
   notificationSound: "default",
   dockBounceEnabled: true,
   language: "en",
@@ -70,6 +71,8 @@ describe("workspace settings", () => {
 
   it("restores multiple changes per account and reads Dock settings in the background", () => {
     setWorkspaceSessionScope();
+    getSettings().setMessengerSidebarSortMode("alphabetical");
+    getSettings().setMutedChatsLast(false);
     getSettings().setDockBounceEnabled(false);
     getSettings().setChatClickAction("latestTopic");
     switchAccount("account-b");
@@ -77,6 +80,8 @@ describe("workspace settings", () => {
     expect(getSettings()).toMatchObject(defaults);
     switchAccount("account-a");
     expect(getSettings()).toMatchObject({
+      messengerSidebarSortMode: "alphabetical",
+      mutedChatsLast: false,
       dockBounceEnabled: false,
       chatClickAction: "latestTopic",
     });
@@ -170,6 +175,9 @@ describe("workspace settings", () => {
     ["authIdleTimeout", "never", "never"],
     ["messengerSidebarSortMode", "alphabetical", "alphabetical"],
     ["messengerSidebarSortMode", "invalid", "last_message"],
+    ["mutedChatsLast", undefined, true],
+    ["mutedChatsLast", "false", true],
+    ["mutedChatsLast", false, false],
     ["showSystemFolders", false, false],
   ] as const)("loads %s = %s as %s", (key, saved, expected) => {
     localStorage.setItem(settingsKey, JSON.stringify({ [key]: saved }));

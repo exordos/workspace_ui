@@ -85,6 +85,7 @@ function fixture(sortMode: MessengerSidebarSortMode = "last_message") {
   return {
     listKey: "owner:folder:chats",
     sortMode,
+    mutedChatsLast: true,
     streamsById: { a: stream("a", "a13"), b: stream("b", "b12") },
     topicsById: {
       latest: { ...topic("latest", "a", "a13"), unreadCount: 1, activeUnreadCount: 1 },
@@ -118,6 +119,7 @@ function project(input: Fixture) {
         projectId: "project",
         messagesById: input.messagesById,
         sortMode: input.sortMode,
+        mutedChatsLast: input.mutedChatsLast,
       },
     ),
   };
@@ -138,6 +140,52 @@ function order(streams: ReturnType<typeof useSidebarStreamOrder>) {
 }
 
 describe("useSidebarStreamOrder", () => {
+  it("lets a muted chat rise on a new message while another chat has a completion hold", () => {
+    const initial = fixture();
+    initial.mutedChatsLast = false;
+    initial.streamsById.b = { ...initial.streamsById.b, notificationMode: "muted" };
+    const view = renderHook(useSidebarStreamOrder, { initialProps: project(initial) });
+    const done = complete(initial);
+    view.rerender(project(done));
+    expect(order(view.result.current)).toEqual(["a", "b"]);
+    const incoming = {
+      ...done,
+      streamsById: { ...done.streamsById, b: { ...done.streamsById.b, lastMessageUuid: "b14" } },
+      messagesById: { ...done.messagesById, b14: message("b14", "peer", 14, "b") },
+    };
+    view.rerender(project(incoming));
+    expect(order(view.result.current)).toEqual(["b", "a"]);
+    view.rerender(project({ ...incoming, mutedChatsLast: true }));
+    expect(order(view.result.current)).toEqual(["a", "b"]);
+  });
+
+  it("lets a chat rise on a new message after completing a topic and muting the chat", () => {
+    const initial = fixture();
+    initial.mutedChatsLast = false;
+    initial.streamsById.b = stream("b", "b14");
+    initial.topicsById.peer = topic("peer", "b", "b14");
+    initial.messagesById.b14 = message("b14", "peer", 14, "b");
+    const view = renderHook(useSidebarStreamOrder, { initialProps: project(initial) });
+    const done = complete(initial);
+    view.rerender(project(done));
+    const muted = { ...done.streamsById.a, notificationMode: "muted" as const };
+    view.rerender(project({ ...done, streamsById: { ...done.streamsById, a: muted } }));
+    expect(order(view.result.current)).toEqual(["b", "a"]);
+
+    view.rerender(
+      project({
+        ...done,
+        streamsById: { ...done.streamsById, a: { ...muted, lastMessageUuid: "a15" } },
+        topicsById: {
+          ...done.topicsById,
+          older: { ...done.topicsById.older, lastMessageUuid: "a15" },
+        },
+        messagesById: { ...done.messagesById, a15: message("a15", "older", 15) },
+      }),
+    );
+    expect(order(view.result.current)).toEqual(["a", "b"]);
+  });
+
   it.each(["last_message", "unread_first"] as const)(
     "holds completion order in %s while exposing fresh status, activity and counters",
     (sortMode) => {

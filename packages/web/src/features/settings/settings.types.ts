@@ -19,6 +19,7 @@ export interface AppSettings {
   prioritizePersonalUnread: boolean;
   prioritizeUnmutedUnreadChannels: boolean;
   messengerSidebarSortMode: MessengerSidebarSortMode;
+  mutedChatsLast: boolean;
   notificationSound: NotificationSound;
   dockBounceEnabled: boolean;
   language: AppLanguage;

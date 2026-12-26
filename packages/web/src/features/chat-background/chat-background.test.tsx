@@ -127,14 +127,13 @@ describe("appearance backgrounds", () => {
     act(() => useWorkspaceAuthStore.getState().setCurrentAccountId("account-a"));
     expect(currentStyle()).toBe("");
   });
-  it("adds the fifth appearance row with the picture icon and a two-by-two preset/upload grid", () => {
+  it("keeps the background row last with a picture icon and a two-by-two preset/upload grid", () => {
     render(
       <Router>
         <RightPanelUserAppearance onBack={vi.fn()} onClose={vi.fn()} />
       </Router>,
     );
     const sections = screen.getByTestId("right-panel-appearance-sections");
-    expect(sections.children).toHaveLength(5);
     const row = screen.getByRole("button", { name: "Chat background" });
     expect(sections.lastElementChild).toContainElement(row);
     expect(row.querySelector("svg")).not.toBeNull();

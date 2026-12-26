@@ -49,6 +49,24 @@ async function expectConversationFocusStyle(item: Locator) {
 }
 
 test.describe("Sidebar", () => {
+  test("fits the muted chat switch label on one line @mock", async ({ authenticated: page }) => {
+    await page.getByRole("button", { name: /профиль|profile/i }).click();
+    await page.getByTestId("user-menu-appearance-row").click();
+    const label = page
+      .getByTestId("right-panel-appearance")
+      .getByRole("switch")
+      .getByText(/чаты без звука|muted chats/i);
+    await expect(label).toBeVisible();
+    const fits = await label.evaluate(async (element) => {
+      await document.fonts.ready;
+      return (
+        element.clientHeight <= Number.parseFloat(getComputedStyle(element).lineHeight) &&
+        element.scrollWidth <= element.clientWidth
+      );
+    });
+    expect(fits).toBe(true);
+  });
+
   test("refreshes a previous release's chat list even with a resumable cursor @mock", async ({
     authenticatedPage: page,
   }) => {

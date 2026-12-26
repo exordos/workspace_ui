@@ -45,6 +45,7 @@ function createDefaultSettings(): AppSettings {
     prioritizePersonalUnread: false,
     prioritizeUnmutedUnreadChannels: false,
     messengerSidebarSortMode: "last_message",
+    mutedChatsLast: true,
     notificationSound: "default",
     dockBounceEnabled: true,
     language: resolveBrowserLanguage(),
@@ -65,6 +66,7 @@ const FALLBACK_SETTINGS: Omit<AppSettings, "language"> = {
   prioritizePersonalUnread: false,
   prioritizeUnmutedUnreadChannels: false,
   messengerSidebarSortMode: "last_message",
+  mutedChatsLast: true,
   notificationSound: "default",
   dockBounceEnabled: true,
   folderRailLayout: "horizontal",
@@ -131,6 +133,7 @@ function parseSettings(value: unknown): AppSettings {
     prioritizePersonalUnread,
     prioritizeUnmutedUnreadChannels,
     messengerSidebarSortMode: resolveMessengerSidebarSortMode(parsed.messengerSidebarSortMode),
+    mutedChatsLast: parsed.mutedChatsLast !== false,
     notificationSound: resolveNotificationSound(parsed.notificationSound),
     dockBounceEnabled:
       typeof parsed.dockBounceEnabled === "boolean"
@@ -160,6 +163,7 @@ interface SettingsState extends AppSettings {
   setPrioritizePersonalUnread: (enabled: boolean) => void;
   setPrioritizeUnmutedUnreadChannels: (enabled: boolean) => void;
   setMessengerSidebarSortMode: (sortMode: MessengerSidebarSortMode) => void;
+  setMutedChatsLast: (enabled: boolean) => void;
   setNotificationSound: (sound: NotificationSound) => void;
   setDockBounceEnabled: (enabled: boolean) => void;
   setLanguage: (language: AppLanguage) => void;
@@ -194,6 +198,11 @@ export const useSettingsStore = create<SettingsState>(() => ({
   setMessengerSidebarSortMode(messengerSidebarSortMode) {
     logStoreAction("settings", "setMessengerSidebarSortMode", { messengerSidebarSortMode });
     updateSettings({ messengerSidebarSortMode });
+  },
+
+  setMutedChatsLast(mutedChatsLast) {
+    logStoreAction("settings", "setMutedChatsLast", { mutedChatsLast });
+    updateSettings({ mutedChatsLast });
   },
 
   setNotificationSound(sound) {

@@ -5,6 +5,7 @@ import type {
   MessengerUuid,
 } from "~/applications/messenger/model/messenger.types";
 import {
+  isSidebarStreamFullyMuted,
   selectMessengerSidebarStreamSortActivity,
   sortMessengerSidebarStreams,
   type MessengerSidebarSortMode,
@@ -20,6 +21,7 @@ interface SidebarStreamOrderInput {
   topicsById: MessengerSidebarStreamsState["topicsById"];
   messagesById: Record<MessengerUuid, MessengerMessage>;
   sortMode: MessengerSidebarSortMode;
+  mutedChatsLast: boolean;
 }
 
 interface StreamOrderHold extends MessengerSidebarStreamSortActivity {
@@ -98,7 +100,11 @@ function reconcileStreamOrder(
   input: SidebarStreamOrderInput,
 ): StreamOrderSnapshot {
   const holds = new Map<MessengerUuid, StreamOrderHold>();
-  if (previous.input.listKey !== input.listKey || previous.input.sortMode !== input.sortMode) {
+  if (
+    previous.input.listKey !== input.listKey ||
+    previous.input.sortMode !== input.sortMode ||
+    previous.input.mutedChatsLast !== input.mutedChatsLast
+  ) {
     return { input, holds, streams: input.streams };
   }
   if (previous.holds.size === 0 && previous.input.topicsById === input.topicsById) {
@@ -133,6 +139,8 @@ function reconcileStreamOrder(
     }
     if (
       hold == null ||
+      // Fully muted rows already use the last message across all topics, including completed ones.
+      (!input.mutedChatsLast && isSidebarStreamFullyMuted(stream)) ||
       [...hold.completedTopicUuids].some((uuid) => input.topicsById[uuid]?.isDone !== true)
     )
       continue;
@@ -150,6 +158,7 @@ function reconcileStreamOrder(
     streams: sortMessengerSidebarStreams(
       input.streams,
       input.sortMode,
+      input.mutedChatsLast,
       input.streamsById,
       nextHolds,
       previous.streams,
@@ -170,6 +179,7 @@ export function useSidebarStreamOrder(
   if (
     snapshot.input.listKey !== input.listKey ||
     snapshot.input.sortMode !== input.sortMode ||
+    snapshot.input.mutedChatsLast !== input.mutedChatsLast ||
     snapshot.input.streams !== input.streams ||
     snapshot.input.streamsById !== input.streamsById ||
     snapshot.input.topicsById !== input.topicsById ||

@@ -548,10 +548,30 @@ describe("WorkspaceSidebar search mode", () => {
   });
 });
 
-describe("sidebar chat click mode", () => {
+describe("sidebar chat preferences", () => {
   afterEach(() => {
     useSettingsStore.getState().resetToDefaults();
     useSidebarConfigStore.getState().setConfig({ expandedStreamUuids: [] });
+  });
+
+  it("returns muted chats to the main list without expanding inactive chats", () => {
+    const muted = {
+      ...stream("muted", "Muted channel"),
+      notificationMode: "muted" as const,
+      latestActivityMessageCreatedAt: new Date().toISOString(),
+    };
+    const old = { ...stream("old", "Old channel"), updatedAt: "2000-01-01T00:00:00Z" };
+    renderSidebar({ streams: [muted, old] });
+    const mutedRow = () => screen.getByText(muted.title);
+    expect(mutedRow().closest("details")).not.toBeNull();
+    act(() => useSettingsStore.getState().setMutedChatsLast(false));
+    expect(mutedRow().closest("details")).toBeNull();
+    expect(mutedRow()).toBeVisible();
+    const inactive = screen.getByText(t("sidebar.inactiveChats")).closest("details");
+    expect(inactive).toContainElement(screen.getByText(old.title));
+    expect(screen.queryByText(t("sidebar.inactiveAndMutedChats"))).not.toBeInTheDocument();
+    act(() => useSettingsStore.getState().setMutedChatsLast(true));
+    expect(mutedRow().closest("details")).not.toBeNull();
   });
 
   it("switches card navigation without changing the avatar action", () => {
