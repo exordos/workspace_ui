@@ -11,6 +11,18 @@ const IMAGE_EXTENSIONS = new Set([
   "svg",
   "webp",
 ]);
+const AUDIO_EXTENSIONS = new Set([
+  "aac",
+  "flac",
+  "m4a",
+  "m4b",
+  "mp3",
+  "oga",
+  "ogg",
+  "opus",
+  "wav",
+  "weba",
+]);
 const VIDEO_EXTENSIONS = new Set(["avi", "m4v", "mov", "mp4", "mpeg", "mpg", "webm"]);
 const FORMAT_BY_CONTENT_TYPE: Readonly<Record<string, string>> = {
   "application/pdf": "PDF",
@@ -43,6 +55,14 @@ function getFileExtension(fileName: string): string {
     .trim()
     .toLowerCase();
   return /^[a-z0-9]{1,16}$/.test(extension) ? extension : "";
+}
+
+export function isAudioAttachment(fileName = "", contentType?: string): boolean {
+  const type = normalizeContentType(contentType);
+  if (type !== "" && type !== "application/octet-stream" && type !== "binary/octet-stream") {
+    return type.startsWith("audio/") || type === "application/ogg";
+  }
+  return AUDIO_EXTENSIONS.has(getFileExtension(fileName));
 }
 
 export function resolveAttachmentMediaKind(

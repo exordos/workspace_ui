@@ -6,6 +6,7 @@ import {
   WorkspaceTopicNotificationModeIndicator,
 } from "~/applications/messenger/features/chat-details/mute-chat/workspace-notification-mode-indicator.ui";
 import { WorkspaceTopicContextMenu } from "~/applications/messenger/features/chat-details/topic-actions/workspace-topic-context-menu.ui";
+import { WorkspaceAudioBar } from "~/applications/messenger/features/timeline/workspace-message-audio.ui";
 import {
   isWorkspaceStreamFullyMuted,
   isWorkspaceTopicEffectivelyMuted,
@@ -1051,6 +1052,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
               renderStreams,
             })}
           </ScrollArea>
+          <WorkspaceAudioBar sidebar />
           <WorkspaceCallSidebar />
           <CreateChatDialog
             open={createChatOpen}

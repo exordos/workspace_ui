@@ -172,6 +172,7 @@ import { createLogger } from "~/shared/lib/logger";
 import { toast } from "~/shared/lib/toast/toast";
 import {
   createWorkspaceFileResourceCache,
+  loadWorkspaceFile,
   type WorkspaceFileResourceCache,
 } from "~/shared/lib/workspace-file-loader.lib";
 import {
@@ -3168,7 +3169,10 @@ export const WorkspaceChatPage: React.FC<WorkspaceChatPageProps> = ({
         throw new Error(t("workspaceMessenger.fileDownloadFailed"));
       }
 
-      const result = await workspaceFileResourceCache.load({
+      // Playback can outlive this conversation's preview cache.
+      const loadResource =
+        file.kind === "attachment" ? loadWorkspaceFile : workspaceFileResourceCache.load;
+      const result = await loadResource({
         ownerKey: workspaceRuntimeOwnerKey(runtimeContext),
         runtimeGeneration: runtimeContext.runtimeGeneration,
         fileUuid,

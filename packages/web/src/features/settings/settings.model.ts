@@ -47,6 +47,7 @@ function createDefaultSettings(): AppSettings {
     messengerSidebarSortMode: "last_message",
     mutedChatsLast: true,
     notificationSound: "default",
+    audioPlayerAnimation: true,
     dockBounceEnabled: true,
     language: resolveBrowserLanguage(),
     folderRailLayout: "vertical",
@@ -70,6 +71,7 @@ const FALLBACK_SETTINGS: Omit<AppSettings, "language"> = {
   messengerSidebarSortMode: "last_message",
   mutedChatsLast: true,
   notificationSound: "default",
+  audioPlayerAnimation: true,
   dockBounceEnabled: true,
   folderRailLayout: "horizontal",
   showSystemFolders: true,
@@ -143,6 +145,7 @@ function parseSettings(value: unknown): AppSettings {
     messengerSidebarSortMode: resolveMessengerSidebarSortMode(parsed.messengerSidebarSortMode),
     mutedChatsLast: parsed.mutedChatsLast !== false,
     notificationSound: resolveNotificationSound(parsed.notificationSound),
+    audioPlayerAnimation: parsed.audioPlayerAnimation !== false,
     dockBounceEnabled:
       typeof parsed.dockBounceEnabled === "boolean"
         ? parsed.dockBounceEnabled
@@ -179,6 +182,7 @@ interface SettingsState extends AppSettings {
   setMessengerSidebarSortMode: (sortMode: MessengerSidebarSortMode) => void;
   setMutedChatsLast: (enabled: boolean) => void;
   setNotificationSound: (sound: NotificationSound) => void;
+  setAudioPlayerAnimation: (enabled: boolean) => void;
   setDockBounceEnabled: (enabled: boolean) => void;
   setLanguage: (language: AppLanguage) => void;
   setFolderRailLayout: (layout: FolderRailLayout) => void;
@@ -224,6 +228,11 @@ export const useSettingsStore = create<SettingsState>(() => ({
   setNotificationSound(sound) {
     logStoreAction("settings", "setNotificationSound", { sound });
     updateSettings({ notificationSound: sound });
+  },
+
+  setAudioPlayerAnimation(audioPlayerAnimation) {
+    logStoreAction("settings", "setAudioPlayerAnimation", { audioPlayerAnimation });
+    updateSettings({ audioPlayerAnimation });
   },
 
   setDockBounceEnabled(dockBounceEnabled) {

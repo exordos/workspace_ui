@@ -229,6 +229,10 @@ describe("native topic calls", () => {
           <WorkspaceCallHost />
         </>,
       );
+      const history = screen.getByRole("button", { name: t("workspaceCall.history") });
+      expect(history.nextElementSibling).toBe(
+        screen.getByRole("button", { name: t("workspaceCall.links") }),
+      );
       click("workspaceCall.history");
       click(status === "missed" ? "workspaceCall.join" : "workspaceCall.rejoin");
       await waitFor(() => expect(rtc.connect).toHaveBeenCalledOnce());
@@ -701,6 +705,9 @@ describe("native topic calls", () => {
         expect(useWorkspaceCall.getState().call?.room?.participants).toHaveLength(1);
         click("call.minimize");
         expect(sidebar.getAllByRole("group")).toHaveLength(index + 1);
+        expect(screen.getByRole("complementary").lastElementChild).toBe(
+          sidebar.getByRole("button", { name: t("workspaceCall.links") }),
+        );
       }
       const [first, last] = sidebar.getAllByRole("group");
       expect(first!.getAttribute("aria-label")).not.toBe(last!.getAttribute("aria-label"));

@@ -1,0 +1,80 @@
+.workspace-audio-seek {
+  color: inherit;
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  &::-moz-range-thumb {
+    width: 9px;
+    height: 9px;
+    border: 0;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  &:disabled::-webkit-slider-thumb,
+  &.workspace-audio-seek--edge:not(:hover, :focus-visible)::-webkit-slider-thumb {
+    opacity: 0;
+  }
+  &:disabled::-moz-range-thumb,
+  &.workspace-audio-seek--edge:not(:hover, :focus-visible)::-moz-range-thumb {
+    opacity: 0;
+  }
+}
+
+/* Five rounded strokes pulse about the same center, with staggered peaks. */
+[data-audio-wave] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  width: 18px;
+  height: 18px;
+
+  & > span {
+    width: 2.5px;
+    height: 7px;
+    border-radius: 999px;
+    background: currentColor;
+    animation: workspace-audio-wave 1.6s ease-in-out infinite paused;
+  }
+  & > span:first-child {
+    animation-delay: -1.32s;
+  }
+  & > span:nth-child(2) {
+    height: 15px;
+    animation-delay: -0.15s;
+  }
+  & > span:nth-child(3) {
+    height: 18px;
+    animation-delay: -1.5s;
+  }
+  & > span:nth-child(4) {
+    height: 12px;
+    animation-delay: -0.34s;
+  }
+  & > span:last-child {
+    animation-delay: -1.41s;
+  }
+  &[data-audio-wave="playing"] > span {
+    animation-play-state: running;
+  }
+}
+
+@keyframes workspace-audio-wave {
+  0%,
+  100% {
+    transform: scaleY(0.33);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-audio-wave] > span {
+    animation: none;
+  }
+}

@@ -9,6 +9,10 @@
  */
 import React, { Suspense, useEffect } from "react";
 import { Routes, Route, useNavigate, useLocation, Navigate, useParams } from "react-router-dom";
+import {
+  WorkspaceAudioBar,
+  WorkspaceAudioProvider,
+} from "~/applications/messenger/features/timeline/workspace-message-audio.ui";
 import { removeWorkspaceSession } from "~/entities/workspace-auth/workspace-auth.lib";
 import type { WorkspaceAuthSession } from "~/entities/workspace-auth/workspace-auth.model";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
@@ -185,7 +189,11 @@ export const WebViewShell: React.FC = () => {
   }, [isMailRoute, location, navigate]);
 
   return (
-    <div className="safe-area-all flex h-screen flex-col bg-bg text-text-primary">
+    <WorkspaceAudioProvider
+      className="safe-area-all flex h-screen flex-col bg-bg text-text-primary"
+      enabled={!showReauth && location.pathname.includes("/project/")}
+    >
+      <WorkspaceAudioBar />
       <ErrorBoundary fallback={(api) => <PageErrorFallback onRetry={api.resetErrorBoundary} />}>
         <Suspense fallback={<PageLoader />}>
           <main className="touch-scroll flex min-h-0 flex-1 flex-col overflow-auto">
@@ -246,6 +254,6 @@ export const WebViewShell: React.FC = () => {
           </main>
         </Suspense>
       </ErrorBoundary>
-    </div>
+    </WorkspaceAudioProvider>
   );
 };

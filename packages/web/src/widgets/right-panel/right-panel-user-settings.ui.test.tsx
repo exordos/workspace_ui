@@ -49,6 +49,18 @@ describe("RightPanelUserSettings", () => {
     expect(closeDrawer).not.toHaveBeenCalled();
   });
 
+  it("lets users disable the audio animation independently of sound", () => {
+    renderWithProviders(<RightPanelUserSettings onBack={vi.fn()} onClose={vi.fn()} />);
+    const toggle = screen.getByRole("switch", { name: "Audio player animation" });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(useSettingsStore.getState().audioPlayerAnimation).toBe(false);
+    expect(useSettingsStore.getState().notificationSound).toBe("default");
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+  });
+
   it("lets macOS desktop users disable and re-enable Dock bouncing", () => {
     isElectronDarwinMock.mockReturnValue(true);
     const { unmount } = renderWithProviders(

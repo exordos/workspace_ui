@@ -63,6 +63,20 @@ describe("loadWorkspaceFile", () => {
     downloadMock.mockReset();
   });
 
+  it("does not invalidate a retry started by the same notification", () => {
+    const retry = vi.fn();
+    let stopRetry: (() => void) | undefined;
+    const stop = subscribeWorkspaceFileResourceInvalidation("owner-a", FILE_UUID, () => {
+      stopRetry = subscribeWorkspaceFileResourceInvalidation("owner-a", FILE_UUID, retry);
+    });
+    invalidateWorkspaceFileResourceCache("owner-a", FILE_UUID);
+    stop();
+    expect(retry).not.toHaveBeenCalled();
+    invalidateWorkspaceFileResourceCache("owner-a", FILE_UUID);
+    stopRetry?.();
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
   it("notifies only matching owner/file subscribers and releases them independently", () => {
     const first = vi.fn();
     const second = vi.fn();

@@ -1,6 +1,10 @@
 import React from "react";
 import { Outlet } from "react-router-dom";
 import { SidebarShell } from "~/applications/messenger/features/sidebar/sidebar-shell.ui";
+import {
+  WorkspaceAudioBar,
+  WorkspaceAudioProvider,
+} from "~/applications/messenger/features/timeline/workspace-message-audio.ui";
 import { useChatsCatalog } from "~/applications/messenger/model/chats/chats";
 import { useTranslation } from "~/i18n/i18n";
 import { RightDrawer } from "~/widgets/right-panel/right-drawer.ui";
@@ -67,7 +71,10 @@ export const LayoutMainWorkspace = React.memo(function LayoutMainWorkspace({
     (rightDrawerChatScreen == null || rightDrawerChatScreen.screen === "info");
 
   return (
-    <div className="flex min-h-0 flex-1 items-stretch justify-center">
+    <WorkspaceAudioProvider
+      enabled={shouldShowChatShell}
+      className="flex min-h-0 flex-1 items-stretch justify-center"
+    >
       <div className="flex min-h-0 w-full min-w-0 gap-1">
         {shouldShowChatShell && sidebarOpen && (
           <SidebarShell
@@ -86,7 +93,14 @@ export const LayoutMainWorkspace = React.memo(function LayoutMainWorkspace({
           role="main"
           aria-label={t("nav.messenger")}
         >
-          <Outlet />
+          {shouldShowChatShell ? (
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              {!sidebarOpen && <WorkspaceAudioBar />}
+              <Outlet />
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </main>
         {showRightPanel && (
           <RightDrawer
@@ -115,6 +129,6 @@ export const LayoutMainWorkspace = React.memo(function LayoutMainWorkspace({
           </RightDrawer>
         )}
       </div>
-    </div>
+    </WorkspaceAudioProvider>
   );
 });

@@ -21,6 +21,7 @@ export interface AppSettings {
   messengerSidebarSortMode: MessengerSidebarSortMode;
   mutedChatsLast: boolean;
   notificationSound: NotificationSound;
+  audioPlayerAnimation: boolean;
   dockBounceEnabled: boolean;
   language: AppLanguage;
   folderRailLayout: FolderRailLayout;

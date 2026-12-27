@@ -5,6 +5,7 @@ import type {
   WorkspaceMessageBodySegment,
 } from "~/shared/lib/workspace-message-render/workspace-message-document.types";
 import type { WorkspaceSecretUrnReference } from "~/shared/lib/workspace-reference-urn.lib";
+import type { LoadWorkspaceFilePreview } from "./messenger-workspace-message-file-preview.hook";
 import type React from "react";
 
 export interface WorkspaceMessageBodyProps {
@@ -13,10 +14,10 @@ export interface WorkspaceMessageBodyProps {
   segments?: readonly WorkspaceMessageBodySegment[];
   renderQuote?: (segment: WorkspaceMessageBodyQuoteSegment, index: number) => React.ReactNode;
   renderSecret?: (reference: WorkspaceSecretUrnReference) => React.ReactNode;
-  renderAttachment?: (
-    reference: WorkspaceMessageFileReference,
-    host: HTMLElement,
-  ) => React.ReactNode;
+  downloadOwnerKey?: string | null;
+  audioMessageUuid?: string;
+  audioKeyUuid?: string;
+  loadAudio?: LoadWorkspaceFilePreview;
   metadata: WorkspaceMessageBodyMetadata;
   useInlineMeta: boolean;
   bodyRef?: React.Ref<HTMLDivElement>;
