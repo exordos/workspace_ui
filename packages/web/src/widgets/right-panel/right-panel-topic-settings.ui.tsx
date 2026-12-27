@@ -23,8 +23,10 @@ function TopicNumberRow({
   const [draft, setDraft] = useState<string | null>(null);
 
   return (
-    <div className="flex min-h-11 items-center justify-between gap-2 text-sm">
-      <label htmlFor={id}>{label}</label>
+    <div className="flex min-h-11 items-center justify-between gap-1 text-sm">
+      <label className="leading-5 tracking-tight [@media(pointer:coarse)]:text-[13px]" htmlFor={id}>
+        {label}
+      </label>
       <CompactTextField className="gap-0! bg-bg-elevated! px-0! w-28 shrink-0 border border-text-secondary [@media(pointer:coarse)]:w-32">
         <button
           type="button"
