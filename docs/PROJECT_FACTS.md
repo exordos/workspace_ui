@@ -64,6 +64,18 @@ order (**Last message**, **Unread first** or **By name**). Pinned chats stay
 above unpinned chats. Inactive chats still collapse. The switch is saved locally
 per account and leaves topic ordering, unread counts and notifications unchanged.
 
+## Topics in expanded streams
+
+**Settings → Topics in streams** sets the activity period in hours (default 24)
+and minimum number of topics (default 3). Both accept whole numbers starting
+at 1. Changes apply immediately and are saved locally per account.
+
+Expanding a stream shows every topic with a last message in the period, including
+muted and completed topics. If fewer qualify, the sidebar fills the minimum
+with the next most recent messages, then undated topics if needed. The selection
+keeps the sidebar's existing order. More topics can still be revealed in stages,
+unfinished before completed. Search results are independent of these settings.
+
 ## Backend contracts
 
 The sidebar can show cached chats from an earlier app version while the client

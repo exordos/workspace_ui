@@ -122,6 +122,44 @@ describe("RightPanelUserSettings", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("applies typed and stepped topic settings immediately and keeps them on reopen", () => {
+    setWorkspaceSessionScope();
+    renderWithProviders(<RightPanelUserSettings onBack={vi.fn()} onClose={vi.fn()} />);
+    const trigger = screen.getByRole("button", { name: "Topics in streams" });
+    fireEvent.click(trigger);
+    const hours = screen.getByRole("spinbutton", { name: "Activity period, h" });
+    const minimum = screen.getByRole("spinbutton", { name: "Minimum topics" });
+    expect(hours).toHaveValue(24);
+    expect(minimum).toHaveValue(3);
+
+    fireEvent.change(hours, { target: { value: "168" } });
+    expect(useSettingsStore.getState().topicActivityHours).toBe(168);
+    fireEvent.click(screen.getByRole("button", { name: "Increase activity period" }));
+    expect(hours).toHaveValue(169);
+    fireEvent.change(minimum, { target: { value: "2" } });
+    const decrease = screen.getByRole("button", { name: "Decrease minimum topics" });
+    fireEvent.click(decrease);
+    expect(useSettingsStore.getState().minimumVisibleTopics).toBe(1);
+    expect(decrease).toBeDisabled();
+    fireEvent.click(trigger);
+    fireEvent.click(trigger);
+    expect(screen.getByRole("spinbutton", { name: "Activity period, h" })).toHaveValue(169);
+    expect(screen.getByRole("spinbutton", { name: "Minimum topics" })).toHaveValue(1);
+  });
+
+  it("restores the last valid value after incomplete or invalid numeric input", () => {
+    renderWithProviders(<RightPanelUserSettings onBack={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Topics in streams" }));
+    const minimum = screen.getByRole("spinbutton", { name: "Minimum topics" });
+    fireEvent.change(minimum, { target: { value: "7" } });
+    for (const value of ["", "0", "-2", "1.5", "9007199254740992"]) {
+      fireEvent.change(minimum, { target: { value } });
+      expect(useSettingsStore.getState().minimumVisibleTopics).toBe(7);
+      fireEvent.blur(minimum);
+      expect(minimum).toHaveValue(7);
+    }
+  });
+
   it("associates each independent settings trigger with its expandable region", () => {
     renderWithProviders(<RightPanelUserSettings onBack={vi.fn()} onClose={vi.fn()} />);
 
@@ -152,6 +190,7 @@ describe("RightPanelUserSettings", () => {
     );
 
     const sections = [
+      ["topics", "right-panel-settings-topics-options"],
       ["sound", "right-panel-settings-sound-options"],
       ["language", "right-panel-settings-language-options"],
       ["timeout", "right-panel-settings-timeout-options"],

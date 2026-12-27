@@ -24,6 +24,7 @@ import { Icon } from "~/shared/ui/icon";
 import { PanelMenuList, PanelMenuListItem, PanelMenuRow } from "~/shared/ui/panel-menu-row";
 import { ScrollArea } from "~/shared/ui/scroll-area";
 import { RightPanelOptionButton, RightPanelOptionList } from "./right-panel-option-list.ui";
+import { RightPanelTopicSettings } from "./right-panel-topic-settings.ui";
 import {
   AUTH_IDLE_TIMEOUT_LABEL_KEYS,
   CHAT_LIST_DENSITIES,
@@ -154,13 +155,14 @@ function SettingsSwitchRow({
   );
 }
 
-type SettingsSection = "sound" | "language" | "timeout" | "chatClick";
+type SettingsSection = "sound" | "language" | "timeout" | "chatClick" | "topics";
 
 const DEFAULT_SETTINGS_SECTIONS: Record<SettingsSection, boolean> = {
   sound: false,
   language: false,
   timeout: false,
   chatClick: false,
+  topics: false,
 };
 
 export function RightPanelUserSettings({
@@ -268,6 +270,31 @@ export function RightPanelUserSettings({
                 active={chatClickAction === "latestTopic"}
                 onClick={() => setChatClickAction("latestTopic")}
               />
+            </OptionSurface>
+          ) : null}
+
+          <div className={expandedSections.topics ? "-mx-2 bg-sidebar-hover px-2" : undefined}>
+            <PanelMenuRow
+              label={t("settings.streamTopics")}
+              icon="list_arrow"
+              variant="nested"
+              onClick={() => toggleSection("topics")}
+              id="right-panel-settings-topics-trigger"
+              testId="right-panel-settings-topics-trigger"
+              aria-expanded={expandedSections.topics}
+              aria-controls="right-panel-settings-topics-options"
+              right={
+                <Icon name={expandedSections.topics ? "chevron-up" : "chevron-right"} size={16} />
+              }
+            />
+          </div>
+          {expandedSections.topics ? (
+            <OptionSurface
+              panelId="right-panel-settings-topics-options"
+              testId="right-panel-settings-topics-options"
+              triggerId="right-panel-settings-topics-trigger"
+            >
+              <RightPanelTopicSettings />
             </OptionSurface>
           ) : null}
 

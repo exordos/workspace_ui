@@ -53,6 +53,8 @@ function createDefaultSettings(): AppSettings {
     showSystemFolders: true,
     chatListDensity: "standard",
     chatClickAction: "general",
+    topicActivityHours: 24,
+    minimumVisibleTopics: 3,
     composerToolbarExpanded: false,
     authIdleTimeout: "3d",
     hotkeysEnabled: true,
@@ -73,6 +75,8 @@ const FALLBACK_SETTINGS: Omit<AppSettings, "language"> = {
   showSystemFolders: true,
   chatListDensity: "standard",
   chatClickAction: "general",
+  topicActivityHours: DEFAULT_SETTINGS.topicActivityHours,
+  minimumVisibleTopics: DEFAULT_SETTINGS.minimumVisibleTopics,
   composerToolbarExpanded: false,
   authIdleTimeout: "3d",
   hotkeysEnabled: true,
@@ -111,6 +115,10 @@ function resolveMessengerSidebarSortMode(value: unknown): MessengerSidebarSortMo
   return value === "unread_first" || value === "alphabetical" ? value : "last_message";
 }
 
+export function isValidTopicSetting(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+}
+
 function parseSettings(value: unknown): AppSettings {
   if (value == null || typeof value !== "object" || Array.isArray(value))
     return createDefaultSettings();
@@ -144,6 +152,12 @@ function parseSettings(value: unknown): AppSettings {
     showSystemFolders: resolveShowSystemFolders(parsed.showSystemFolders),
     chatListDensity: resolveChatListDensity(parsed.chatListDensity),
     chatClickAction: parsed.chatClickAction === "latestTopic" ? "latestTopic" : "general",
+    topicActivityHours: isValidTopicSetting(parsed.topicActivityHours)
+      ? parsed.topicActivityHours
+      : DEFAULT_SETTINGS.topicActivityHours,
+    minimumVisibleTopics: isValidTopicSetting(parsed.minimumVisibleTopics)
+      ? parsed.minimumVisibleTopics
+      : DEFAULT_SETTINGS.minimumVisibleTopics,
     composerToolbarExpanded: parsed.composerToolbarExpanded === true,
     authIdleTimeout: resolveAuthIdleTimeout(
       parsed.authIdleTimeout,
@@ -171,6 +185,8 @@ interface SettingsState extends AppSettings {
   setShowSystemFolders: (enabled: boolean) => void;
   setChatListDensity: (density: ChatListDensity) => void;
   setChatClickAction: (action: ChatClickAction) => void;
+  setTopicActivityHours: (hours: number) => void;
+  setMinimumVisibleTopics: (count: number) => void;
   setComposerToolbarExpanded: (expanded: boolean) => void;
   setAuthIdleTimeout: (timeout: AuthIdleTimeout) => void;
   setHotkeysEnabled: (enabled: boolean) => boolean;
@@ -244,6 +260,18 @@ export const useSettingsStore = create<SettingsState>(() => ({
   setChatClickAction(chatClickAction) {
     logStoreAction("settings", "setChatClickAction", { chatClickAction });
     updateSettings({ chatClickAction });
+  },
+
+  setTopicActivityHours(topicActivityHours) {
+    if (!isValidTopicSetting(topicActivityHours)) return;
+    logStoreAction("settings", "setTopicActivityHours", { topicActivityHours });
+    updateSettings({ topicActivityHours });
+  },
+
+  setMinimumVisibleTopics(minimumVisibleTopics) {
+    if (!isValidTopicSetting(minimumVisibleTopics)) return;
+    logStoreAction("settings", "setMinimumVisibleTopics", { minimumVisibleTopics });
+    updateSettings({ minimumVisibleTopics });
   },
 
   setAuthIdleTimeout(authIdleTimeout) {

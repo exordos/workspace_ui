@@ -431,8 +431,8 @@ const WorkspaceSidebarTopics = React.memo(function WorkspaceSidebarTopics({
         : stream.topics,
     [normalizedQuery, searchMode, stream.topics],
   );
-  const { expanded, hiddenCount, toggleAction, visibleCount, toggleTopics } =
-    useSidebarTopicCollapse(stream.topics);
+  const hours = useSettingsStore((s) => s.topicActivityHours);
+  const minimum = useSettingsStore((s) => s.minimumVisibleTopics);
 
   if (searchMode) {
     return (
@@ -446,7 +446,33 @@ const WorkspaceSidebarTopics = React.memo(function WorkspaceSidebarTopics({
     );
   }
 
-  const visibleTopics = stream.topics.slice(0, visibleCount);
+  return (
+    <WorkspaceSidebarRecentTopics
+      key={`${hours}:${minimum}`}
+      stream={stream}
+      activeTopicUuid={activeTopicUuid}
+      compact={compact}
+      hours={hours}
+      minimum={minimum}
+    />
+  );
+});
+
+function WorkspaceSidebarRecentTopics({
+  stream,
+  activeTopicUuid,
+  compact,
+  hours,
+  minimum,
+}: Readonly<{
+  stream: MessengerSidebarStreamItem;
+  activeTopicUuid: string | null;
+  compact: boolean;
+  hours: number;
+  minimum: number;
+}>) {
+  const { expanded, hiddenCount, toggleAction, visibleTopics, toggleTopics } =
+    useSidebarTopicCollapse(stream.topics, hours, minimum);
 
   return (
     <WorkspaceSidebarTopicRows
@@ -460,7 +486,7 @@ const WorkspaceSidebarTopics = React.memo(function WorkspaceSidebarTopics({
       onToggle={toggleTopics}
     />
   );
-});
+}
 
 const WorkspaceSidebarStreamRow = React.memo(function WorkspaceSidebarStreamRow({
   stream,

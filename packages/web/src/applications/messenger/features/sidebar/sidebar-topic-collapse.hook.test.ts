@@ -1,66 +1,36 @@
 import { act, renderHook } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useSidebarTopicCollapse } from "./sidebar-topic-collapse.hook";
 
 describe("useSidebarTopicCollapse", () => {
-  it("moves through active, completed, and collapsed levels", () => {
-    const topics = [
-      { isDone: false },
-      { isDone: false },
-      { isDone: false },
-      { isDone: false },
-      { isDone: false },
-      { isDone: true },
-      { isDone: true },
-    ];
-    const { result } = renderHook(() => useSidebarTopicCollapse(topics));
+  it("recalculates the initial list on expiry and incoming messages without reopening", () => {
+    vi.useFakeTimers();
+    try {
+      const current = { lastMessageCreatedAt: new Date().toISOString(), isDone: false };
+      const expiring = {
+        lastMessageCreatedAt: new Date(Date.now() - 3_600_000).toISOString(),
+        isDone: false,
+      };
+      const { result, rerender, unmount } = renderHook(
+        (topics) => useSidebarTopicCollapse(topics, 1, 1),
+        { initialProps: [current, expiring] },
+      );
+      expect(result.current.visibleTopics).toHaveLength(2);
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(result.current.visibleTopics).toEqual([current]);
+      act(() => result.current.toggleTopics());
+      expect(result.current.toggleAction).toBe("collapse");
+      act(() => result.current.toggleTopics());
+      expect(result.current.visibleTopics).toEqual([current]);
 
-    expect(result.current).toMatchObject({
-      toggleAction: "showMore",
-      visibleCount: 3,
-    });
-
-    act(() => result.current.toggleTopics());
-    expect(result.current).toMatchObject({
-      toggleAction: "showCompleted",
-      visibleCount: 5,
-    });
-
-    act(() => result.current.toggleTopics());
-    expect(result.current).toMatchObject({
-      toggleAction: "collapse",
-      visibleCount: 7,
-    });
-
-    act(() => result.current.toggleTopics());
-    expect(result.current).toMatchObject({
-      toggleAction: "showMore",
-      visibleCount: 3,
-    });
-  });
-
-  it("opens completed topics immediately when active topics already fit", () => {
-    const topics = [
-      { isDone: false },
-      { isDone: false },
-      { isDone: true },
-      { isDone: true },
-      { isDone: true },
-    ];
-    const { result } = renderHook(() => useSidebarTopicCollapse(topics));
-
-    expect(result.current).toMatchObject({
-      expanded: false,
-      hiddenCount: 2,
-      toggleAction: "showCompleted",
-      visibleCount: 3,
-    });
-
-    act(() => result.current.toggleTopics());
-    expect(result.current).toMatchObject({
-      expanded: true,
-      toggleAction: "collapse",
-      visibleCount: 5,
-    });
+      rerender([current, { ...expiring, lastMessageCreatedAt: new Date().toISOString() }]);
+      expect(result.current.visibleTopics).toHaveLength(2);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -48,6 +48,37 @@ async function expectConversationFocusStyle(item: Locator) {
   });
 }
 
+test.describe("Stream topic settings on touch screens", () => {
+  test.use({ hasTouch: true, locale: "ru-RU" });
+
+  test("keeps the activity label inline and remembers both values @mock", async ({
+    authenticated: page,
+  }) => {
+    const openSettings = async () => {
+      await page.getByRole("button", { name: /^(профиль|profile)$/i }).press("Enter");
+      await page.getByTestId("user-menu-settings-row").click();
+      await page.getByTestId("right-panel-settings-topics-trigger").click();
+    };
+    await openSettings();
+    const options = page.getByTestId("right-panel-settings-topics-options");
+    const hours = options.getByRole("spinbutton", { name: "Период активности, ч" });
+    const minimum = options.getByRole("spinbutton", { name: "Минимум топиков" });
+    await hours.fill("168");
+    const fits = await options.getByText("Период активности, ч").evaluate(async (label) => {
+      await document.fonts.ready;
+      return label.clientHeight <= Number.parseFloat(getComputedStyle(label).lineHeight);
+    });
+    expect(fits).toBe(true);
+    await minimum.fill("1");
+    await expect(options.getByRole("button", { name: "Уменьшить минимум топиков" })).toBeDisabled();
+
+    await page.reload();
+    await openSettings();
+    await expect(hours).toHaveValue("168");
+    await expect(minimum).toHaveValue("1");
+  });
+});
+
 test.describe("Sidebar", () => {
   test("fits the muted chat switch label on one line @mock", async ({ authenticated: page }) => {
     await page.getByRole("button", { name: /профиль|profile/i }).click();
