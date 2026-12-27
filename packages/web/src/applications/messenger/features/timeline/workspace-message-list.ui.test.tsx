@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, useState } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EncryptedChatServiceState } from "~/applications/messenger/features/decrypted-message/encrypted-chat-message/encrypted-chat-service-actions.lib";
 import { useWorkspaceMessageStore } from "~/applications/messenger/model/messages/message.model";
@@ -11,14 +12,17 @@ import type { MessengerOutgoingMessage } from "~/applications/messenger/model/me
 import type { MessengerMessage } from "~/applications/messenger/model/messenger.types";
 import { useDownloadStore } from "~/entities/download/download.model";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
+import { useSettingsStore } from "~/features/settings/settings.model";
 import { setLocale } from "~/i18n/i18n";
 import { useUsersStore } from "~/modules/users/user.model";
 import type { User } from "~/modules/users/users-types";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import type { WorkspaceRuntimeContext } from "~/platform/sessions/workspace-runtime.types";
 import { AUTH_IMAGE_PLACEHOLDER_SRC } from "~/shared/lib/media-display-url.lib";
+import { invalidateWorkspaceFileResourceCache } from "~/shared/lib/workspace-file-loader.lib";
 import { buildWorkspaceForwardUrn } from "~/shared/lib/workspace-reference-urn.lib";
 import { createSession, resetWorkspaceSessionScope } from "~/test/workspace-session.fixture";
+import { WorkspaceAudioBar, WorkspaceAudioProvider } from "./workspace-message-audio.ui";
 import { WorkspaceMessageListWithPreparation as WorkspaceMessageList } from "./workspace-message-list-with-preparation.ui";
 import { recordWorkspaceMessageQuickReactionUse } from "./workspace-message-quick-reaction-history.lib";
 import type { WorkspaceMessageListProps } from "./workspace-message-list.types";
@@ -5455,6 +5459,370 @@ describe("WorkspaceMessageList", () => {
     expect(openSpy).not.toHaveBeenCalled();
 
     openSpy.mockRestore();
+  });
+
+  describe("audio attachments", () => {
+    const fileUuid = "33333333-3333-4333-8333-333333333333";
+    const session = createSession("audio", { projectId: "project-uuid-1" });
+
+    function renderAudio(
+      load = vi.fn().mockResolvedValue(new Blob(["audio"])),
+      multiple = false,
+      extra?: MessengerMessage,
+    ) {
+      useWorkspaceAuthStore.getState().setSession(session);
+      const onDownloadFile = vi.fn();
+      const message = createWorkspaceMessage({
+        markdown:
+          `[recording](urn:file:${fileUuid}?content_type=audio%2Fogg)` +
+          (multiple ? "\n\n[second.mp3](urn:file:22222222-2222-4222-8222-222222222222)" : ""),
+      });
+      const view = render(
+        <MemoryRouter>
+          <WorkspaceAudioProvider>
+            <aside>
+              <WorkspaceAudioBar sidebar />
+            </aside>
+            <WorkspaceMessageList
+              messages={extra ? [message, extra] : [message]}
+              currentUserUuid={session.userUuid}
+              conversationId={message.conversationId}
+              actions={{
+                onDownloadFile,
+                downloadOwnerKey: workspaceRuntimeOwnerKey(session),
+                onLoadWorkspaceFilePreview: load,
+              }}
+            />
+          </WorkspaceAudioProvider>
+        </MemoryRouter>,
+      );
+      return { ...view, onDownloadFile, load };
+    }
+
+    beforeEach(() => {
+      vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:recording");
+      vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+      vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+      vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+      vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      cleanup();
+      resetWorkspaceSessionScope();
+      vi.restoreAllMocks();
+    });
+
+    it("plays on demand, seeks and pauses without starting a download", async () => {
+      const { container, onDownloadFile, load, unmount } = renderAudio();
+      const play = screen.getByRole("button", { name: "Play recording" });
+      expect(play.closest('[role="button"]')).toBeNull();
+      expect(load).not.toHaveBeenCalled();
+      await userEvent.click(play);
+      const audio = container.querySelector("audio")!;
+      expect(load).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ fileUuid }),
+        expect.any(AbortSignal),
+      );
+      expect(audio).toHaveAttribute("src", "blob:recording");
+      expect(audio.play).toHaveBeenCalledOnce();
+      Object.defineProperty(audio, "duration", { value: 45 });
+      fireEvent.durationChange(audio);
+      fireEvent.play(audio);
+      const seek = within(screen.getByRole("feed")).getByRole("slider");
+      fireEvent.change(seek, { target: { value: "16" } });
+      expect(audio.currentTime).toBe(16);
+      fireEvent.keyDown(seek, { key: " " });
+      await userEvent.click(
+        within(screen.getByRole("feed")).getByRole("button", { name: "Pause recording" }),
+      );
+      expect(audio.pause).toHaveBeenCalledOnce();
+      expect(onDownloadFile).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: "Download recording" }));
+      expect(onDownloadFile).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ fileUuid }));
+      unmount();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:recording");
+    });
+
+    it("keeps the compact close icon clickable beside the track title", async () => {
+      renderAudio();
+      await userEvent.click(screen.getByRole("button", { name: "Play recording" }));
+      const bar = screen.getByRole("region", { name: "Audio player" });
+      const close = within(bar).getByRole("button", { name: "Close audio player" });
+      const icon = close.querySelector("svg");
+      expect(icon).toHaveAttribute("width", "10");
+      expect(icon).toHaveAttribute("height", "10");
+      await userEvent.click(close);
+      expect(bar).not.toBeInTheDocument();
+    });
+
+    it("scrolls only the hidden part of the title and stops when the sidebar grows", async () => {
+      const resize = new Map<Element, () => void>();
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(private readonly callback: () => void) {}
+          observe(target: Element) {
+            resize.set(target, this.callback);
+          }
+          unobserve(target: Element) {
+            resize.delete(target);
+          }
+          disconnect() {}
+        },
+      );
+      renderAudio();
+      await userEvent.click(screen.getByRole("button", { name: "Play recording" }));
+      const title = within(screen.getByRole("region", { name: "Audio player" })).getByRole("link");
+      const text = within(title).getByText("recording");
+      const cancel = vi.fn();
+      const animate = vi.fn(() => ({ cancel }));
+      let available = 200;
+      Object.defineProperty(text, "animate", { value: animate });
+      Object.defineProperty(text, "offsetWidth", { value: 200 });
+      Object.defineProperty(title, "clientWidth", { get: () => available });
+      const measure = resize.get(title)!;
+      measure();
+      expect(animate).not.toHaveBeenCalled();
+      available = 140;
+      measure();
+      expect(animate).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ transform: "translateX(-60px)" })]),
+        expect.objectContaining({ direction: "alternate" }),
+      );
+      available = 250;
+      measure();
+      expect(cancel).toHaveBeenCalled();
+      expect(animate).toHaveBeenCalledOnce();
+    });
+
+    it("animates only during playback and turns motion off without pausing", async () => {
+      const { container, load } = renderAudio();
+      await userEvent.click(screen.getByRole("button", { name: "Play recording" }));
+      const audio = container.querySelector("audio")!;
+      const sidebar = screen.getByRole("complementary");
+      fireEvent.play(audio);
+      const wave = sidebar.querySelector("[data-audio-wave]");
+      expect(wave).toHaveAttribute("data-audio-wave", "playing");
+      expect(wave?.children).toHaveLength(5);
+      expect(wave).toHaveAttribute("aria-hidden", "true");
+      expect(screen.getByRole("feed").querySelector("[data-audio-wave]")).toBeNull();
+      Object.defineProperty(audio, "duration", { value: 42 });
+      fireEvent.durationChange(audio);
+      const slider = within(sidebar).getByRole("slider");
+      fireEvent.change(slider, { target: { value: "12" } });
+      expect(audio.currentTime).toBe(12);
+      fireEvent.timeUpdate(audio);
+      expect(within(sidebar).getByText("0:12")).toBeVisible();
+      fireEvent.pause(audio);
+      expect(wave).toHaveAttribute("data-audio-wave", "paused");
+      fireEvent.play(audio);
+      act(() => useSettingsStore.getState().setAudioPlayerAnimation(false));
+      expect(container.querySelector("[data-audio-wave]")).toBeNull();
+      expect(within(sidebar).getByRole("slider")).toBe(slider);
+      expect(slider).toHaveValue("12");
+      expect(audio.pause).not.toHaveBeenCalled();
+      expect(load).toHaveBeenCalledOnce();
+      act(() => useSettingsStore.getState().setAudioPlayerAnimation(true));
+      expect(sidebar.querySelector("[data-audio-wave]")).toHaveAttribute(
+        "data-audio-wave",
+        "playing",
+      );
+    });
+
+    it("offers native open and reveal without starting playback or another download", async () => {
+      const open = vi.fn().mockResolvedValue({ ok: true });
+      const reveal = vi.fn().mockResolvedValue({ ok: true });
+      vi.stubGlobal("electronAPI", { downloads: { open, reveal } });
+      const { load, onDownloadFile } = renderAudio();
+      act(() => {
+        useDownloadStore.getState().startDownload({
+          id: "audio-download",
+          fileUuid,
+          ownerKey: workspaceRuntimeOwnerKey(session),
+          accountId: session.accountId,
+          fileName: "recording",
+        });
+        useDownloadStore.getState().finishDownload("audio-download", true);
+      });
+      await userEvent.click(screen.getByRole("button", { name: "recording. Open" }));
+      await userEvent.click(screen.getByRole("button", { name: "Show in folder recording" }));
+      expect(open).toHaveBeenCalledExactlyOnceWith("audio-download");
+      expect(reveal).toHaveBeenCalledExactlyOnceWith("audio-download");
+      expect(onDownloadFile).not.toHaveBeenCalled();
+      expect(load).not.toHaveBeenCalled();
+    });
+
+    it("keeps download and retry available when playback fails", async () => {
+      const { onDownloadFile, load } = renderAudio(vi.fn().mockRejectedValue(new Error("offline")));
+      await userEvent.click(screen.getByRole("button", { name: "Play recording" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Cannot play audio");
+      expect(onDownloadFile).not.toHaveBeenCalled();
+      await userEvent.click(
+        within(screen.getByRole("feed")).getByRole("button", { name: "Retry recording" }),
+      );
+      expect(load).toHaveBeenCalledTimes(2);
+      await userEvent.click(screen.getByRole("button", { name: "Download recording" }));
+      expect(onDownloadFile).toHaveBeenCalledOnce();
+    });
+
+    it("preserves retry when the browser pauses after a decoding error", async () => {
+      const { container, load, onDownloadFile } = renderAudio();
+      await userEvent.click(screen.getByRole("button", { name: "Play recording" }));
+      const audio = container.querySelector("audio")!;
+      fireEvent.play(audio);
+      fireEvent.error(audio);
+      fireEvent.pause(audio);
+      const feed = within(screen.getByRole("feed"));
+      expect(feed.getByRole("alert")).toHaveTextContent("Cannot play audio");
+      await userEvent.click(feed.getByRole("button", { name: "Retry recording" }));
+      expect(load).toHaveBeenCalledTimes(2);
+      fireEvent.play(audio);
+      expect(feed.getByRole("button", { name: "Pause recording" })).toBeVisible();
+      expect(onDownloadFile).not.toHaveBeenCalled();
+    });
+
+    it("selects the same file from another message with its own link and queue", async () => {
+      const copy = createWorkspaceMessage({
+        uuid: "another-message",
+        markdown: `[copy.mp3](urn:file:${fileUuid}?content_type=audio%2Fogg)`,
+      });
+      const { container } = renderAudio(undefined, true, copy);
+      const feed = within(screen.getByRole("feed"));
+      await userEvent.click(feed.getByRole("button", { name: "Play recording" }));
+      const media = container.querySelector("audio")!;
+      fireEvent.play(media);
+      await userEvent.click(feed.getByRole("button", { name: "Play copy.mp3" }));
+      const bar = within(screen.getByRole("region", { name: "Audio player" }));
+      expect(bar.getByRole("link")).toHaveAttribute(
+        "href",
+        expect.stringContaining("/message/another-message"),
+      );
+      expect(bar.queryByRole("button", { name: "Next recording" })).toBeNull();
+      fireEvent.play(media);
+      expect(feed.getByRole("button", { name: "Play recording" })).toBeVisible();
+      fireEvent.ended(media);
+      expect(screen.queryByRole("region", { name: "Audio player" })).toBeNull();
+    });
+
+    it.each([true, false])(
+      "stops and releases audio when the file is invalidated (deleted=%s)",
+      async (deleted) => {
+        const { container } = renderAudio();
+        await userEvent.click(screen.getByRole("button", { name: "Play recording" }));
+        const audio = container.querySelector("audio")!;
+        fireEvent.play(audio);
+        act(() =>
+          invalidateWorkspaceFileResourceCache(workspaceRuntimeOwnerKey(session), fileUuid, {
+            deleted,
+          }),
+        );
+        expect(audio.pause).toHaveBeenCalledOnce();
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:recording");
+        expect(container.querySelector("audio")).not.toHaveAttribute("src");
+      },
+    );
+
+    it("keeps the bar when the list unmounts and advances only within the original message", async () => {
+      const { container, load, rerender } = renderAudio(undefined, true);
+      await userEvent.click(screen.getByRole("button", { name: "Play recording" }));
+      const media = container.querySelector("audio")!;
+      fireEvent.play(media);
+      rerender(
+        <MemoryRouter>
+          <WorkspaceAudioProvider>
+            <WorkspaceAudioBar />
+            <div>Another topic</div>
+          </WorkspaceAudioProvider>
+        </MemoryRouter>,
+      );
+      const bar = within(screen.getByRole("region", { name: "Audio player" }));
+      expect(bar.getByRole("link")).toHaveAttribute(
+        "href",
+        expect.stringContaining("/message/message-uuid-1"),
+      );
+      await userEvent.click(bar.getByRole("button", { name: "Playback speed 1×" }));
+      expect(media.playbackRate).toBe(1.25);
+      fireEvent.ended(media);
+      await waitFor(() => expect(media.play).toHaveBeenCalledTimes(2));
+      expect(bar.getByRole("link")).toHaveTextContent("second.mp3");
+      expect(media.playbackRate).toBe(1.25);
+      fireEvent.ended(media);
+      expect(screen.queryByRole("region", { name: "Audio player" })).toBeNull();
+      expect(media).not.toHaveAttribute("src");
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the most recent selection when a slower recording arrives late", async () => {
+      const first = Promise.withResolvers<Blob>();
+      const load = vi
+        .fn()
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValue(new Blob(["second"]));
+      renderAudio(load, true);
+      await userEvent.click(screen.getByRole("button", { name: "Play recording" }));
+      await userEvent.click(screen.getByRole("button", { name: "Play second.mp3" }));
+      await act(async () => {
+        first.resolve(new Blob(["late"]));
+        await first.promise;
+      });
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
+      expect(load.mock.calls[0]?.[1].aborted).toBe(true);
+    });
+
+    it("keeps playback through token refresh but releases it on a new login to the same account", async () => {
+      const { container, load } = renderAudio();
+      await userEvent.click(screen.getByRole("button", { name: "Play recording" }));
+      const audio = container.querySelector("audio")!;
+      fireEvent.play(audio);
+      audio.currentTime = 12;
+      act(() => {
+        expect(
+          useWorkspaceAuthStore.getState().updateTokens(session.accountId, {
+            accessToken: "renewed",
+          }),
+        ).toBe(true);
+      });
+      expect(audio.pause).not.toHaveBeenCalled();
+      expect(audio.currentTime).toBe(12);
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+      const bar = within(screen.getByRole("region", { name: "Audio player" }));
+      fireEvent.pause(audio);
+      await userEvent.click(bar.getByRole("button", { name: "Play recording" }));
+      expect(audio.play).toHaveBeenCalledTimes(2);
+      expect(load).toHaveBeenCalledOnce();
+      act(() => useWorkspaceAuthStore.getState().setSession(session));
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:recording");
+      expect(audio).not.toHaveAttribute("src");
+    });
+
+    it("finishes a pending audio load across token refresh", async () => {
+      const pending = Promise.withResolvers<Blob>();
+      const { container } = renderAudio(vi.fn().mockReturnValue(pending.promise));
+      await userEvent.click(screen.getByRole("button", { name: "Play recording" }));
+      await act(async () => {
+        useWorkspaceAuthStore
+          .getState()
+          .updateTokens(session.accountId, { accessToken: "renewed" });
+        pending.resolve(new Blob(["audio"]));
+        await pending.promise;
+      });
+      expect(container.querySelector("audio")!.play).toHaveBeenCalledOnce();
+    });
+
+    it("discards a late audio attachment after changing projects", async () => {
+      const pending = Promise.withResolvers<Blob>();
+      const { load } = renderAudio(vi.fn().mockReturnValue(pending.promise));
+      await userEvent.click(screen.getByRole("button", { name: "Play recording" }));
+      act(() => useWorkspaceAuthStore.getState().setSession({ ...session, projectId: "other" }));
+      expect(load.mock.calls[0]?.[1].aborted).toBe(true);
+      await act(async () => {
+        pending.resolve(new Blob(["late"]));
+        await pending.promise;
+      });
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    });
   });
 
   it("downloads Workspace attachment references through UUID-based file action", () => {

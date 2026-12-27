@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EncryptedChatServiceState } from "~/applications/messenger/features/decrypted-message/encrypted-chat-message/encrypted-chat-service-actions.lib";
 import type { EncryptedChatServiceMessageProps } from "~/applications/messenger/features/decrypted-message/encrypted-chat-message/encrypted-chat-service-message.ui";
@@ -32,6 +33,7 @@ import {
 import { createSession } from "~/test/workspace-session.fixture";
 import * as quoteResolver from "../../model/messages/messenger-quote-resolver.hook";
 import { WorkspaceEncryptedMessageBubble } from "./workspace-encrypted-message-bubble.ui";
+import { WorkspaceAudioProvider } from "./workspace-message-audio.ui";
 import { WorkspaceMessageBubble } from "./workspace-message-bubble.ui";
 import { createWorkspaceMessageListServerItem } from "./workspace-message-list-grouping.lib";
 import { WorkspaceMessageListWithPreparation as WorkspaceMessageList } from "./workspace-message-list-with-preparation.ui";
@@ -1448,6 +1450,58 @@ describe("real encrypted message presentation", () => {
       expect(revoke).toHaveBeenCalledWith(objectUrl);
     },
   );
+
+  it("clears the audio player on removal of the encrypted message key", async () => {
+    const { stored, owner, stream, runtime, device } = await seedRealEncryptedMessage(
+      "[private.mp3](urn:file:66666666-6666-4666-8666-666666666666)",
+    );
+    if (stored.payload.kind !== "e2ee") throw new Error("Expected an encrypted message");
+    const keyUuid = stored.payload.keyUuid;
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:private");
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => undefined);
+    const load = vi.fn().mockResolvedValue(new Blob(["audio"]));
+    render(
+      <MemoryRouter>
+        <WorkspaceAudioProvider>
+          <MessageBubbleFixture
+            message={stored}
+            currentUserUuid="author"
+            isFirstInGroup
+            isLastInGroup
+            actions={{
+              onLoadWorkspaceFilePreview: load,
+              onDownloadFile: vi.fn(),
+              downloadOwnerKey: owner,
+            }}
+          />
+        </WorkspaceAudioProvider>
+      </MemoryRouter>,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^(Play|Воспроизвести) private\.mp3/ }),
+    );
+    expect(load).toHaveBeenCalledOnce();
+    await realChatKeyStorage.removeChatKey({
+      owner: runtime,
+      deviceId: device.deviceId,
+      streamUuid: stream.uuid,
+      keyUuid,
+    });
+    act(() =>
+      notifyRealChatKeyChanges({
+        kind: "removed",
+        ownerKey: owner,
+        deviceId: device.deviceId,
+        streamUuid: stream.uuid,
+        keyUuid,
+      }),
+    );
+    expect(screen.queryByText("private.mp3")).not.toBeInTheDocument();
+    expect(revoke).toHaveBeenCalledWith("blob:private");
+  });
 
   it("renders a decrypted attachment as a downloadable file card", async () => {
     const fileUuid = "66666666-6666-4666-8666-666666666666";

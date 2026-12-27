@@ -179,6 +179,8 @@ export function RightPanelUserSettings({
   const hotkeysTriggerId = React.useId();
   const notificationSound = useSettingsStore((s) => s.notificationSound);
   const setNotificationSound = useSettingsStore((s) => s.setNotificationSound);
+  const audioPlayerAnimation = useSettingsStore((s) => s.audioPlayerAnimation);
+  const setAudioPlayerAnimation = useSettingsStore((s) => s.setAudioPlayerAnimation);
   const dockBounceEnabled = useSettingsStore((s) => s.dockBounceEnabled);
   const setDockBounceEnabled = useSettingsStore((s) => s.setDockBounceEnabled);
   const setLanguage = useSettingsStore((s) => s.setLanguage);
@@ -330,6 +332,13 @@ export function RightPanelUserSettings({
               ))}
             </OptionSurface>
           ) : null}
+
+          <SettingsSwitchRow
+            label={t("settings.audioPlayerAnimation")}
+            icon="tune"
+            checked={audioPlayerAnimation}
+            onChange={setAudioPlayerAnimation}
+          />
 
           {isElectronDarwin() ? (
             <SettingsSwitchRow

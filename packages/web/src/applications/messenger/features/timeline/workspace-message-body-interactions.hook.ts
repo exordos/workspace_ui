@@ -291,6 +291,12 @@ function resolveWorkspaceFileReferenceFromClick(
     return null;
   }
 
+  if (
+    fileElement.hasAttribute("data-workspace-audio-card") &&
+    target.closest("[data-audio-download]") == null
+  ) {
+    return null;
+  }
   const fileUuid = fileElement.dataset.workspaceFileUuid?.trim();
   const fileKind = fileElement.dataset.workspaceFileKind?.trim();
   if (fileUuid == null || fileUuid.length === 0) {
@@ -558,7 +564,7 @@ export function useWorkspaceMessageBodyInteractions({
       }
       if (
         target.closest(
-          "[data-workspace-preview-retry='true'], .workspace-message-attachment-host button",
+          "[data-workspace-preview-retry='true'], .workspace-message-attachment-host button:not([data-audio-download])",
         ) != null
       ) {
         return;

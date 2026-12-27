@@ -1,0 +1,7 @@
+/* Keep the title width stable and leave the control visible on touch devices. */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .workspace-media-card:not(:hover) .workspace-media-close:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}

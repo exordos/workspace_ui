@@ -16,6 +16,7 @@ interface PreviewProps {
   stack?: boolean;
   width?: number;
   onRestore: () => void;
+  onLeave: () => void;
   onHold: () => void;
   onToggle: (media: CallMedia) => void;
 }
@@ -29,6 +30,7 @@ function Row({
   onHold,
   onToggle,
   onRestore,
+  onLeave,
 }: Readonly<PreviewProps>) {
   const { locale } = useTranslation();
   const [connectedAt] = useState(() => Date.now() - (held ? 138000 : 522000));
@@ -52,6 +54,7 @@ function Row({
       held={paused}
       title={longTitle ? project : topic}
       onRestore={onRestore}
+      onLeave={onLeave}
       onHold={() => {
         setPaused((previous) => !previous);
         setMedia({ microphone: false, camera: false, screen: false });
@@ -106,7 +109,7 @@ const meta = {
   title: "Messenger/Calls/Indicator",
   component: Preview,
   parameters: { layout: "centered" },
-  args: { mobile: false, onRestore: fn(), onToggle: fn(), onHold: fn() },
+  args: { mobile: false, onRestore: fn(), onToggle: fn(), onHold: fn(), onLeave: fn() },
 } satisfies Meta<typeof Preview>;
 export default meta;
 type Story = StoryObj<typeof meta>;

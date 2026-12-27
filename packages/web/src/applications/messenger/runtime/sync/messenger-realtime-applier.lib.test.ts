@@ -3154,6 +3154,13 @@ describe("messenger realtime owner applier", () => {
       updated_at: DATE,
     };
 
+    const release = vi.fn();
+    const unsubscribeRelease = subscribeWorkspaceFileResourceInvalidation(
+      context.ownerKey,
+      file.uuid,
+      release,
+      { includeDeleted: true },
+    );
     const onResourceInvalidated = vi.fn();
     const unsubscribe = subscribeWorkspaceFileResourceInvalidation(
       context.ownerKey,
@@ -3183,6 +3190,8 @@ describe("messenger realtime owner applier", () => {
 
     expect(onFileChanged).toHaveBeenCalledTimes(3);
     expect(onResourceInvalidated).toHaveBeenCalledTimes(2);
+    expect(release).toHaveBeenCalledTimes(3);
+    unsubscribeRelease();
     unsubscribe();
     expect(onFileChanged).toHaveBeenNthCalledWith(
       3,

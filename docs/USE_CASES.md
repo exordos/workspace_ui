@@ -21,7 +21,9 @@ This is a map of current UI entry points and known integration boundaries. A sou
 
 Attachment cards dispatch their UUID-based download action when the label, card background or file icon is clicked, including clicks on SVG paths inside the icon. Enter and Space activate a focused card through the same action. Actual transfer and native file handling remain the responsibility of the download feature and Electron integration linked above.
 
-After an Electron download completes, the message card offers **Open** and **Show in folder**. Both use the saved download for the current account. Clicking the file name or icon still opens it. Browser downloads keep **Download again**.
+Audio attachments have separate playback, seek and download controls. Start a track from a message and use the sidebar player to change speed, skip between recordings in that message or return to its source. See [Audio attachments](./PROJECT_FACTS.md#audio-attachments).
+
+After an Electron download completes, the message card offers **Open** and **Show in folder**. Both use the saved download for the current account. Clicking the file name or icon on a regular file card still opens it. Browser downloads keep **Download again**.
 
 ## Explicit integration limits
 

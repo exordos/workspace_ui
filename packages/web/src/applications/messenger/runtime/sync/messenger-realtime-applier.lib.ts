@@ -630,7 +630,7 @@ function applyFileRealtimeEvent(
   options: MessengerRealtimeApplierOptions,
 ): void {
   invalidateWorkspaceFileResourceCache(ownerKey, event.file.uuid, {
-    notify: event.kind !== "file.deleted",
+    deleted: event.kind === "file.deleted",
   });
   if (options.onFileChanged != null) {
     void writeRealtimeCacheBestEffort(() => options.onFileChanged?.(ownerKey, event));

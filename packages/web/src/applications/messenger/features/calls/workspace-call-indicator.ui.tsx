@@ -6,7 +6,7 @@ import { t } from "~/i18n/i18n";
 import { useUserById } from "~/modules/users/users";
 import { selectUserDisplayName } from "~/modules/users/users-selectors";
 import { CallDuration } from "./call-duration.ui";
-import { HoldIcon, MediaIcon, mediaAction, mediaHint } from "./call-media.ui";
+import { HoldIcon, MediaCloseButton, MediaIcon, mediaAction, mediaHint } from "./call-media.ui";
 
 interface IndicatorProps {
   call: WorkspaceCallView;
@@ -15,6 +15,7 @@ interface IndicatorProps {
   held?: boolean;
   onHold: () => void;
   onRestore: () => void;
+  onLeave: () => void;
   sharedMic?: boolean;
   onToggle: (media: CallMedia, ctrlKey: boolean) => void;
 }
@@ -187,6 +188,7 @@ export function WorkspaceCallIndicator({
   held = false,
   onHold,
   onRestore,
+  onLeave,
   onToggle,
   sharedMic,
 }: Readonly<IndicatorProps>) {
@@ -202,7 +204,7 @@ export function WorkspaceCallIndicator({
       role="group"
       aria-label={title}
       aria-describedby={held ? statusId : undefined}
-      className={`@container relative flex w-full min-w-0 shrink-0 items-center overflow-hidden border-border-subtle ${
+      className={`workspace-media-card @container relative flex w-full min-w-0 shrink-0 items-center overflow-hidden border-border-subtle ${
         mobile
           ? "h-[50px] border-x border-b first:rounded-t-xl first:border-t last:rounded-b-xl"
           : "h-16 border-t"
@@ -226,7 +228,7 @@ export function WorkspaceCallIndicator({
             : "@min-[288px]:pl-3 flex-col justify-center px-2.5 text-sm"
         }`}
       >
-        <span className={`truncate font-[550] leading-[22px] ${mobile ? "flex-1" : "w-full"}`}>
+        <span className={`truncate font-[550] leading-[22px] ${mobile ? "flex-1" : "w-full pr-8"}`}>
           {title}
         </span>
         <span
@@ -252,6 +254,12 @@ export function WorkspaceCallIndicator({
         mobile={mobile}
         onHold={onHold}
         onToggle={onToggle}
+      />
+      <MediaCloseButton
+        label={t("workspaceCall.leaveNamed", { title })}
+        onClick={onLeave}
+        mobile={mobile}
+        className={mobile ? "mr-1" : "absolute right-2 top-[3px]"}
       />
     </div>
   );

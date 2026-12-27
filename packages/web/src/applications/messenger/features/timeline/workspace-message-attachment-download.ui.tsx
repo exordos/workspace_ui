@@ -9,6 +9,8 @@ import { t } from "~/i18n/i18n";
 import type { WorkspaceMessageFileReference } from "~/shared/lib/workspace-message-render/workspace-message-document.types";
 import { AttachmentReadyCard, type AttachmentDownloadState } from "~/shared/ui/attachment-card";
 import { findAttachmentDownload } from "./workspace-message-attachment-download.lib";
+import { WorkspaceMessageAudio } from "./workspace-message-audio.ui";
+import type { AudioQueue } from "./workspace-audio-playback.hook";
 
 const DOWNLOAD_CONFIRMATION_MS = 2_000;
 
@@ -61,13 +63,17 @@ export function WorkspaceMessageAttachmentDownload({
   reference,
   host,
   ownerKey,
+  audioQueue,
 }: Readonly<{
   reference: WorkspaceMessageFileReference;
   host: HTMLElement;
-  ownerKey: string;
+  ownerKey?: string | null;
+  audioQueue?: AudioQueue;
 }>) {
   const entry = useDownloadStore((state) =>
-    findAttachmentDownload(state.entries, ownerKey, reference.fileUuid),
+    ownerKey == null
+      ? undefined
+      : findAttachmentDownload(state.entries, ownerKey, reference.fileUuid),
   );
   const completedId = entry?.status === "downloaded" ? entry.id : null;
   const [completion, setCompletion] = useState({ id: completedId, visible: false });
@@ -91,7 +97,8 @@ export function WorkspaceMessageAttachmentDownload({
   );
   const label = download == null ? null : `${fileName}. ${attachmentDownloadLabel(download)}`;
   const active = download?.status === "downloading";
-  const hasActions = download?.status === "downloaded" && download.nativeActions != null;
+  const hasActions =
+    audioQueue == null && download?.status === "downloaded" && download.nativeActions != null;
 
   useLayoutEffect(() => {
     if (!hasActions) return;
@@ -120,7 +127,7 @@ export function WorkspaceMessageAttachmentDownload({
   }, [hasActions, host]);
 
   useLayoutEffect(() => {
-    if (label == null) return;
+    if (label == null || audioQueue != null) return;
     const originalLabel = host.getAttribute("aria-label") ?? fileName;
     const originalTitle = host.getAttribute("title") ?? fileName;
     host.setAttribute("aria-label", hasActions ? fileName : label);
@@ -135,7 +142,18 @@ export function WorkspaceMessageAttachmentDownload({
       host.removeAttribute("aria-disabled");
       host.removeAttribute("aria-busy");
     };
-  }, [active, fileName, hasActions, host, label]);
+  }, [active, audioQueue, fileName, hasActions, host, label]);
+
+  if (audioQueue != null) {
+    return (
+      <WorkspaceMessageAudio
+        reference={reference}
+        queue={audioQueue}
+        downloadLabel={label ?? `${t("mediaViewer.download")} ${fileName}`}
+        download={download}
+      />
+    );
+  }
 
   return (
     <AttachmentReadyCard

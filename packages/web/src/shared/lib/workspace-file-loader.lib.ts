@@ -36,6 +36,11 @@ export interface WorkspaceFileResourceCacheOptions {
   maxBytes?: number;
 }
 
+interface InvalidationListener {
+  notify: () => void;
+  includeDeleted?: boolean;
+}
+
 interface ResourceCacheEntry {
   abortController: AbortController;
   promise: Promise<MessengerBinaryResult>;
@@ -51,7 +56,7 @@ export const DEFAULT_WORKSPACE_FILE_CACHE_MAX_BYTES = 256 * 1024 * 1024;
 const pendingRequests = new Map<string, PendingRequest>();
 const invalidationsByFileKey = new Map<string, { version: number; refreshedVersion: number }>();
 const invalidationsByOwnerKey = new Map<string, number>();
-const invalidationListenersByFileKey = new Map<string, Set<() => void>>();
+const invalidationListenersByFileKey = new Map<string, Set<InvalidationListener>>();
 let invalidationVersionSequence = 0;
 
 function fileCacheKey(ownerKey: string, fileUuid: string): string {
@@ -77,15 +82,17 @@ export function getWorkspaceFileResourceInvalidationVersion(
 export function invalidateWorkspaceFileResourceCache(
   ownerKey: string,
   fileUuid: string,
-  options: { notify?: boolean } = {},
+  options: { deleted?: boolean } = {},
 ): void {
   const key = fileCacheKey(ownerKey, fileUuid);
   const invalidation = invalidationsByFileKey.get(key) ?? { version: 0, refreshedVersion: 0 };
   invalidation.version = ++invalidationVersionSequence;
   invalidationsByFileKey.set(key, invalidation);
-  if (options.notify !== false) {
-    [...(invalidationListenersByFileKey.get(key) ?? [])].forEach((listener) => listener());
-  }
+  // A retry can subscribe again. Only invalidate listeners present at the start.
+  [...(invalidationListenersByFileKey.get(key) ?? [])].forEach((listener) => {
+    // Deletion stops active media without retrying failed previews.
+    if (!options.deleted || listener.includeDeleted) listener.notify();
+  });
 }
 
 // Drop protected bytes from the owner's resources and force fresh HTTP authorization.
@@ -103,17 +110,19 @@ export function invalidateWorkspaceOwnerFileResources(ownerKey: string): void {
     key.startsWith(ownerPrefix),
   );
   for (const key of ownerFileKeys) {
-    [...(invalidationListenersByFileKey.get(key) ?? [])].forEach((listener) => listener());
+    [...(invalidationListenersByFileKey.get(key) ?? [])].forEach((listener) => listener.notify());
   }
 }
 
 export function subscribeWorkspaceFileResourceInvalidation(
   ownerKey: string,
   fileUuid: string,
-  listener: () => void,
+  notify: () => void,
+  options: { includeDeleted?: boolean } = {},
 ): () => void {
+  const listener = { notify, includeDeleted: options.includeDeleted };
   const key = fileCacheKey(ownerKey, fileUuid);
-  const listeners = invalidationListenersByFileKey.get(key) ?? new Set<() => void>();
+  const listeners = invalidationListenersByFileKey.get(key) ?? new Set<InvalidationListener>();
   listeners.add(listener);
   invalidationListenersByFileKey.set(key, listeners);
   return () => {

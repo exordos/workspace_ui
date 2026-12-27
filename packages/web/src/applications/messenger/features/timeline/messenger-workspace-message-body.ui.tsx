@@ -1,6 +1,7 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "~/i18n/i18n";
+import { isAudioAttachment } from "~/shared/lib/attachment-card-meta.lib";
 import { sanitizeHtml } from "~/shared/lib/html";
 import { createLogger } from "~/shared/lib/logger";
 import { MESSAGE_BUBBLE_BODY_CLASS_NAME } from "~/shared/lib/message-body-rich-text-classes";
@@ -10,6 +11,7 @@ import {
   type WorkspaceSecretUrnReference,
 } from "~/shared/lib/workspace-reference-urn.lib";
 import { AttachmentReadyCard } from "~/shared/ui/attachment-card";
+import { WorkspaceMessageAttachmentDownload } from "./workspace-message-attachment-download.ui";
 import type { WorkspaceMessageBodyProps } from "./messenger-workspace-message-body.types";
 
 const bodyLog = createLogger("workspace-message-body");
@@ -23,6 +25,7 @@ interface MountedSecret {
 interface MountedAttachmentCard {
   host: HTMLElement;
   reference: WorkspaceMessageFileReference;
+  audio: boolean;
 }
 
 function assignBodyRef(
@@ -164,7 +167,10 @@ function areWorkspaceMessageBodyPropsEqual(
     prev.fileReferences === next.fileReferences &&
     prev.renderQuote === next.renderQuote &&
     prev.renderSecret === next.renderSecret &&
-    prev.renderAttachment === next.renderAttachment &&
+    prev.downloadOwnerKey === next.downloadOwnerKey &&
+    prev.audioMessageUuid === next.audioMessageUuid &&
+    prev.audioKeyUuid === next.audioKeyUuid &&
+    prev.loadAudio === next.loadAudio &&
     prev.useInlineMeta === next.useInlineMeta &&
     prev.bodyRef === next.bodyRef &&
     prev.onBodyClick === next.onBodyClick &&
@@ -205,7 +211,10 @@ export const WorkspaceMessageBody: React.FC<WorkspaceMessageBodyProps> = React.m
     segments,
     renderQuote,
     renderSecret,
-    renderAttachment,
+    downloadOwnerKey,
+    audioMessageUuid,
+    audioKeyUuid,
+    loadAudio,
     metadata,
     useInlineMeta,
     bodyRef,
@@ -285,6 +294,20 @@ export const WorkspaceMessageBody: React.FC<WorkspaceMessageBodyProps> = React.m
       safeHtml,
     ]);
 
+    const audioQueue = useMemo(() => {
+      if (loadAudio == null) return;
+      const files = fileReferences.filter(
+        (file) => file.kind === "attachment" && isAudioAttachment(file.name, file.contentType),
+      );
+      return {
+        files,
+        load: loadAudio,
+        ownerKey: downloadOwnerKey,
+        messageUuid: audioMessageUuid,
+        keyUuid: audioKeyUuid,
+      };
+    }, [audioKeyUuid, audioMessageUuid, downloadOwnerKey, fileReferences, loadAudio]);
+
     useLayoutEffect(() => {
       const body = containerRef.current;
       if (body == null) return;
@@ -300,7 +323,12 @@ export const WorkspaceMessageBody: React.FC<WorkspaceMessageBodyProps> = React.m
       }
       const nextCards: MountedAttachmentCard[] = [];
       for (const host of hosts) {
-        const interactive = onBodyClick != null;
+        const fileUuid = host.dataset.workspaceFileUuid;
+        const reference = fileUuid == null ? undefined : referencesByUuid.get(fileUuid);
+        const audio = reference != null && audioQueue?.files.includes(reference) === true;
+        // Audio has separate play, seek and download controls inside the host.
+        host.toggleAttribute("data-workspace-audio-card", audio);
+        const interactive = onBodyClick != null && !audio;
         host.classList.toggle("workspace-message-attachment-host--static", !interactive);
         // A completed desktop card already has its own focusable actions.
         if (interactive && host.querySelector("button") == null) {
@@ -310,26 +338,26 @@ export const WorkspaceMessageBody: React.FC<WorkspaceMessageBodyProps> = React.m
           host.setAttribute("role", "group");
           host.removeAttribute("tabindex");
         }
-        const fileUuid = host.dataset.workspaceFileUuid;
-        const reference = fileUuid == null ? undefined : referencesByUuid.get(fileUuid);
         const showCard = reference != null;
         const fallback = host.querySelector<HTMLElement>(
           ".workspace-message-file-placeholder__label",
         );
         if (fallback != null) fallback.hidden = showCard;
-        if (showCard && reference != null) nextCards.push({ host, reference });
+        if (showCard && reference != null) nextCards.push({ host, reference, audio });
       }
 
       setAttachmentCards((previous) =>
         previous.length === nextCards.length &&
         previous.every(
           (card, index) =>
-            card.host === nextCards[index]?.host && card.reference === nextCards[index]?.reference,
+            card.host === nextCards[index]?.host &&
+            card.reference === nextCards[index]?.reference &&
+            card.audio === nextCards[index]?.audio,
         )
           ? previous
           : nextCards,
       );
-    }, [fileReferences, hasStructuredSegments, onBodyClick, safeHtml, segments]);
+    }, [audioQueue, fileReferences, hasStructuredSegments, onBodyClick, safeHtml, segments]);
 
     useLayoutEffect(() => {
       const body = containerRef.current;
@@ -378,9 +406,16 @@ export const WorkspaceMessageBody: React.FC<WorkspaceMessageBodyProps> = React.m
         {secrets.map(({ host, reference }, index) =>
           createPortal(renderSecret?.(reference), host, `secret:${index}:${reference.keyUuid}`),
         )}
-        {attachmentCards.map(({ host, reference }, index) =>
+        {attachmentCards.map(({ host, reference, audio }, index) =>
           createPortal(
-            renderAttachment?.(reference, host) ?? (
+            downloadOwnerKey != null || audio ? (
+              <WorkspaceMessageAttachmentDownload
+                reference={reference}
+                host={host}
+                ownerKey={downloadOwnerKey}
+                audioQueue={audio ? audioQueue : undefined}
+              />
+            ) : (
               <AttachmentReadyCard
                 fileName={reference.name ?? t("attachmentCard.unnamedFile")}
                 contentType={reference.contentType}

@@ -120,6 +120,25 @@ GitHub fallback (requires repository access):
 
 These branch links can move. For a release or a cross-repository change, record the backend revision actually inspected. A missing local file or failed network request is not evidence that a backend capability is absent.
 
+## Audio attachments
+
+Messenger plays audio directly from `urn:file` attachments. It uses the MIME type,
+falling back to the filename for generic uploads. The player requests the selected
+file through the authenticated file loader and waits for its bytes before playback.
+Codec support depends on the client. The download button keeps the original file
+available even if decoding fails.
+
+The [player](../packages/web/src/applications/messenger/features/timeline/workspace-message-audio.ui.tsx)
+stays beside call controls in the left sidebar while browsing Messenger. When
+the sidebar is hidden it appears above the chat. Select the track name to return
+to its message. Playback advances through audio in that message only. Closing
+the player, switching sessions, or invalidating the active file or encryption
+key releases the audio. The compact player follows the minimized call layout.
+Five decorative strokes next to the timer pause with playback and respect reduced
+motion. **Settings → Audio player animation** hides the indicator for the current
+account and stops automatic scrolling of long track titles. Only titles wider
+than the player scroll. The seek bar stays available in the player and the message.
+
 ## HEIC attachments
 
 The composer uploads the original HEIC/HEIF file. The chat and media viewer can
@@ -210,10 +229,14 @@ toggles one microphone independently. Clicking a camera moves video to that room
 and stops it in the previous one. Clicking the active camera turns it off. Ctrl
 has no effect on camera controls. These rules apply in the sidebar and the full
 call window. Hold pauses playback and stops both devices for that call,
-including delayed permission grants. Resume restores only playback. Leaving one
-room preserves the others.
+including delayed permission grants. Resume restores only playback. Hover over
+the player or a minimized call to show its close button. Keyboard focus also
+reveals the button, and touch devices keep it visible. Closing a minimized
+card leaves that call on this device. Other calls and
+audio attachments keep playing, even when the selected call is on hold.
 
-The sidebar's **Call links** dialog creates standalone meetings through
+Messenger keeps **Call links** at the bottom of the sidebar, below the player,
+minimized calls and call history. Its dialog creates standalone meetings through
 [the call links client](../packages/web/src/shared/api/workspace-calls.api.ts).
 Share the reusable `/public/calls/links/{link_uuid}` URL. Guest-capable preview, join and leave use `/api/workspace/v1/public/calls/`. Management and ending the call use the authenticated `/api/workspace/v1/calls/` routes. The
 [public entry](../packages/web/src/pages/calls/call-link-page.ui.tsx)

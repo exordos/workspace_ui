@@ -229,6 +229,10 @@ describe("native topic calls", () => {
           <WorkspaceCallHost />
         </>,
       );
+      const history = screen.getByRole("button", { name: t("workspaceCall.history") });
+      expect(history.nextElementSibling).toBe(
+        screen.getByRole("button", { name: t("workspaceCall.links") }),
+      );
       click("workspaceCall.history");
       click(status === "missed" ? "workspaceCall.join" : "workspaceCall.rejoin");
       await waitFor(() => expect(rtc.connect).toHaveBeenCalledOnce());
@@ -701,6 +705,9 @@ describe("native topic calls", () => {
         expect(useWorkspaceCall.getState().call?.room?.participants).toHaveLength(1);
         click("call.minimize");
         expect(sidebar.getAllByRole("group")).toHaveLength(index + 1);
+        expect(screen.getByRole("complementary").lastElementChild).toBe(
+          sidebar.getByRole("button", { name: t("workspaceCall.links") }),
+        );
       }
       const [first, last] = sidebar.getAllByRole("group");
       expect(first!.getAttribute("aria-label")).not.toBe(last!.getAttribute("aria-label"));
@@ -719,6 +726,28 @@ describe("native topic calls", () => {
       expect(sidebar.getAllByRole("group")).toHaveLength(1);
       expect(sidebar.getByRole("button", { name: t("workspaceCall.resume") })).toBeEnabled();
       expect(rtc.connect).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each([true, false])(
+    "leaves only the chosen minimized call (background=%s)",
+    async (background) => {
+      renderCall();
+      await waitFor(() => expect(rtc.connect).toHaveBeenCalledOnce());
+      await addSecondCall();
+      click("call.minimize");
+      const title = background ? "Team" : "Design";
+      const card = within(screen.getByRole("group", { name: title }));
+      fireEvent.click(card.getByRole("button", { name: t("workspaceCall.hold") }));
+      fireEvent.click(card.getByRole("button", { name: t("workspaceCall.leaveNamed", { title }) }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: title })).not.toBeInTheDocument();
+      expect(screen.getByRole("group", { name: background ? "Design" : "Team" })).toBeVisible();
+      expect(rtc.dispose).toHaveBeenCalledOnce();
+      await waitFor(() =>
+        expect(http.mock.calls.at(-1)?.[0]).toBe(background ? leave : secondLeave),
+      );
+      expect(http.mock.calls.map(([url]) => url)).not.toContain(background ? secondLeave : leave);
     },
   );
 

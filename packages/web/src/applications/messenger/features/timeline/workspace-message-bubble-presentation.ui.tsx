@@ -31,7 +31,6 @@ import { collectWorkspaceMessageFileReferences } from "./messenger-workspace-mes
 import { WorkspaceMessageBody } from "./messenger-workspace-message-body.ui";
 import { useWorkspaceMessageFilePreviews } from "./messenger-workspace-message-file-preview.hook";
 import { handleCurrentAttachmentDownload } from "./workspace-message-attachment-download.lib";
-import { WorkspaceMessageAttachmentDownload } from "./workspace-message-attachment-download.ui";
 import { useWorkspaceMessageBodyInteractions } from "./workspace-message-body-interactions.hook";
 import {
   WorkspaceBookmarkLayoutContext,
@@ -580,17 +579,6 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
       },
       [downloadOwnerKey, onDownloadFile],
     );
-    const renderAttachment = useCallback(
-      (reference: WorkspaceMessageFileReference, host: HTMLElement) =>
-        downloadOwnerKey != null && onDownloadFile != null ? (
-          <WorkspaceMessageAttachmentDownload
-            reference={reference}
-            host={host}
-            ownerKey={downloadOwnerKey}
-          />
-        ) : null,
-      [downloadOwnerKey, onDownloadFile],
-    );
     const {
       menuOpen,
       contextMenuAnchor,
@@ -973,8 +961,15 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
               segments={renderedBody.hasQuoteSegments ? renderedBody.segments : undefined}
               renderQuote={renderQuote}
               renderSecret={!isPreview && serverMessage != null ? renderSecret : undefined}
-              renderAttachment={
-                downloadOwnerKey != null && onDownloadFile != null ? renderAttachment : undefined
+              audioMessageUuid={serverMessage?.uuid}
+              audioKeyUuid={
+                serverMessage?.payload.kind === "e2ee" ? serverMessage.payload.keyUuid : undefined
+              }
+              downloadOwnerKey={onDownloadFile == null ? undefined : downloadOwnerKey}
+              loadAudio={
+                passiveContentEnabled && onDownloadFile != null
+                  ? interactiveActions?.onLoadWorkspaceFilePreview
+                  : undefined
               }
               metadata={renderedBody.metadata}
               onBodyClick={isPreview ? undefined : handleBodyClick}
