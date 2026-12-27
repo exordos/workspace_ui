@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { Link } from "react-router-dom";
-import { HoldIcon } from "~/applications/messenger/features/calls/call-media.ui";
+import { HoldIcon, MediaCloseButton } from "~/applications/messenger/features/calls/call-media.ui";
 import { useSettingsStore } from "~/features/settings/settings.model";
 import { t } from "~/i18n/i18n";
 import AttachmentRetryIcon from "~/shared/assets/icons/attachment-retry.svg?react";
@@ -264,7 +264,7 @@ export function WorkspaceAudioBar({ sidebar = false }: Readonly<{ sidebar?: bool
   return (
     <section
       aria-label={t("attachmentCard.audioPlayer")}
-      className={`grid h-16 w-full min-w-0 shrink-0 grid-cols-[minmax(0,1fr)_auto] grid-rows-[8px_22px_34px] items-center ${sidebar ? "" : "border-b border-border-subtle"} ${
+      className={`workspace-media-card grid h-16 w-full min-w-0 shrink-0 grid-cols-[minmax(0,1fr)_auto] grid-rows-[8px_22px_34px] items-center ${sidebar ? "" : "border-b border-border-subtle"} ${
         held
           ? "bg-[#dfedff] text-[#15558a] dark:bg-[#203952] dark:text-[#a9d8ff]"
           : "bg-sidebar-bg text-[#116b22] dark:text-[#57de79]"
@@ -272,15 +272,7 @@ export function WorkspaceAudioBar({ sidebar = false }: Readonly<{ sidebar?: bool
     >
       <div className="col-span-full row-start-2 flex min-w-0 items-center justify-between gap-1 pl-2.5 pr-2">
         <AudioTitle fileName={fileName} route={route} />
-        <button
-          type="button"
-          className="flex h-[22px] w-8 shrink-0 items-center justify-center rounded-lg text-text-secondary hover:bg-black/5 dark:hover:bg-white/10"
-          data-icon-hover="custom"
-          aria-label={t("attachmentCard.closeAudio")}
-          onClick={player.close}
-        >
-          <Icon name="close" size={10} />
-        </button>
+        <MediaCloseButton label={t("attachmentCard.closeAudio")} onClick={player.close} />
       </div>
       <AudioProgress file={file} active={track} compact />
       <div className="col-start-2 row-start-3 flex items-center pr-2">

@@ -726,6 +726,7 @@
     "joinAt": "Join call started at {{time}}",
     "stack": "Current calls",
     "restore": "Return to call “{{title}}”",
+    "leaveNamed": "Leave call “{{title}}”",
     "join": "Join",
     "local": "{{name}} (You)",
     "leave": "Leave",

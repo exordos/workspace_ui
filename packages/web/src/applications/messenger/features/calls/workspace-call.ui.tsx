@@ -530,6 +530,9 @@ function MinimizedCall({
       mobile={mobile}
       held={call.room?.held}
       onHold={() => toggleWorkspaceCallHold(call.meetUuid)}
+      onLeave={() => {
+        if (call.meetUuid) closeWorkspaceCall(call.meetUuid);
+      }}
       onRestore={() => {
         if (call.meetUuid) restoreWorkspaceCall(call.meetUuid);
       }}
@@ -616,7 +619,7 @@ export function WorkspaceCallHost() {
           onMinimize={minimizeWorkspaceCall}
           onEnd={call.canEnd ? endWorkspaceLinkedCall : undefined}
           endFailed={call.endFailed}
-          onLeave={closeWorkspaceCall}
+          onLeave={() => closeWorkspaceCall(call.meetUuid)}
           onRetry={retryWorkspaceCall}
           onResumeAudio={resumeWorkspaceCallAudio}
         />

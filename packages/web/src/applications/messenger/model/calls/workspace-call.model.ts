@@ -513,8 +513,8 @@ export function retryWorkspaceCall() {
   if (useWorkspaceCall.getState().call?.error) void selectedSession()?.start();
 }
 
-export function closeWorkspaceCall() {
-  selectedSession()?.close("leave");
+export function closeWorkspaceCall(id = useWorkspaceCall.getState().call?.meetUuid) {
+  if (id) sessions.get(id)?.close("leave");
 }
 
 export function closeAllWorkspaceCalls() {

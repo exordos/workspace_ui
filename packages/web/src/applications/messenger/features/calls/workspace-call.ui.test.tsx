@@ -729,6 +729,28 @@ describe("native topic calls", () => {
     },
   );
 
+  it.each([true, false])(
+    "leaves only the chosen minimized call (background=%s)",
+    async (background) => {
+      renderCall();
+      await waitFor(() => expect(rtc.connect).toHaveBeenCalledOnce());
+      await addSecondCall();
+      click("call.minimize");
+      const title = background ? "Team" : "Design";
+      const card = within(screen.getByRole("group", { name: title }));
+      fireEvent.click(card.getByRole("button", { name: t("workspaceCall.hold") }));
+      fireEvent.click(card.getByRole("button", { name: t("workspaceCall.leaveNamed", { title }) }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: title })).not.toBeInTheDocument();
+      expect(screen.getByRole("group", { name: background ? "Design" : "Team" })).toBeVisible();
+      expect(rtc.dispose).toHaveBeenCalledOnce();
+      await waitFor(() =>
+        expect(http.mock.calls.at(-1)?.[0]).toBe(background ? leave : secondLeave),
+      );
+      expect(http.mock.calls.map(([url]) => url)).not.toContain(background ? secondLeave : leave);
+    },
+  );
+
   async function addSecondCall() {
     click("call.minimize");
     act(() => {

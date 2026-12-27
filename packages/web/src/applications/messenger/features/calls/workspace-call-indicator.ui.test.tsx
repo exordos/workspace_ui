@@ -43,6 +43,7 @@ describe("WorkspaceCallIndicator", () => {
         title={title}
         mobile={false}
         onHold={vi.fn()}
+        onLeave={vi.fn()}
         onRestore={onRestore}
         onToggle={vi.fn()}
       />,
@@ -63,11 +64,12 @@ describe("WorkspaceCallIndicator", () => {
     const onToggle = vi.fn();
     const onRestore = vi.fn();
     const onHold = vi.fn();
-    const props = { title, mobile, onRestore, onToggle, onHold };
+    const onLeave = vi.fn();
+    const props = { title, mobile, onRestore, onToggle, onHold, onLeave };
     const remote = { ...participant("b", "Ben"), video };
     const view = render(<WorkspaceCallIndicator {...props} call={call(remote, local)} />);
     const card = within(screen.getByRole("group", { name: title }));
-    expect(card.getAllByRole("button")).toHaveLength(4);
+    expect(card.getAllByRole("button")).toHaveLength(5);
     const restoreButton = card.getByRole("button", { name: restore });
     expect(restoreButton.querySelector("button")).toBeNull();
     const mic = card.getByRole("button", { name: t("workspaceCall.mute"), pressed: true });
@@ -86,6 +88,12 @@ describe("WorkspaceCallIndicator", () => {
     expect(hold).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(onHold).toHaveBeenCalledOnce();
+    await user.tab();
+    const leave = card.getByRole("button", { name: t("workspaceCall.leaveNamed", { title }) });
+    expect(leave).toHaveFocus();
+    expect(leave.querySelector("svg")).toHaveAttribute("width", "10");
+    await user.keyboard("{Enter}");
+    expect(onLeave).toHaveBeenCalledOnce();
     expect(onToggle.mock.calls).toEqual([
       ["microphone", false],
       ["camera", false],
@@ -113,7 +121,15 @@ describe("WorkspaceCallIndicator", () => {
       const onToggle = vi.fn();
       const onRestore = vi.fn();
       const onHold = vi.fn();
-      const props = { call: call({ ...local, video }), title, mobile, onRestore, onToggle, onHold };
+      const props = {
+        onLeave: vi.fn(),
+        call: call({ ...local, video }),
+        title,
+        mobile,
+        onRestore,
+        onToggle,
+        onHold,
+      };
       const view = render(<WorkspaceCallIndicator {...props} held />);
       expect(screen.getByRole("group", { name: title })).toHaveAccessibleDescription(
         t("workspaceCall.onHold"),
@@ -157,7 +173,13 @@ describe("WorkspaceCallIndicator", () => {
     const user = userEvent.setup();
     const onHold = vi.fn();
     const otherHold = vi.fn();
-    const props = { call: call(local), mobile: true, onRestore: vi.fn(), onToggle: vi.fn() };
+    const props = {
+      onLeave: vi.fn(),
+      call: call(local),
+      mobile: true,
+      onRestore: vi.fn(),
+      onToggle: vi.fn(),
+    };
     render(
       <>
         <WorkspaceCallIndicator {...props} title={title} onHold={onHold} />
@@ -178,6 +200,7 @@ describe("WorkspaceCallIndicator", () => {
         title={title}
         mobile={false}
         onHold={vi.fn()}
+        onLeave={vi.fn()}
         onRestore={vi.fn()}
         onToggle={vi.fn()}
         call={call(local)}
@@ -204,6 +227,7 @@ describe("WorkspaceCallIndicator", () => {
         title={title}
         mobile={false}
         onHold={vi.fn()}
+        onLeave={vi.fn()}
         onRestore={vi.fn()}
         onToggle={onToggle}
       />,
@@ -232,6 +256,7 @@ describe("WorkspaceCallIndicator", () => {
         title={title}
         mobile={false}
         onHold={vi.fn()}
+        onLeave={vi.fn()}
         onRestore={vi.fn()}
         onToggle={vi.fn()}
       />,
@@ -250,6 +275,7 @@ describe("WorkspaceCallIndicator", () => {
       call: call(participant("a", "Alex")),
       title,
       onHold: vi.fn(),
+      onLeave: vi.fn(),
       onRestore: vi.fn(),
       onToggle: vi.fn(),
     };
@@ -278,6 +304,7 @@ describe("WorkspaceCallIndicator", () => {
         mobile={false}
         held
         onHold={vi.fn()}
+        onLeave={vi.fn()}
         onRestore={vi.fn()}
         onToggle={vi.fn()}
       />,

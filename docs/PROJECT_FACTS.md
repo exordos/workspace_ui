@@ -229,8 +229,11 @@ toggles one microphone independently. Clicking a camera moves video to that room
 and stops it in the previous one. Clicking the active camera turns it off. Ctrl
 has no effect on camera controls. These rules apply in the sidebar and the full
 call window. Hold pauses playback and stops both devices for that call,
-including delayed permission grants. Resume restores only playback. Leaving one
-room preserves the others.
+including delayed permission grants. Resume restores only playback. Hover over
+the player or a minimized call to show its close button. Keyboard focus also
+reveals the button, and touch devices keep it visible. Closing a minimized
+card leaves that call on this device. Other calls and
+audio attachments keep playing, even when the selected call is on hold.
 
 Messenger keeps **Call links** at the bottom of the sidebar, below the player,
 minimized calls and call history. Its dialog creates standalone meetings through

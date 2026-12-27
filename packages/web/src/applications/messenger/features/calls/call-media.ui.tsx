@@ -1,6 +1,28 @@
 import { useId } from "react";
 import type { CallMedia } from "~/applications/messenger/model/calls/workspace-call-room.lib";
 import { t } from "~/i18n/i18n";
+import { Icon } from "~/shared/ui/icon";
+import "./call-media.css";
+
+export function MediaCloseButton({
+  label,
+  onClick,
+  className = "",
+  mobile = false,
+}: Readonly<{ label: string; onClick: () => void; className?: string; mobile?: boolean }>) {
+  return (
+    <button
+      type="button"
+      className={`workspace-media-close focus-visible:outline-none! flex w-8 shrink-0 cursor-pointer items-center justify-center text-[#f01826] dark:text-[#ff505b] focus-visible:[&_svg]:scale-125 ${mobile ? "h-10" : "h-[22px]"} ${className}`}
+      data-icon-hover="custom"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      <Icon name="close" size={10} />
+    </button>
+  );
+}
 
 export function HoldIcon({ held, small }: Readonly<{ held: boolean; small?: boolean }>) {
   return (
