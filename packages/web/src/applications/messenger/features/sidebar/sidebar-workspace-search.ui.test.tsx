@@ -554,6 +554,35 @@ describe("sidebar chat preferences", () => {
     useSidebarConfigStore.getState().setConfig({ expandedStreamUuids: [] });
   });
 
+  it("applies the activity window and minimum to already open streams", () => {
+    const makeTopic = (name: string, age: number) => ({
+      ...topic("stream-a", name, name),
+      lastMessageCreatedAt: new Date(Date.now() - age * 3_600_000).toISOString(),
+    });
+    const engineering = stream("stream-a", "Engineering", [
+      makeTopic("Older", 48),
+      makeTopic("Now", 0),
+      makeTopic("Morning", 4),
+      { ...makeTopic("Muted", 5), notificationMode: "mute" },
+      { ...makeTopic("Finished", 6), isDone: true },
+    ]);
+    useSidebarConfigStore.getState().setConfig({ expandedStreamUuids: ["stream-a"] });
+    renderSidebar({ streams: [engineering] });
+    const shown = () => screen.getAllByText(/^#/).map((row) => row.textContent);
+    expect(shown()).toEqual(["#Now", "#Morning", "#Muted", "#Finished"]);
+
+    act(() => useSettingsStore.getState().setTopicActivityHours(1));
+    expect(shown()).toEqual(["#Now", "#Morning", "#Muted"]);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: t("channel.showMoreTopicsWithCount", { count: 1 }),
+      }),
+    );
+    expect(shown()).toContain("#Older");
+    act(() => useSettingsStore.getState().setMinimumVisibleTopics(1));
+    expect(shown()).toEqual(["#Now"]);
+  });
+
   it("returns muted chats to the main list without expanding inactive chats", () => {
     const muted = {
       ...stream("muted", "Muted channel"),

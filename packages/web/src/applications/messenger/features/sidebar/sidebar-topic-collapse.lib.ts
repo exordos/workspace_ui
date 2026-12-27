@@ -1,72 +1,74 @@
-/** How many topics to show in the sidebar before the "Show more" button. */
-export const SIDEBAR_COLLAPSED_TOPIC_LIMIT = 3;
+import type { MessengerTopicListItem } from "../../model/messenger.types";
 
 export type SidebarTopicRevealLevel = "collapsed" | "unfinished" | "all";
 
 export type SidebarTopicToggleAction = "showMore" | "showCompleted" | "collapse";
 
-export interface SidebarTopicCollapseState {
-  expanded: boolean;
-  hiddenCount: number;
-  toggleAction: SidebarTopicToggleAction | null;
-  visibleCount: number;
+type Topic = Pick<MessengerTopicListItem, "isDone" | "lastMessageCreatedAt">;
+
+// Unread, muted and completed groups can put newer messages below older ones.
+// Choose by message time, then filter the original list to preserve its order.
+function initialTopics<T extends Topic>(
+  topics: readonly T[],
+  hours: number,
+  minimum: number,
+  now: number,
+) {
+  const windowMs = hours * 3_600_000;
+  const selected = new Set<T>();
+  const older: { topic: T; time: number }[] = [];
+  let expiresAt = Infinity;
+
+  for (const topic of topics) {
+    const time = topic.lastMessageCreatedAt ? Date.parse(topic.lastMessageCreatedAt) : NaN;
+    if (time >= now - windowMs) {
+      selected.add(topic);
+      expiresAt = Math.min(expiresAt, time + windowMs + 1);
+    } else {
+      older.push({ topic, time: Number.isFinite(time) ? time : -Infinity });
+    }
+  }
+
+  if (selected.size < minimum) {
+    older.sort((a, b) => b.time - a.time);
+    for (const { topic } of older) {
+      selected.add(topic);
+      if (selected.size >= minimum) break;
+    }
+  }
+
+  // At the minimum, an expiring topic stays visible as one of the newest.
+  return { selected, expiresAt: selected.size > minimum ? expiresAt : null };
 }
 
-/** Resolve the visible slice and the next available reveal action. */
-export function resolveSidebarTopicCollapseState(
-  totalTopics: number,
-  unfinishedTopics: number,
+export function resolveSidebarTopicCollapseState<T extends Topic>(
+  topics: readonly T[],
   revealLevel: SidebarTopicRevealLevel,
-): SidebarTopicCollapseState {
-  const safeTotalTopics = Math.max(0, totalTopics);
-  const safeUnfinishedTopics = Math.min(Math.max(0, unfinishedTopics), safeTotalTopics);
-  const completedTopics = safeTotalTopics - safeUnfinishedTopics;
-  const collapsedVisibleCount = Math.min(safeTotalTopics, SIDEBAR_COLLAPSED_TOPIC_LIMIT);
-
-  if (revealLevel === "all") {
-    return {
-      expanded: safeTotalTopics > collapsedVisibleCount,
-      hiddenCount: 0,
-      toggleAction: safeTotalTopics > collapsedVisibleCount ? "collapse" : null,
-      visibleCount: safeTotalTopics,
-    };
-  }
-
-  if (revealLevel === "unfinished") {
-    const visibleCount = Math.max(collapsedVisibleCount, safeUnfinishedTopics);
-    const hiddenCompletedTopics = Math.max(
-      0,
-      completedTopics - (visibleCount - safeUnfinishedTopics),
-    );
-    let toggleAction: SidebarTopicToggleAction | null = null;
-    if (hiddenCompletedTopics > 0) {
-      toggleAction = "showCompleted";
-    } else if (visibleCount > collapsedVisibleCount) {
-      toggleAction = "collapse";
-    }
-
-    return {
-      expanded: visibleCount > collapsedVisibleCount,
-      hiddenCount: hiddenCompletedTopics,
-      toggleAction,
-      visibleCount,
-    };
-  }
-
-  const hiddenUnfinishedTopics = Math.max(0, safeUnfinishedTopics - collapsedVisibleCount);
-  const visibleCompletedTopics = Math.max(0, collapsedVisibleCount - safeUnfinishedTopics);
-  const hiddenCompletedTopics = Math.max(0, completedTopics - visibleCompletedTopics);
+  hours: number,
+  minimum: number,
+  now: number,
+) {
+  const { selected, expiresAt } = initialTopics(topics, hours, minimum, now);
+  let hiddenUnfinished = 0;
+  let hiddenCompleted = 0;
+  const visibleTopics = topics.filter((topic) => {
+    if (selected.has(topic) || revealLevel === "all") return true;
+    if (!topic.isDone && revealLevel === "unfinished") return true;
+    if (topic.isDone) hiddenCompleted++;
+    else hiddenUnfinished++;
+    return false;
+  });
+  const expanded = visibleTopics.length > selected.size;
   let toggleAction: SidebarTopicToggleAction | null = null;
-  if (hiddenUnfinishedTopics > 0) {
-    toggleAction = "showMore";
-  } else if (hiddenCompletedTopics > 0) {
-    toggleAction = "showCompleted";
-  }
+  if (hiddenUnfinished > 0) toggleAction = "showMore";
+  else if (hiddenCompleted > 0) toggleAction = "showCompleted";
+  else if (expanded) toggleAction = "collapse";
 
   return {
-    expanded: false,
-    hiddenCount: hiddenUnfinishedTopics > 0 ? hiddenUnfinishedTopics : hiddenCompletedTopics,
+    expanded,
+    expiresAt,
+    hiddenCount: hiddenUnfinished || hiddenCompleted,
     toggleAction,
-    visibleCount: collapsedVisibleCount,
+    visibleTopics,
   };
 }

@@ -27,6 +27,8 @@ export interface AppSettings {
   showSystemFolders: boolean;
   chatListDensity: ChatListDensity;
   chatClickAction: ChatClickAction;
+  topicActivityHours: number;
+  minimumVisibleTopics: number;
   composerToolbarExpanded: boolean;
   authIdleTimeout: AuthIdleTimeout;
   hotkeysEnabled: boolean;

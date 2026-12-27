@@ -27,6 +27,8 @@ const defaults: AppSettings = {
   showSystemFolders: true,
   chatListDensity: "standard",
   chatClickAction: "general",
+  topicActivityHours: 24,
+  minimumVisibleTopics: 3,
   composerToolbarExpanded: false,
   authIdleTimeout: "3d",
   hotkeysEnabled: true,
@@ -58,6 +60,8 @@ describe("workspace settings", () => {
     ["showSystemFolders", false, () => getSettings().setShowSystemFolders(false)],
     ["chatListDensity", "compact", () => getSettings().setChatListDensity("compact")],
     ["chatClickAction", "latestTopic", () => getSettings().setChatClickAction("latestTopic")],
+    ["topicActivityHours", 168, () => getSettings().setTopicActivityHours(168)],
+    ["minimumVisibleTopics", 1, () => getSettings().setMinimumVisibleTopics(1)],
     ["composerToolbarExpanded", true, () => getSettings().setComposerToolbarExpanded(true)],
     ["authIdleTimeout", "7d", () => getSettings().setAuthIdleTimeout("7d")],
   ] as const)("saves %s without changing other fields", (key, value, update) => {
@@ -73,6 +77,8 @@ describe("workspace settings", () => {
     setWorkspaceSessionScope();
     getSettings().setMessengerSidebarSortMode("alphabetical");
     getSettings().setMutedChatsLast(false);
+    getSettings().setTopicActivityHours(48);
+    getSettings().setMinimumVisibleTopics(4);
     getSettings().setDockBounceEnabled(false);
     getSettings().setChatClickAction("latestTopic");
     switchAccount("account-b");
@@ -82,6 +88,8 @@ describe("workspace settings", () => {
     expect(getSettings()).toMatchObject({
       messengerSidebarSortMode: "alphabetical",
       mutedChatsLast: false,
+      topicActivityHours: 48,
+      minimumVisibleTopics: 4,
       dockBounceEnabled: false,
       chatClickAction: "latestTopic",
     });
@@ -164,6 +172,14 @@ describe("workspace settings", () => {
     ["chatClickAction", "latestTopic", "latestTopic"],
     ["chatClickAction", "unknown", "general"],
     ["chatClickAction", undefined, "general"],
+    ["topicActivityHours", undefined, 24],
+    ["topicActivityHours", 0, 24],
+    ["topicActivityHours", 1.5, 24],
+    ["topicActivityHours", 168, 168],
+    ["minimumVisibleTopics", -1, 3],
+    ["minimumVisibleTopics", "7", 3],
+    ["minimumVisibleTopics", Number.MAX_SAFE_INTEGER + 1, 3],
+    ["minimumVisibleTopics", 1, 1],
     ["dockBounceEnabled", false, false],
     ["dockBounceEnabled", true, true],
     ["dockBounceEnabled", undefined, true],
