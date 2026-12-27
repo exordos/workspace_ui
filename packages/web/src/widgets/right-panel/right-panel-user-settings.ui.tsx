@@ -496,6 +496,8 @@ export function RightPanelUserAppearance({
   const availablePalettes = useMemo(() => getAvailablePalettes(), []);
   const messengerSidebarSortMode = useSettingsStore((s) => s.messengerSidebarSortMode);
   const setMessengerSidebarSortMode = useSettingsStore((s) => s.setMessengerSidebarSortMode);
+  const mutedChatsLast = useSettingsStore((s) => s.mutedChatsLast);
+  const setMutedChatsLast = useSettingsStore((s) => s.setMutedChatsLast);
   const folderRailLayout = useSettingsStore((s) => s.folderRailLayout);
   const setFolderRailLayout = useSettingsStore((s) => s.setFolderRailLayout);
   const chatListDensity = useSettingsStore((s) => s.chatListDensity);
@@ -592,6 +594,15 @@ export function RightPanelUserAppearance({
                 />
               </OptionSurface>
             ) : null}
+          </PanelMenuListItem>
+
+          <PanelMenuListItem>
+            <SettingsSwitchRow
+              label={t("settings.mutedChatsLast")}
+              icon="bell_off"
+              checked={mutedChatsLast}
+              onChange={setMutedChatsLast}
+            />
           </PanelMenuListItem>
 
           <PanelMenuListItem>

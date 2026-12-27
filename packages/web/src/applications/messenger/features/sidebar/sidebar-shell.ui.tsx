@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { readActiveChats } from "~/applications/messenger/model/chats/chats";
 import { MESSENGER_ALL_CHATS_FOLDER_UUID } from "~/applications/messenger/model/chats/messenger-folder-system-type.lib";
 import { isWorkspaceSelfChat } from "~/applications/messenger/model/chats/messenger-self-chat.lib";
@@ -25,6 +25,7 @@ import { useSidebarProjectionSnapshot } from "./sidebar-projection.hook";
 import { useSidebarStreamOrder } from "./sidebar-stream-order.hook";
 import { WorkspaceSidebar } from "./sidebar-workspace.ui";
 import type { SidebarSearchHandle } from "./sidebar.types";
+import type React from "react";
 
 const EMPTY_WORKSPACE_STREAMS: MessengerSidebarStreamItem[] = [];
 
@@ -42,6 +43,7 @@ export const SidebarShell: React.FC<SidebarShellProps> = ({
   const { locale } = useTranslation();
   const folderRailLayout = useSettingsStore((s) => s.folderRailLayout);
   const messengerSidebarSortMode = useSettingsStore((s) => s.messengerSidebarSortMode);
+  const mutedChatsLast = useSettingsStore((s) => s.mutedChatsLast);
   const setSelectedFolderId = useSidebarConfigStore((s) => s.setSelectedFolderId);
   const setSearchQuery = useSidebarConfigStore((s) => s.setSearchQuery);
   const workspaceSelectedFolderId = useSidebarConfigStore((s) => s.selectedFolderId);
@@ -73,6 +75,7 @@ export const SidebarShell: React.FC<SidebarShellProps> = ({
       locale,
       workspaceSelectedFolderId,
       messengerSidebarSortMode,
+      mutedChatsLast,
       workspaceSearchQuery,
     ]),
   );
@@ -155,6 +158,7 @@ export const SidebarShell: React.FC<SidebarShellProps> = ({
             currentUserUuid,
             selectedFolderUuid: workspaceEffectiveFolderId,
             sortMode: messengerSidebarSortMode,
+            mutedChatsLast,
             messagesById: workspaceMessagesById,
             usersById: workspaceUsersById,
           })
@@ -168,6 +172,7 @@ export const SidebarShell: React.FC<SidebarShellProps> = ({
       workspaceEffectiveFolderId,
       workspaceMessagesById,
       messengerSidebarSortMode,
+      mutedChatsLast,
       workspaceSidebarState,
       workspaceUsersById,
     ],
@@ -184,6 +189,7 @@ export const SidebarShell: React.FC<SidebarShellProps> = ({
           currentUserUuid,
           selectedFolderUuid: workspaceAllFolderId,
           sortMode: messengerSidebarSortMode,
+          mutedChatsLast,
           messagesById: workspaceMessagesById,
           usersById: workspaceUsersById,
         })
@@ -194,6 +200,7 @@ export const SidebarShell: React.FC<SidebarShellProps> = ({
     locale,
     currentUserUuid,
     messengerSidebarSortMode,
+    mutedChatsLast,
     sidebarWorkspaceIdentity,
     workspaceAllFolderId,
     workspaceEffectiveFolderId,
@@ -214,6 +221,7 @@ export const SidebarShell: React.FC<SidebarShellProps> = ({
     sidebarWorkspaceIdentity?.projectId,
     workspaceEffectiveFolderId,
     messengerSidebarSortMode,
+    mutedChatsLast,
     normalizeSidebarSearchQuery(workspaceSearchQuery),
     listRouteKey,
   ]);
@@ -223,6 +231,7 @@ export const SidebarShell: React.FC<SidebarShellProps> = ({
     topicsById: workspaceTopicsById,
     messagesById: workspaceMessagesById,
     sortMode: messengerSidebarSortMode,
+    mutedChatsLast,
   };
   const workspaceStreams = useSidebarStreamOrder({
     ...streamOrderInput,

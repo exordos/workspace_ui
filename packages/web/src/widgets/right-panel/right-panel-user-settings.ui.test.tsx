@@ -255,6 +255,27 @@ describe("RightPanelUserAppearance", () => {
     expect(screen.getByTestId("right-panel-appearance-density-options")).toBeInTheDocument();
   });
 
+  it("keeps the muted chat switch independent of the three sorting options", () => {
+    renderWithProviders(<RightPanelUserAppearance onBack={vi.fn()} onClose={vi.fn()} />);
+    const toggle = screen.getByRole("switch", { name: "Show muted chats at the bottom" });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(screen.getByTestId("right-panel-appearance-sorting-trigger"));
+    const options = within(screen.getByTestId("right-panel-appearance-sorting-options"));
+    expect(options.getAllByRole("button")).toHaveLength(3);
+    expect(options.getByRole("button", { name: "Last message" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const byName = options.getByRole("button", { name: "By name" });
+    fireEvent.click(byName);
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(byName).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("uses the Figma theme glyph for each mode segment", () => {
     renderWithProviders(<RightPanelUserAppearance onBack={vi.fn()} onClose={vi.fn()} />);
 
@@ -304,7 +325,7 @@ describe("RightPanelUserAppearance", () => {
     const appearanceSections = screen.getByTestId("right-panel-appearance-sections");
     expect(appearanceSections).toHaveClass("panel-menu-list", "space-y-0", "px-2");
     expect(appearanceSections).toHaveAttribute("data-divider-inset", "none");
-    expect(appearanceSections.children).toHaveLength(5);
+    expect(appearanceSections.children).toHaveLength(6);
 
     expect(screen.getByTestId("right-panel-appearance-theme-trigger")).toHaveClass(
       "-mx-2",

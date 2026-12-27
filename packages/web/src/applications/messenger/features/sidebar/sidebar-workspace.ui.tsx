@@ -674,6 +674,7 @@ type WorkspaceSidebarRenderStreams = (
 
 function renderWorkspaceSidebarStreamLists(input: {
   searchMode: boolean;
+  mutedChatsLast: boolean;
   loading: boolean;
   streams: MessengerSidebarStreamItem[];
   activeStreamUuid: string | null;
@@ -689,7 +690,10 @@ function renderWorkspaceSidebarStreamLists(input: {
     const visible: MessengerSidebarStreamItem[] = [];
     const collapsed: MessengerSidebarStreamItem[] = [];
     for (const stream of input.streams) {
-      if (stream.streamUuid !== input.activeStreamUuid && shouldCollapseSidebarChat(stream, now)) {
+      if (
+        stream.streamUuid !== input.activeStreamUuid &&
+        shouldCollapseSidebarChat(stream, now, input.mutedChatsLast)
+      ) {
         collapsed.push(stream);
       } else {
         visible.push(stream);
@@ -704,7 +708,11 @@ function renderWorkspaceSidebarStreamLists(input: {
             <summary
               className={`${sidebarTopicShowMoreButtonClass(input.compact)} ${SIDEBAR_CARD_RADIUS_CLASS} list-none [&::-webkit-details-marker]:hidden`}
             >
-              <span className="flex-1 text-left">{t("sidebar.inactiveAndMutedChats")}</span>
+              <span className="flex-1 text-left">
+                {input.mutedChatsLast
+                  ? t("sidebar.inactiveAndMutedChats")
+                  : t("sidebar.inactiveChats")}
+              </span>
               <Icon name="chevron-down" size={16} className="shrink-0 group-open:rotate-180" />
             </summary>
             {input.renderStreams(collapsed, false, "selected")}
@@ -776,6 +784,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   const searchQuery = useSidebarConfigStore((s) => s.searchQuery);
   const setSearchQuery = useSidebarConfigStore((s) => s.setSearchQuery);
   const compact = useSettingsStore((s) => s.chatListDensity === "compact");
+  const mutedChatsLast = useSettingsStore((s) => s.mutedChatsLast);
   const routeMatch = useMemo(
     () => parseWorkspaceMessengerRoute(location.pathname),
     [location.pathname],
@@ -1005,6 +1014,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             ) : null}
             {renderWorkspaceSidebarStreamLists({
               searchMode,
+              mutedChatsLast,
               loading,
               streams,
               activeStreamUuid,

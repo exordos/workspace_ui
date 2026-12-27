@@ -56,6 +56,14 @@ Quote and forward content enable the same user profile links when the enclosing 
 
 Global message times use the bare URN `urn:time:2026-10-13T10:02:00Z` as an explicit Markdown extension; like every other Workspace URN, it carries no surrounding delimiters. The composer clock action opens the shared DateTimePicker and inserts UTC ISO 8601 (`Z`) at the current selection. Reading also accepts ISO values with an explicit numeric offset; zone-less dates and invalid calendar values stay literal. Rendering, previews and compact summaries display the instant in the reader's local time zone and application locale. Code literals and escaped syntax stay literal. The original Markdown retains the instant through editing, quoting and forwarding. The time chip's tooltip describes the reader's zone for that date, including its daylight-saving offset. [Interactive example](../packages/web/src/applications/messenger/features/composer/message-composer-time.stories.tsx).
 
+## Muted chat placement
+
+In **Appearance**, **Show muted chats at the bottom** is on by default.
+Turn it off to include muted chats in the main sidebar list under the selected
+order (**Last message**, **Unread first** or **By name**). Pinned chats stay
+above unpinned chats. Inactive chats still collapse. The switch is saved locally
+per account and leaves topic ordering, unread counts and notifications unchanged.
+
 ## Backend contracts
 
 The sidebar can show cached chats from an earlier app version while the client

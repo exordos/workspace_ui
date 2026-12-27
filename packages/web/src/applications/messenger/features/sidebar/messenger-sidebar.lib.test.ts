@@ -1006,6 +1006,41 @@ describe("messenger sidebar selectors", () => {
     expect(rows.map((row) => row.streamUuid)).toEqual([STREAM_A, STREAM_B]);
   });
 
+  it.each(["last_message", "unread_first", "alphabetical"] as const)(
+    "applies muted chat placement independently of %s, including cached folder rows",
+    (sortMode) => {
+      const catalog = state({
+        streamIds: [STREAM_A, STREAM_B, STREAM_C],
+        streamsById: {
+          [STREAM_A]: stream({
+            name: "Alpha",
+            notificationMode: "muted",
+            lastMessageUuid: MESSAGE_A,
+          }),
+          [STREAM_B]: stream({ uuid: STREAM_B, name: "Pinned" }),
+          [STREAM_C]: stream({ uuid: STREAM_C, name: "Zulu", lastMessageUuid: MESSAGE_C }),
+        },
+      });
+      const options = {
+        organizationId: ORGANIZATION_ID,
+        projectId: PROJECT_ID,
+        selectedFolderUuid: FOLDER_A,
+        sortMode,
+        messagesById: {
+          [MESSAGE_A]: message({ createdAt: DATE_B }),
+          [MESSAGE_C]: message({ uuid: MESSAGE_C, streamUuid: STREAM_C, createdAt: DATE_A }),
+        },
+      };
+      const select = (mutedChatsLast: boolean) =>
+        selectMessengerSidebarStreams(catalog, { ...options, mutedChatsLast });
+      expect(select(true).map((row) => row.streamUuid)).toEqual([STREAM_B, STREAM_C, STREAM_A]);
+      const mixed = select(false);
+      expect(mixed.map((row) => row.streamUuid)).toEqual([STREAM_B, STREAM_A, STREAM_C]);
+      expect(mixed[1]?.notificationMode).toBe("muted");
+      expect(select(true).map((row) => row.streamUuid)).toEqual([STREAM_B, STREAM_C, STREAM_A]);
+    },
+  );
+
   it("returns a muted stream with an explicitly active topic to the active group", () => {
     const rows = selectMessengerSidebarStreams(
       state({

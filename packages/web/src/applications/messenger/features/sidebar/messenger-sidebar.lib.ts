@@ -54,6 +54,7 @@ export interface MessengerSidebarSelectorOptions {
   currentUserUuid?: MessengerUuid | null;
   selectedFolderUuid?: string | null;
   sortMode?: MessengerSidebarSortMode;
+  mutedChatsLast?: boolean;
   messagesById?: Record<MessengerUuid, MessengerMessage>;
   usersById?: UsersById;
 }
@@ -83,6 +84,7 @@ interface SidebarStreamsCacheEntry {
   projectId: string;
   selectedFolderUuid: string | null;
   sortMode: MessengerSidebarSortMode;
+  mutedChatsLast: boolean;
   result: MessengerSidebarStreamItem[];
 }
 
@@ -195,6 +197,7 @@ function streamSortMessageCreatedAt(
 export function sortMessengerSidebarStreams(
   streams: MessengerSidebarStreamItem[],
   sortMode: MessengerSidebarSortMode,
+  mutedChatsLast: boolean,
   streamsById: MessengerSidebarStreamsState["streamsById"],
   activityOverrides: ReadonlyMap<MessengerUuid, MessengerSidebarStreamSortActivity>,
   previousStreams: readonly MessengerSidebarStreamItem[],
@@ -202,7 +205,14 @@ export function sortMessengerSidebarStreams(
   if (activityOverrides.size === 0) return streams;
   const previousOrder = new Map(previousStreams.map((stream, index) => [stream.id, index]));
   return [...streams].sort((a, b) => {
-    const comparison = compareSidebarStreams(a, b, sortMode, streamsById, activityOverrides);
+    const comparison = compareSidebarStreams(
+      a,
+      b,
+      sortMode,
+      mutedChatsLast,
+      streamsById,
+      activityOverrides,
+    );
     if (comparison !== 0) return comparison;
     // Canonical activity may already have reversed equal rows before the override is applied.
     return (
@@ -216,14 +226,15 @@ function compareSidebarStreams(
   a: MessengerSidebarStreamItem,
   b: MessengerSidebarStreamItem,
   sortMode: MessengerSidebarSortMode,
+  mutedChatsLast: boolean,
   streamsById: MessengerSidebarStreamsState["streamsById"],
   activityOverrides?: ReadonlyMap<MessengerUuid, MessengerSidebarStreamSortActivity>,
 ): number {
   if (a.pinnedAt != null && b.pinnedAt == null) return -1;
   if (a.pinnedAt == null && b.pinnedAt != null) return 1;
 
-  const groupA = streamGroupRank(a);
-  const groupCompare = groupA - streamGroupRank(b);
+  const groupA = streamGroupRank(a, mutedChatsLast);
+  const groupCompare = groupA - streamGroupRank(b, mutedChatsLast);
   if (groupCompare !== 0) return groupCompare;
 
   if (sortMode === "alphabetical") {
@@ -264,13 +275,11 @@ const SIDEBAR_INACTIVITY_MS = 180 * 24 * 60 * 60 * 1000;
 export function shouldCollapseSidebarChat(
   stream: MessengerSidebarStreamItem,
   now: number,
+  mutedChatsLast: boolean,
 ): boolean {
   if (stream.pinnedAt != null) return false;
-  if (stream.notificationMode === "muted") {
-    return isWorkspaceStreamFullyMuted(
-      stream.notificationMode,
-      stream.topics.map((topic) => topic.notificationMode),
-    );
+  if (mutedChatsLast && stream.notificationMode === "muted") {
+    return isSidebarStreamFullyMuted(stream);
   }
   if (stream.uiKind === "directPrivate" || stream.latestActivityMessageCreatedAt === null) {
     return false;
@@ -293,14 +302,16 @@ function getSidebarActivityMessageDate(
     : selectMessengerMessageCreatedAt(messageUuid, messagesById);
 }
 
-function streamGroupRank(stream: MessengerSidebarStreamItem): number {
-  if (stream.isArchived) return 2;
+export function isSidebarStreamFullyMuted(stream: MessengerSidebarStreamItem): boolean {
   return isWorkspaceStreamFullyMuted(
     stream.notificationMode,
     stream.topics.map((topic) => topic.notificationMode),
-  )
-    ? 1
-    : 0;
+  );
+}
+
+function streamGroupRank(stream: MessengerSidebarStreamItem, mutedChatsLast: boolean): number {
+  if (stream.isArchived) return 2;
+  return mutedChatsLast && isSidebarStreamFullyMuted(stream) ? 1 : 0;
 }
 
 function streamHasActiveUnreadTopics(stream: MessengerSidebarStreamItem): boolean {
@@ -580,6 +591,7 @@ export function selectMessengerSidebarStreams(
   const locale = getLocale();
   const selectedFolderUuid = options.selectedFolderUuid ?? null;
   const sortMode = options.sortMode ?? "last_message";
+  const mutedChatsLast = options.mutedChatsLast ?? true;
   const currentUserUuid = options.currentUserUuid ?? null;
   const messagesById = options.messagesById ?? EMPTY_SIDEBAR_MESSAGES_BY_ID;
   const usersById = options.usersById ?? EMPTY_SIDEBAR_USERS_BY_ID;
@@ -601,7 +613,8 @@ export function selectMessengerSidebarStreams(
     cachedEntry.foldersById === state.foldersById &&
     cachedEntry.conversationsById === state.conversationsById &&
     cachedEntry.selectedFolderUuid === selectedFolderUuid &&
-    cachedEntry.sortMode === sortMode
+    cachedEntry.sortMode === sortMode &&
+    cachedEntry.mutedChatsLast === mutedChatsLast
   ) {
     return cachedEntry.result;
   }
@@ -674,7 +687,7 @@ export function selectMessengerSidebarStreams(
           });
         })
         .filter((item): item is MessengerSidebarStreamItem => item != null)
-        .sort((a, b) => compareSidebarStreams(a, b, sortMode, state.streamsById))
+        .sort((a, b) => compareSidebarStreams(a, b, sortMode, mutedChatsLast, state.streamsById))
     : state.streamIds
         .map((streamId) => state.streamsById[streamId])
         .filter(
@@ -707,7 +720,7 @@ export function selectMessengerSidebarStreams(
             }),
           }),
         )
-        .sort((a, b) => compareSidebarStreams(a, b, sortMode, state.streamsById));
+        .sort((a, b) => compareSidebarStreams(a, b, sortMode, mutedChatsLast, state.streamsById));
 
   // Newly created catalog entries can arrive before the All folder snapshot.
   // Other folders retain their explicit membership and counters.
@@ -752,7 +765,9 @@ export function selectMessengerSidebarStreams(
         }),
       );
     }
-    streams.sort((a, b) => compareSidebarStreams(a, b, sortMode, state.streamsById));
+    streams.sort((a, b) =>
+      compareSidebarStreams(a, b, sortMode, mutedChatsLast, state.streamsById),
+    );
   }
 
   const result =
@@ -777,6 +792,7 @@ export function selectMessengerSidebarStreams(
     projectId: options.projectId,
     selectedFolderUuid,
     sortMode,
+    mutedChatsLast,
     result,
   });
   // Search renders the selected folder and All together; keep that pair without retaining old folders.
