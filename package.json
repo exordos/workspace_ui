@@ -85,10 +85,10 @@
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@types/node": "22.19.13",
     "lerna": "9.0.7",
-    "lint-staged": "17.7.0",
+    "lint-staged": "17.7.1",
     "simple-git-hooks": "2.14.0",
     "tinyexec": "1.2.4",
     "typescript": "6.0.3",
