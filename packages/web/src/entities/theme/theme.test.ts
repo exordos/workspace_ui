@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useWorkspaceAuthStore } from "~/entities/workspace-auth/workspace-auth.model";
 import { workspaceRuntimeOwnerKey } from "~/platform/sessions/workspace-runtime.lib";
 import {
@@ -61,37 +61,23 @@ it("reads legacy theme values but only updates the owner record", () => {
 });
 
 describe("OS color scheme change listener", () => {
-  function findChangeHandler(): (() => void) | undefined {
-    const mmMock = window.matchMedia as unknown as ReturnType<typeof vi.fn>;
-    for (const result of mmMock.mock.results) {
-      if (result.type !== "return") continue;
-      const mql = result.value;
-      const calls = (mql.addEventListener as ReturnType<typeof vi.fn>).mock.calls;
-      const found = calls.find((c: unknown[]) => c[0] === "change");
-      if (found) return found[1] as () => void;
-    }
-    return undefined;
-  }
+  it.each(["system", "light"] as const)(
+    "applies OS color scheme changes only in system mode (mode: %s)",
+    async (mode) => {
+      const query = Object.assign(new EventTarget(), { matches: false });
+      vi.stubGlobal("matchMedia", () => query);
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      vi.resetModules();
+      const { useThemeStore: store } = await import("./theme.model");
+      store.setState({ mode });
+      expect(document.documentElement.dataset.theme).toBe("light");
 
-  // System mode must react to OS theme changes so CSS variables update.
-  it("re-applies theme when mode is system", () => {
-    const handler = findChangeHandler();
-    expect(handler).toBeDefined();
-
-    useThemeStore.setState({ mode: "system", paletteId: "orange-warm" });
-    handler!();
-
-    expect(useThemeStore.getState().mode).toBe("system");
-  });
-
-  // Explicit dark/light mode must ignore OS changes to respect user override.
-  it("does nothing when mode is not system", () => {
-    const handler = findChangeHandler();
-    expect(handler).toBeDefined();
-
-    useThemeStore.setState({ mode: "dark", paletteId: "orange-warm" });
-    handler!();
-
-    expect(useThemeStore.getState().mode).toBe("dark");
-  });
+      query.matches = true;
+      query.dispatchEvent(new Event("change"));
+      expect(document.documentElement.dataset.theme).toBe(mode === "system" ? "dark" : "light");
+      expect(store.getState().mode).toBe(mode);
+    },
+  );
 });

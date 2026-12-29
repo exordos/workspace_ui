@@ -925,6 +925,7 @@ describe("MessageComposer textarea autosize", () => {
     expect(composer).toHaveStyle({ height: "224px" });
 
     const resizeHandle = screen.getByRole("button", { name: /resize message editor/i });
+    resizeHandle.setPointerCapture = vi.fn();
     fireEvent.pointerDown(resizeHandle, { clientY: 500 });
     fireEvent.pointerMove(window, { clientY: 1000 });
 
@@ -969,6 +970,7 @@ describe("MessageComposer textarea autosize", () => {
 
     fireEvent.change(textbox, { target: { value: "Line 1\nLine 2" } });
     const resizeHandle = screen.getByRole("button", { name: /resize message editor/i });
+    resizeHandle.setPointerCapture = vi.fn();
     fireEvent.pointerDown(resizeHandle, { clientY: 500 });
     fireEvent.pointerMove(window, { clientY: 460 });
 
@@ -1027,6 +1029,7 @@ describe("MessageComposer textarea autosize", () => {
 
     fireEvent.change(textbox, { target: { value: "A long message" } });
     const resizeHandle = screen.getByRole("button", { name: /resize message editor/i });
+    resizeHandle.setPointerCapture = vi.fn();
     fireEvent.pointerDown(resizeHandle, { clientY: 500 });
     fireEvent.pointerMove(window, { clientY: 700 });
 
@@ -1184,6 +1187,7 @@ describe("MessageComposer textarea autosize", () => {
     fireEvent.change(textbox, { target: { value: "A long message" } });
     const resizeHandle = screen.getByRole("button", { name: /resize message editor/i });
     expect(window.getComputedStyle(resizeHandle).cursor).toBe("ns-resize");
+    resizeHandle.setPointerCapture = vi.fn();
     fireEvent.pointerDown(resizeHandle, { clientY: 500 });
     expect(document.body.style.cursor).toBe("ns-resize");
     fireEvent.pointerMove(window, { clientY: -500 });

@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { StrictMode, useState } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { EncryptedChatServiceState } from "~/applications/messenger/features/decrypted-message/encrypted-chat-message/encrypted-chat-service-actions.lib";
 import { useWorkspaceMessageStore } from "~/applications/messenger/model/messages/message.model";
 import type { MessengerOutgoingMessage } from "~/applications/messenger/model/messages/outgoing/messenger-outbox.types";
@@ -7293,6 +7293,8 @@ describe("WorkspaceMessageList", () => {
   it.each(["click", "keyboard"])(
     "retries failed media with %s without opening or downloading it",
     async (interaction) => {
+      const objectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:retry-preview");
+      onTestFinished(() => objectUrl.mockRestore());
       const user = userEvent.setup();
       const onDownloadFile = vi.fn();
       const onOpenWorkspaceMedia = vi.fn();

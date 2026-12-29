@@ -6,6 +6,31 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.17.0] — 2026-12-29
+
+### Added
+
+- Play audio attachments in Messenger, seek and adjust playback speed.
+  Keep listening as you switch chats, or select the title to return to the message.
+- Leave an individual minimized call from the sidebar.
+- On desktop, select **Show in folder** on a downloaded attachment to locate
+  the saved file.
+
+### Changed
+
+- Expanded streams show topics active in the last 24 hours and at least three
+  recent topics when available. Adjust both values in **Topics in streams**.
+- In **Appearance**, turn off **Show muted chats at the bottom** to sort muted
+  chats with the rest of the list. Notification preferences stay the same.
+- Updated the desktop runtime to Electron 45, along with web dependencies,
+  emoji data and development tools.
+
+### Compatibility
+
+- No new backend requirements or data migrations.
+- Development and CI builds require Node.js 22.22.2 or newer in the 22.x
+  line, 24.15.0 or newer in the 24.x line, or Node.js 26 and later.
+
 ## [0.16.2] — 2026-12-25
 
 ### Fixed

@@ -64,7 +64,6 @@ export function registerDisplayCapture(window: BrowserWindow, mainPageUrl: strin
       }
     }
     if (video && valid()) callback({ video });
-    // @ts-expect-error Electron 43 requires null to deny a video request but omits it from Streams.
     else callback(null);
   });
 }

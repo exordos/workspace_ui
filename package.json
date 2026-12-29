@@ -1,7 +1,7 @@
 {
   "name": "workspace",
   "private": true,
-  "version": "0.16.2",
+  "version": "0.17.0",
   "description": "Exordos Workspace - smart corporate messenger built with React/Electron",
   "workspaces": [
     "packages/*"
@@ -58,13 +58,13 @@
     "commit-msg": "npx commitlint --edit $1"
   },
   "engines": {
-    "node": ">=22"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "overrides": {
-    "axios": "1.20.0",
+    "axios": "1.23.0",
     "protobufjs": "7.5.8",
     "@protobufjs/utf8": "1.1.1",
-    "fast-uri": "3.1.8",
+    "fast-uri": "3.1.9",
     "ip-address": "10.7.4",
     "@electron/get": {
       "global-agent": "4.1.3"
@@ -72,9 +72,10 @@
     "lerna": {
       "js-yaml": "4.3.2",
       "pacote": "21.5.1",
-      "tar": "7.5.22"
+      "tar": "7.5.24"
     },
     "nx": {
+      "follow-redirects": "1.16.3",
       "brace-expansion": "5.0.12",
       "smol-toml": "1.9.1"
     },
@@ -85,12 +86,12 @@
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@types/node": "22.19.13",
     "lerna": "9.0.7",
-    "lint-staged": "17.7.0",
+    "lint-staged": "17.7.1",
     "simple-git-hooks": "2.14.0",
-    "tinyexec": "1.2.4",
+    "tinyexec": "1.5.1",
     "typescript": "6.0.3",
     "yaml": "2.9.1"
   },

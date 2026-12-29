@@ -4,7 +4,6 @@ import {
   app,
   autoUpdater as nativeAutoUpdater,
   BrowserWindow,
-  clipboard,
   dialog,
   Menu,
   Tray,
@@ -32,6 +31,7 @@ import {
   isSafeDeeplinkRoute,
   resolveNotificationClickRoute,
 } from "./deeplink-route.lib";
+import { registerClipboardHandlers } from "./clipboard-ipc";
 import { registerDisplayCapture } from "./display-capture";
 import { relaunchAfterLinuxPackageUpdate } from "./linux-package-update-relaunch.lib";
 import { getShellContentSecurityPolicy, isTrustedMainFrameUrl } from "./security-policy.lib";
@@ -53,7 +53,6 @@ const APP_UPDATES_ENABLED = !IS_DEV && !__ELECTRON_DISABLE_AUTO_UPDATE__;
 const DEV_SERVER_URL = "http://localhost:5173";
 const PRELOAD_PATH = path.join(__dirname, "preload.js");
 const RESOURCES_PATH = path.join(__dirname, "..", "resources");
-const MAX_CLIPBOARD_IMAGE_BYTES = 64 * 1024 * 1024;
 
 // ---------------------------------------------------------------------------
 // Application identity
@@ -1025,39 +1024,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle("app:getVersion", () => app.getVersion());
   ipcMain.handle("app:getPlatform", () => process.platform);
 
-  // Clipboard
-  ipcMain.handle("clipboard:writeText", (_event, text: unknown) => {
-    if (typeof text !== "string") return false;
-    try {
-      clipboard.writeText(text, "clipboard");
-      return true;
-    } catch {
-      return false;
-    }
-  });
-  ipcMain.handle("clipboard:writeImage", (_event, bytes: unknown) => {
-    if (!(bytes instanceof Uint8Array) || bytes.byteLength > MAX_CLIPBOARD_IMAGE_BYTES) {
-      return false;
-    }
-    try {
-      const image = nativeImage.createFromBuffer(Buffer.from(bytes));
-      if (image.isEmpty()) {
-        return false;
-      }
-      clipboard.writeImage(image, "clipboard");
-      return true;
-    } catch {
-      return false;
-    }
-  });
-  ipcMain.handle("clipboard:readText", () => {
-    try {
-      const text = clipboard.readText("clipboard");
-      return typeof text === "string" ? text : null;
-    } catch {
-      return null;
-    }
-  });
+  registerClipboardHandlers();
   ipcMain.on("textEditing:execute", (event, command: unknown) => {
     switch (command) {
       case "cut":

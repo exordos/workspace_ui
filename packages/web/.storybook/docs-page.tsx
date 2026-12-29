@@ -16,7 +16,7 @@ import {
 import type { DocsContextProps } from "@storybook/addon-docs/blocks";
 // Pinned Storybook event bridge; check this internal constant when upgrading.
 import { GLOBALS_UPDATED } from "storybook/internal/core-events";
-import { styled } from "storybook/theming";
+import { styled } from "storybook/theming/emotion";
 import type { Locale } from "~/i18n/i18n";
 import { docsContent, docsPreviewText } from "./docs-content";
 import type { ComponentDocsContent } from "./docs-content";
