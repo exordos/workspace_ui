@@ -971,6 +971,48 @@ describe("real encrypted message presentation", () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each(["markdown", "e2ee"] as const)(
+    "keeps the bookmark in the author row only for the first incoming %s message",
+    async (kind) => {
+      seedMessageRuntime("observer");
+      const text = "Short reply";
+      const { stored } =
+        kind === "e2ee"
+          ? await seedRealEncryptedMessage(text)
+          : { stored: message(crypto.randomUUID(), { kind: "markdown", content: text }) };
+      const onSetMessageStarred = vi.fn();
+      const props = {
+        currentUserUuid: "observer",
+        isLastInGroup: true,
+        actions: { onSetMessageStarred },
+      };
+      const { container, rerender } = render(
+        <MessageBubbleFixture {...props} message={stored} isFirstInGroup />,
+      );
+      const body = await screen.findByText(text);
+      const first = body.closest("[data-workspace-message-bubble]");
+      expect(first).toHaveAttribute("data-bookmark-position", "author");
+      expect(first?.querySelector("[data-peer-author-label]")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Add to starred messages" }));
+      expect(onSetMessageStarred).toHaveBeenCalledExactlyOnceWith(stored.uuid, true);
+
+      rerender(
+        <MessageBubbleFixture
+          {...props}
+          message={{ ...stored, starred: true }}
+          isFirstInGroup={false}
+        />,
+      );
+      const next = screen.getByText(text).closest("[data-workspace-message-bubble]");
+      expect(next).toHaveAttribute("data-bookmark-position", "text");
+      expect(next?.querySelector("[data-peer-author-label]")).toBeNull();
+      // An extra wrapper makes the bookmark measure the bubble instead of the available row.
+      expect(next?.parentElement).toBe(container);
+      fireEvent.click(screen.getByRole("button", { name: "Remove from starred messages" }));
+      expect(onSetMessageStarred).toHaveBeenLastCalledWith(stored.uuid, false);
+    },
+  );
+
   it.each(["author", "observer"])(
     "offers quick reply and reactions for decrypted messages viewed by %s, then removes them when the key disappears",
     async (currentUserUuid) => {

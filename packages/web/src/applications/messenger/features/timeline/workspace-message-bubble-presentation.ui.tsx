@@ -426,7 +426,6 @@ interface WorkspaceMessageBubblePresentationProps extends WorkspaceMessageBubble
   readonly bodyMarkdown?: string;
   readonly bodyOverride?: React.ReactNode;
   readonly locked?: boolean;
-  readonly authorOutside?: boolean;
   readonly requestMessageKeyAvailable?: boolean;
 }
 
@@ -450,7 +449,6 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
     bodyMarkdown,
     bodyOverride,
     locked = false,
-    authorOutside = false,
     requestMessageKeyAvailable = false,
     onPollSettings,
     onPollClose,
@@ -786,7 +784,7 @@ export const WorkspaceMessageBubblePresentation: React.FC<WorkspaceMessageBubble
         </div>
       ) : null;
     const authorHeaderOutsideBubble =
-      authorOutside || (stickerReference != null && authorHeader != null);
+      (locked && !isOwn) || (stickerReference != null && authorHeader != null);
 
     const bookmarkLayout = React.useContext(WorkspaceBookmarkLayoutContext);
     const bubbleRef = useRef<HTMLDivElement>(null);

@@ -40,8 +40,14 @@
     }
   }
 
-  /* Keep only the first line clear of the corner, even with a reaction footer. */
   &[data-bookmark-position="text"]:not([data-bookmark-slot="inline"]) > [data-message-body] {
+    /* A float inside a short blockquote can force its last word onto another line. */
+    & > blockquote:first-child,
+    & > [data-workspace-message-html-segment]:first-child > blockquote:first-child {
+      padding-right: 18px;
+    }
+
+    /* Keep only the first line clear of the corner, even with a reaction footer. */
     & > p:first-child::before,
     & > [data-workspace-message-html-segment]:first-child > p:first-child::before {
       content: "";

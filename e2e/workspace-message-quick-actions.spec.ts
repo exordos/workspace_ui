@@ -859,6 +859,7 @@ test.describe("Workspace message quick actions @mock", () => {
 
     for (const [length, text] of [
       ["short", "ку"],
+      ["blockquote", "> Достаточно длинная цитата\n\nОк"],
       [
         "long",
         "A long message that wraps onto several lines and keeps the message content away from the marker in the upper corner.",
@@ -869,7 +870,9 @@ test.describe("Workspace message quick actions @mock", () => {
         test(`keeps ${owner} ${length} message content clear of the ${starred ? "selected" : "hover"} marker`, async ({
           authenticated: page,
         }) => {
-          await installNarrowMessages(page, owner, text, { starred, single: true });
+          // A peer's author row would keep the marker away from the quote.
+          const single = length !== "blockquote";
+          await installNarrowMessages(page, owner, text, { starred, single });
           await openStreamChatWithComposer(page);
           const bubble = page.locator(
             `[data-message-uuid='${E2E_MESSAGE_UUID}'] [data-workspace-message-bubble='true']`,
@@ -909,7 +912,7 @@ test.describe("Workspace message quick actions @mock", () => {
             bodyOverlaps: false,
             timeOverlaps: false,
             authorOverlaps: false,
-            ...(owner === "peer" ? { hasAuthor: true } : {}),
+            ...(owner === "peer" ? { hasAuthor: single } : {}),
           });
         });
       }

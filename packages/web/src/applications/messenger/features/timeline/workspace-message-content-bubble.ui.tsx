@@ -37,7 +37,6 @@ export function WorkspaceMessageContentBubble({
     <WorkspaceMessageBubblePresentation
       {...props}
       actions={actions}
-      authorOutside={encrypted && source.authorUuid !== props.currentUserUuid}
       bodyMarkdown={markdown}
       locked={locked}
       requestMessageKeyAvailable={content?.canRequestKey === true}
