@@ -366,6 +366,7 @@ describe("LogsPage", () => {
 
   it("keeps Chromium heap metrics hidden until memory is expanded", async () => {
     vi.stubGlobal("performance", {
+      now: performance.now.bind(performance),
       memory: {
         usedJSHeapSize: 20 * 1024 * 1024,
         totalJSHeapSize: 24 * 1024 * 1024,
@@ -385,6 +386,7 @@ describe("LogsPage", () => {
 
   it("shows electron process table and cpu column when electron diagnostics API is available", async () => {
     vi.stubGlobal("performance", {
+      now: performance.now.bind(performance),
       memory: {
         usedJSHeapSize: 20 * 1024 * 1024,
         totalJSHeapSize: 24 * 1024 * 1024,

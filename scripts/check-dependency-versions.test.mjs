@@ -5,6 +5,11 @@ import test from "node:test";
 
 const webRequire = createRequire(new URL("../packages/web/package.json", import.meta.url));
 
+test("jest-dom registers its matchers with the web test runner", () => {
+  const jestDom = createRequire(webRequire.resolve("@testing-library/jest-dom/vitest"));
+  assert.equal(jestDom.resolve("vitest"), webRequire.resolve("vitest"));
+});
+
 test("the web renderer shares one React runtime and set of React types", () => {
   const { packages } = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url)));
   for (const name of ["react", "react-dom", "@types/react", "@types/react-dom"]) {

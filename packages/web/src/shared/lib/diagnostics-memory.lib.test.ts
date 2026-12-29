@@ -18,6 +18,7 @@ describe("readJsHeapMemory", () => {
 
   it("reads Chromium performance.memory values", () => {
     vi.stubGlobal("performance", {
+      now: performance.now.bind(performance),
       memory: {
         usedJSHeapSize: 50 * 1024 * 1024,
         totalJSHeapSize: 60 * 1024 * 1024,
@@ -81,6 +82,7 @@ describe("collectDiagnosticsMemorySnapshot", () => {
 
   beforeEach(() => {
     vi.stubGlobal("performance", {
+      now: performance.now.bind(performance),
       memory: {
         usedJSHeapSize: 10 * 1024 * 1024,
         totalJSHeapSize: 12 * 1024 * 1024,

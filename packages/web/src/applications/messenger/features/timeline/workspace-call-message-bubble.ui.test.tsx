@@ -100,12 +100,14 @@ describe("Workspace call message", () => {
     document.head.append(styles);
     try {
       const { container } = render(bubble(true));
+      container.style.setProperty("--color-text-primary", "#fff");
+      container.style.setProperty("--color-msg-call-bg", "#000");
       const labels = container.querySelectorAll(
         "[data-peer-author-label], [data-topic-label], [data-message-time]",
       );
       expect(labels).toHaveLength(3);
       for (const label of labels)
-        expect(getComputedStyle(label).color).toContain("var(--color-text-primary) 75%");
+        expect(getComputedStyle(label).color).toBe("color(srgb 0.75 0.75 0.75)");
     } finally {
       styles.remove();
     }

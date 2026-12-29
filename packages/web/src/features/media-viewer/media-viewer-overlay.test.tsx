@@ -72,7 +72,7 @@ describe("MediaViewerOverlay", () => {
     };
     vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue(rect);
     vi.spyOn(image, "getBoundingClientRect").mockImplementation(() => {
-      const match = /translate\(([-.\d]+)px, ([-.\d]+)px\) scale\(([-.\d]+)\)/.exec(
+      const match = /translate\(([-.\d]+)px(?:, ([-.\d]+)px)?\) scale\(([-.\d]+)\)/.exec(
         image.style.transform,
       );
       const x = Number(match?.[1] ?? 0);
@@ -106,14 +106,14 @@ describe("MediaViewerOverlay", () => {
     };
     pointer("pointerdown", 100);
     pointer("pointermove", 140);
-    expect(image.style.transform).toContain("translate(40px, 0px)");
+    expect(image.style.transform).toMatch(/translate\(40px(?:, 0px)?\)/);
     pointer("pointermove", 1000, 1000);
     expect(image.style.transform).toContain("translate(250px, 250px)");
     pointer("pointermove", -1000, -1000);
     expect(image.style.transform).toContain("translate(-250px, -250px)");
     pointer("pointerup", -1000, -1000);
     fireEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
-    expect(image.style.transform).toContain("translate(0px, 0px)");
+    expect(image.style.transform).toMatch(/translate\(0px(?:, 0px)?\)/);
   });
 
   it("keeps a panned image reachable after its viewport and fitted size shrink", () => {
@@ -148,7 +148,7 @@ describe("MediaViewerOverlay", () => {
     });
     vi.spyOn(viewport, "getBoundingClientRect").mockImplementation(() => rect(0, 0, size, size));
     vi.spyOn(image, "getBoundingClientRect").mockImplementation(() => {
-      const match = /translate\(([-.\d]+)px, ([-.\d]+)px\) scale\(([-.\d]+)\)/.exec(
+      const match = /translate\(([-.\d]+)px(?:, ([-.\d]+)px)?\) scale\(([-.\d]+)\)/.exec(
         image.style.transform,
       );
       const x = Number(match?.[1] ?? 0);
@@ -205,7 +205,7 @@ describe("MediaViewerOverlay", () => {
     Object.defineProperty(image, "offsetHeight", { value: 400 });
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     fireEvent.keyDown(document, { key: "ArrowRight", shiftKey: true });
-    expect(image.style.transform).toContain("translate(48px, 0px)");
+    expect(image.style.transform).toMatch(/translate\(48px(?:, 0px)?\)/);
     expect(useMediaViewerStore.getState().currentIndex).toBe(0);
     fireEvent.keyDown(document, { key: "ArrowRight" });
     expect(useMediaViewerStore.getState().currentIndex).toBe(1);
